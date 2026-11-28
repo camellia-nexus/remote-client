@@ -367,6 +367,7 @@ int initSharedStates(String id, {int? generation}) {
   RemoteCursorMovedState.init(id);
   FingerprintState.init(id);
   PeerBoolOption.init(id, kOptionZoomCursor, () => false);
+  PeerBoolOption.init(id, 'disable-audio', () => false);
   UnreadChatCountState.init(id);
   if (isMobile) ConnectionTypeState.init(id); // desktop in other places
   return gen;
@@ -390,6 +391,7 @@ void removeSharedStates(String id, {int? expectedGeneration}) {
   RemoteCursorMovedState.delete(id);
   FingerprintState.delete(id);
   PeerBoolOption.delete(id, kOptionZoomCursor);
+  PeerBoolOption.delete(id, 'disable-audio');
   UnreadChatCountState.delete(id);
   if (isMobile) ConnectionTypeState.delete(id);
 }

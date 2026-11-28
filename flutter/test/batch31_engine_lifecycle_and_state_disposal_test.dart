@@ -52,11 +52,14 @@ void main() {
       final gen1 = initSharedStates(testId);
       expect(gen1, greaterThan(0));
       expect(getSharedStateGeneration(testId), equals(gen1));
+      expect(PeerBoolOption.find(testId, 'disable-audio').value, isFalse);
+      PeerBoolOption.find(testId, 'disable-audio').value = true;
 
       // Re-initializing without passing a generation generates a strictly newer generation
       final gen2 = initSharedStates(testId);
       expect(gen2, greaterThan(gen1));
       expect(getSharedStateGeneration(testId), equals(gen2));
+      expect(PeerBoolOption.find(testId, 'disable-audio').value, isFalse);
     });
 
     test('removeSharedStates with stale generation does NOT delete active states', () {
@@ -70,11 +73,13 @@ void main() {
 
       // States from gen2 must still be registered and intact
       expect(Get.isRegistered<RxBool>(tag: KeyboardEnabledState.tag(testId)), isTrue);
+      expect(PeerBoolOption.find(testId, 'disable-audio').value, isFalse);
       expect(getSharedStateGeneration(testId), equals(gen2));
 
       // Teardown from current gen2 cleans up properly
       removeSharedStates(testId, expectedGeneration: gen2);
       expect(Get.isRegistered<RxBool>(tag: KeyboardEnabledState.tag(testId)), isFalse);
+      expect(Get.isRegistered<RxBool>(tag: PeerBoolOption.tag(testId, 'disable-audio')), isFalse);
       expect(getSharedStateGeneration(testId), isNull);
     });
 
