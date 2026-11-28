@@ -140,7 +140,7 @@ class GroupModel {
       return false;
     }
     if (requestGen != UserModel.currentAccountGen) return false;
-    List<Peer> tmpPeers = List.empty(growable: true);
+    final tmpPeers = <String, Peer>{};
     if (!await _getPeers(tmpPeers, requestGen)) {
       return false;
     }
@@ -160,12 +160,11 @@ class GroupModel {
       selectedAccessibleItemName.value = '';
     }
     // recover online
-    final oldOnlineIDs = peers.where((e) => e.online).map((e) => e.id).toList();
-    peers.value = tmpPeers;
-    peers
-        .where((e) => oldOnlineIDs.contains(e.id))
-        .map((e) => e.online = true)
-        .toList();
+    final oldOnlineIDs = peers.where((e) => e.online).map((e) => e.id).toSet();
+    for (final peer in tmpPeers.values) {
+      if (oldOnlineIDs.contains(peer.id)) peer.online = true;
+    }
+    peers.value = tmpPeers.values.toList();
     groupLoadError.value = '';
     _callbackPeerUpdate();
     return true;
@@ -286,7 +285,7 @@ class GroupModel {
   }
 
   Future<bool> _getPeers(
-    List<Peer> tmpPeers,
+    Map<String, Peer> tmpPeers,
     int requestGen,
   ) async {
     try {
@@ -321,12 +320,7 @@ class GroupModel {
             for (final p in data) {
               final peerPayload = PeerPayload.fromJson(p);
               final peer = PeerPayload.toPeer(peerPayload);
-              int index = tmpPeers.indexWhere((e) => e.id == peer.id);
-              if (index < 0) {
-                tmpPeers.add(peer);
-              } else {
-                tmpPeers[index] = peer;
-              }
+              tmpPeers[peer.id] = peer;
             }
           }
         }
