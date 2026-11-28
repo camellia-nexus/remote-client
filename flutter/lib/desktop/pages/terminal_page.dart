@@ -126,6 +126,7 @@ class _TerminalPageState extends State<TerminalPage>
 
     // Initialize terminal connection
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       widget.tabController.onSelected?.call(widget.id);
 
       // Check if this is a new connection or additional terminal
@@ -143,10 +144,12 @@ class _TerminalPageState extends State<TerminalPage>
 
       if (!isExistingConnection) {
         // First terminal - show loading dialog, wait for onReady
-        _ffi.dialogManager.showLoading(
-          translate('Connecting...'),
-          onCancel: closeConnection,
-        );
+        if (!_ffi.ffiModel.pi.isSet.value) {
+          _ffi.dialogManager.showLoading(
+            translate('Connecting...'),
+            onCancel: closeConnection,
+          );
+        }
       } else {
         // Additional terminal - connection already established
         // Open the terminal directly

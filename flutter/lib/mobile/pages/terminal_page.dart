@@ -130,10 +130,12 @@ class _TerminalPageState extends State<TerminalPage>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _ffi.dialogManager.showLoading(
-        translate('Connecting...'),
-        onCancel: closeConnection,
-      );
+      if (!_ffi.ffiModel.pi.isSet.value) {
+        _ffi.dialogManager.showLoading(
+          translate('Connecting...'),
+          onCancel: closeConnection,
+        );
+      }
 
       if (mounted && _showTerminalExtraKeys) {
         setState(_updateKeyboardHeight);

@@ -122,6 +122,7 @@ class _FileManagerPageState extends State<FileManagerPage>
       forceRelay: widget.forceRelay,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _ffi.ffiModel.pi.isSet.value) return;
       _ffi.dialogManager.showLoading(
         translate('Connecting...'),
         onCancel: closeConnection,

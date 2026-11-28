@@ -84,6 +84,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
       forceRelay: widget.forceRelay,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || gFFI.ffiModel.pi.isSet.value) return;
       gFFI.dialogManager.showLoading(
         translate('Connecting...'),
         onCancel: closeConnection,
