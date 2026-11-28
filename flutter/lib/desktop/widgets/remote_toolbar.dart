@@ -17,7 +17,6 @@ import 'package:camellia_remote_app/ui/glass_components.dart';
 import 'package:camellia_remote_app/ui/remote_ui_models.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
-import 'package:debounce_throttle/debounce_throttle.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:window_size/window_size.dart' as window_size;
 
@@ -443,7 +442,7 @@ class RemoteToolbar extends StatefulWidget {
 }
 
 class _RemoteToolbarState extends State<RemoteToolbar> {
-  late Debouncer<int> _debouncerHide;
+  Timer? _hideTimer;
   bool _isCursorOverImage = false;
   bool _dockHovered = false;
   final _fraction = 0.5.obs;
@@ -472,7 +471,10 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
   PeerInfo get pi => widget.ffi.ffiModel.pi;
   FfiModel get ffiModel => widget.ffi.ffiModel;
 
-  triggerAutoHide() => _debouncerHide.value = _debouncerHide.value + 1;
+  void triggerAutoHide() {
+    _hideTimer?.cancel();
+    _hideTimer = Timer(const Duration(seconds: 5), _autoHide);
+  }
 
   void _loadDockingPreferences() {
     final cached = _cachedToolbarDockingOptions(widget.ffi.sessionId);
@@ -521,12 +523,6 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
       await widget.state.init(widget.ffi.sessionId);
     });
 
-    _debouncerHide = Debouncer<int>(
-      const Duration(milliseconds: 5000),
-      onChanged: _debouncerHideProc,
-      initialValue: 0,
-    );
-
     widget.onEnterOrLeaveImageSetter(identityHashCode(this), (enter) {
       if (enter) {
         triggerAutoHide();
@@ -537,7 +533,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
     });
   }
 
-  _debouncerHideProc(int v) {
+  void _autoHide() {
     if (!pin &&
         collapse.isFalse &&
         _isCursorOverImage &&
@@ -549,7 +545,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
 
   @override
   dispose() {
-    _debouncerHide.cancel();
+    _hideTimer?.cancel();
     widget.onEnterOrLeaveImageCleaner(identityHashCode(this));
     super.dispose();
   }
