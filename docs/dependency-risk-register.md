@@ -1,29 +1,27 @@
 # Dependency risk register
 
-Review date: 2026-11-11
+Review date: 2026-11-28
 Owner: Remote security maintainers
 
 ## Enforcement
 
 The root `Cargo.lock` is the only reviewed Rust resolution for this workspace.
-CI and the scheduled security workflow run the pinned `cargo-audit` release
-through `.github/scripts/audit_cargo_dependencies.py`. The gate fails on:
+The current workflows enforce locked dependency resolution and source
+provenance, but do not run `cargo-audit`. The former
+`.github/scripts/audit_cargo_dependencies.py` and scheduled security workflow
+were removed. Neither vulnerability checks nor warning-budget and expiry
+checks currently gate CI or publication. CodeQL does not replace those checks.
 
-- every vulnerability;
-- every unregistered unmaintained, unsound, or yanked warning;
-- malformed or duplicate exceptions;
-- an expired exception group.
-
-The machine-readable exception set is
-`.github/config/cargo-audit-policy.json`. It is a warning budget, not an
-advisory ignore list: `cargo-audit` still reports every item, and any new item
-fails CI. Resolved entries may be removed at any time.
+`.github/config/cargo-audit-policy.json` retains the previous warning budget;
+it is not an advisory ignore list or evidence of an active gate. Its review
+date remains unchanged. Do not treat newly reported warnings as approved by
+that file. Until enforcement is restored, review `cargo audit --file Cargo.lock`
+manually, including its warnings, before publication.
 
 Portable packaging pins its Python dependencies in `libs/portable/requirements.txt`.
-The Python auditor has one version source in `requirements-audit.txt`, runs in an
-isolated disposable environment, and checks both product CI and the scheduled
-security workflow without importing the audited package. Requirement changes
-also enter dependency review and weekly Dependabot updates. The Brotli 1.2.1
+The former `requirements-audit.txt` and automated Python audit gate are also
+absent. Dependency lock files and Dependabot updates do not establish that an
+audit ran. The Brotli 1.2.1
 security patch fixes [GHSA-9v8h-qqgm-4m35](https://github.com/advisories/GHSA-9v8h-qqgm-4m35);
 the archive format and Rust decoder remain unchanged.
 
@@ -31,7 +29,8 @@ Workspace-member lock files are forbidden because Cargo ignores them when a
 member is built from the root. The stale `libs/virtual_display/Cargo.lock`
 created false assurance and ten Dependabot alerts, including a high-severity
 `mio` advisory, even though released builds used the safe root resolution. It
-has been removed and CI prevents a nested lock from returning.
+has been removed. The current dependency preparation script does not check for
+new nested member lock files.
 
 The obsolete `quest` example dependency and its `rpassword 2.1.0` chain were
 also removed. The example now uses standard input directly.
@@ -51,17 +50,11 @@ Under `DEP-002`, the unmaintained warning budget was reduced from 24 to 20: `tar
 A formal release after an exception expiry is a no-go until the dependency is removed or a newly reviewed exception
 with current evidence is approved.
 
-New publication checks the release source's policy deadlines before building,
-after protected-environment approval and immediately before making its draft
-public. These standard-library checks do not rerun product CI or extend an
-exception. The policy loaded from the trusted workflow commit must be unexpired
-and explicitly cover every approved warning identity whose package and version
-remain in the frozen lockfile; absent packages do not require renewed exceptions.
-Recovery from reviewed `main` can use a newly approved policy for that same scope
-without rewriting a tag or candidate; a changed dependency identity is not an
-authorization for the frozen one. Read-only verification and completion of an
-already published immutable release remain available after a deadline; they cannot publish new
-bytes or replace existing assets.
+The current release workflow does not check these policy deadlines or warning
+identities. The exception groups above document historical review decisions,
+not a renewed approval or an enforced publication safeguard. Restoring the
+gate must preserve the exact warning identities and deadlines rather than
+silently accepting the current audit output as a new budget.
 
 ## Supported dependency constraints
 
@@ -82,7 +75,7 @@ bytes or replace existing assets.
   therefore retains compatible Win32 5.x, device-info 12.x, package-info 9.x,
   file-picker 11.x, wake-lock 1.x and desktop-drop 0.8.x releases. Win32 6.x
   and registry 3.x cannot be forced into this graph with overrides.
-- Flutter stays on 3.44.9, the latest stable patch that preserves the product's
+- Flutter stays on the reviewed 3.44.9 patch that preserves the product's
   iOS 13.0 and macOS 10.15 deployment floors. Flutter 3.47 requires iOS 15.0
   and macOS 12.0; changing those floors is not a dependency-only update.
   SDK-pinned packages follow the reviewed stable SDK resolution.
