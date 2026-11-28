@@ -113,11 +113,15 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       skipMobileReset: true,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: []);
-      gFFI.dialogManager.showLoading(
-        translate('Connecting...'),
-        onCancel: closeConnection,
-      );
+      if (gFFI.ffiModel.pi.isSet.isFalse ||
+          gFFI.ffiModel.waitForFirstImage.isTrue) {
+        gFFI.dialogManager.showLoading(
+          translate('Connecting...'),
+          onCancel: closeConnection,
+        );
+      }
     });
     WakelockManager.enable(_uniqueKey);
     _physicalFocusNode.requestFocus();
