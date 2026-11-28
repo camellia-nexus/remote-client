@@ -2165,8 +2165,6 @@ class _HandshakeLoadingCard extends StatefulWidget {
 class _HandshakeLoadingCardState extends State<_HandshakeLoadingCard>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse;
-  int _timeBasedStage = 0;
-  Timer? _stageTimer;
 
   List<({String label, IconData icon})> get _stages {
     final finalStage = switch (kWindowType) {
@@ -2202,32 +2200,28 @@ class _HandshakeLoadingCardState extends State<_HandshakeLoadingCard>
     _pulse = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1600),
-    )..repeat();
-    _stageTimer = Timer.periodic(const Duration(milliseconds: 700), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      if (_timeBasedStage < 2) {
-        setState(() {
-          _timeBasedStage++;
-        });
-      } else {
-        timer.cancel();
-      }
-    });
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (CamelliaMotion.reduceMotion(context)) {
+      _pulse.stop();
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat();
+    }
   }
 
   @override
   void dispose() {
-    _stageTimer?.cancel();
     _pulse.dispose();
     super.dispose();
   }
 
-  int _inferStageIndex() {
+  int? _inferStageIndex() {
     final s = '${widget.rawText} ${widget.translatedText}'.toLowerCase();
-    final explicit = () {
+    return () {
       if (s.contains('video') ||
           s.contains('display') ||
           s.contains('screen') ||
@@ -2265,10 +2259,14 @@ class _HandshakeLoadingCardState extends State<_HandshakeLoadingCard>
           s.contains('直连')) {
         return 1;
       }
-      return 0;
+      if (s.contains('connect') ||
+          s.contains('address') ||
+          s.contains('连接') ||
+          s.contains('連線')) {
+        return 0;
+      }
+      return null;
     }();
-
-    return explicit > _timeBasedStage ? explicit : _timeBasedStage;
   }
 
   @override
@@ -2281,7 +2279,9 @@ class _HandshakeLoadingCardState extends State<_HandshakeLoadingCard>
         : theme.colorScheme.primary;
     final reduceMotion = CamelliaMotion.reduceMotion(context);
     final activeStage = _inferStageIndex();
-    final activeIcon = _stages[activeStage].icon;
+    final activeIcon = activeStage == null
+        ? Icons.hourglass_top_rounded
+        : _stages[activeStage].icon;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -2345,22 +2345,24 @@ class _HandshakeLoadingCardState extends State<_HandshakeLoadingCard>
             color: theme.colorScheme.onSurface,
           ),
         ),
-        const SizedBox(height: 14),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (var i = 0; i < _stages.length; i++)
-              _HandshakePhaseChip(
-                label: translate(_stages[i].label),
-                completed: i < activeStage,
-                active: i == activeStage,
-                accent: accent,
-                onlineColor: glass.statusOnline,
-              ),
-          ],
-        ),
+        if (activeStage != null) ...[
+          const SizedBox(height: 14),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (var i = 0; i < _stages.length; i++)
+                _HandshakePhaseChip(
+                  label: translate(_stages[i].label),
+                  completed: i < activeStage,
+                  active: i == activeStage,
+                  accent: accent,
+                  onlineColor: glass.statusOnline,
+                ),
+            ],
+          ),
+        ],
         if (widget.showCancel) ...[
           const SizedBox(height: 18),
           GlassButton(

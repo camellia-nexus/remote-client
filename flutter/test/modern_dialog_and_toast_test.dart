@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:camellia_remote_app/common.dart';
 import 'package:camellia_remote_app/common/widgets/dialog.dart';
 import 'package:camellia_remote_app/ui/camellia_design.dart';
+import 'package:camellia_remote_app/ui/glass_components.dart'
+    show CamelliaIcons;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -130,6 +132,29 @@ void main() {
   });
 
   group('ModernToastPill & Notification Tests', () {
+    testWidgets(
+      'loading does not invent completed connection stages as time passes',
+      (tester) async {
+        final overlay = OverlayKeyState();
+        final manager = OverlayDialogManager()..setOverlayState(overlay);
+        var cancelled = false;
+        await tester.pumpWidget(MaterialApp(home: Overlay(key: overlay.key)));
+        manager.showLoading('Connecting...', onCancel: () => cancelled = true);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 3));
+        expect(find.byIcon(CamelliaIcons.check), findsNothing);
+        await tester.tap(find.text('Cancel'));
+        await tester.pump();
+        expect(cancelled, isTrue);
+        manager.showLoading('Waiting');
+        await tester.pump();
+        expect(find.text('Encrypted Handshake'), findsNothing);
+        expect(find.text('Waiting'), findsOneWidget);
+        manager.dismissAll();
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
     testWidgets('renders pill with frosted BackdropFilter, elevation, icon, and text', (tester) async {
       bool tapped = false;
       await tester.pumpWidget(
