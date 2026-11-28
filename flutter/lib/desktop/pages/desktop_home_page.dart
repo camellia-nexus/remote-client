@@ -136,6 +136,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   var watchIsInputMonitoring = false;
   Timer? _updateTimer;
   Timer? _initialMaximizedTimer;
+  bool _handlingClose = false;
   final RxBool _block = false.obs;
   DesktopNavDestination _currentDestination = DesktopNavDestination.connect;
 
@@ -855,7 +856,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
   @override
   void onWindowClose() async {
-    await _handleApplicationClose();
+    if (_handlingClose) return;
+    _handlingClose = true;
+    try {
+      await _handleApplicationClose();
+    } finally {
+      _handlingClose = false;
+    }
   }
 
   Future<void> _handleApplicationClose() async {

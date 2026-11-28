@@ -144,6 +144,28 @@ void main() {
   });
 
   group('CamelliaDesktopShell Responsive Collapse & Expansion', () {
+    testWidgets('controller expands an automatically collapsed narrow shell', (
+      tester,
+    ) async {
+      _setScreenSize(tester, width: 750);
+      final controller = CamelliaDesktopShellController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_testApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      final state = tester.state<CamelliaDesktopShellState>(
+        find.byType(CamelliaDesktopShell),
+      );
+      state.toggleCollapse();
+      await tester.pumpAndSettle();
+
+      expect(controller.collapsed, isFalse);
+      final sidebar = tester.getSize(
+        find.byKey(const ValueKey('desktop-nav-sidebar')),
+      );
+      expect(sidebar.width, 220);
+    });
+
     testWidgets('expanded sidebar at wide viewport (>=840px) shows full labels and header', (
       tester,
     ) async {

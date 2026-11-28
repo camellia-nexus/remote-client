@@ -322,12 +322,13 @@ class CamelliaDesktopShellState extends State<CamelliaDesktopShell> {
     _hoverEnterTimer?.cancel();
     _hoverExitTimer?.cancel();
     _hoverExpanded = false;
+    final isCurrentlyCollapsed =
+        widget.controller?.collapsed ??
+        (_userCollapsed ??
+            (MediaQuery.sizeOf(context).width < widget.collapseBreakpoint));
     if (widget.controller != null) {
-      widget.controller!.toggleCollapse();
+      widget.controller!.setCollapsed(!isCurrentlyCollapsed);
     } else {
-      final isCurrentlyCollapsed = widget.controller?.collapsed ??
-          (_userCollapsed ??
-              (MediaQuery.sizeOf(context).width < widget.collapseBreakpoint));
       setState(() => _userCollapsed = !isCurrentlyCollapsed);
     }
   }

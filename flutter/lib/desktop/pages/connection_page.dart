@@ -274,6 +274,7 @@ class _ConnectionPageState extends State<ConnectionPage>
   final RxBool _idInputFocused = false.obs;
   final RxBool _hasInputError = false.obs;
   final RxBool _isConnecting = false.obs;
+  final RxString _connectionError = ''.obs;
   final FocusNode _idFocusNode = FocusNode();
   final TextEditingController _idEditingController = TextEditingController();
   final GlassShakeController _shakeController = GlassShakeController();
@@ -311,6 +312,7 @@ class _ConnectionPageState extends State<ConnectionPage>
   }
 
   void _onIdChanged() {
+    _connectionError.value = '';
     if (_hasInputError.value &&
         (_idController.id.trim().isNotEmpty ||
             _idEditingController.text.trim().isNotEmpty)) {
@@ -425,25 +427,23 @@ class _ConnectionPageState extends State<ConnectionPage>
     if (cleanId.isEmpty) return;
 
     if (!isFileTransfer && !isViewCamera && !isTerminal && !isTcpTunneling) {
-      try {
-        if (isViewOnly) {
-          await bind.mainSetPeerOption(
+      if (isViewOnly) {
+        await bind.mainSetPeerOption(
+          id: cleanId,
+          key: kOptionViewOnly,
+          value: 'Y',
+        );
+      } else if (bind.mainGetPeerOptionSync(
             id: cleanId,
             key: kOptionViewOnly,
-            value: 'Y',
-          );
-        } else if (bind.mainGetPeerOptionSync(
-              id: cleanId,
-              key: kOptionViewOnly,
-            ) ==
-            'Y') {
-          await bind.mainSetPeerOption(
-            id: cleanId,
-            key: kOptionViewOnly,
-            value: 'N',
-          );
-        }
-      } catch (_) {}
+          ) ==
+          'Y') {
+        await bind.mainSetPeerOption(
+          id: cleanId,
+          key: kOptionViewOnly,
+          value: 'N',
+        );
+      }
     }
 
     if (!mounted) return;
@@ -458,6 +458,7 @@ class _ConnectionPageState extends State<ConnectionPage>
   }
 
   Future<void> _connectSelectedMode() async {
+    if (_isConnecting.value) return;
     final rawId = _idController.id.trim();
     if (rawId.isEmpty) {
       _hasInputError.value = true;
@@ -467,6 +468,7 @@ class _ConnectionPageState extends State<ConnectionPage>
     }
 
     _hasInputError.value = false;
+    _connectionError.value = '';
     _isConnecting.value = true;
     try {
       await onConnect(
@@ -478,6 +480,7 @@ class _ConnectionPageState extends State<ConnectionPage>
       );
     } catch (e) {
       debugPrint('Connection attempt failed: $e');
+      if (mounted) _connectionError.value = translate('Connection Error');
     } finally {
       if (mounted) {
         _connectingResetTimer?.cancel();
@@ -829,7 +832,9 @@ class _ConnectionPageState extends State<ConnectionPage>
                         : translate('Enter Remote ID'),
                     errorText: _hasInputError.value
                         ? translate('Enter Remote ID')
-                        : null,
+                        : (_connectionError.value.isEmpty
+                              ? null
+                              : _connectionError.value),
                     showClearButton: true,
                     showPasteButton: false,
                     keyboardType: TextInputType.visiblePassword,

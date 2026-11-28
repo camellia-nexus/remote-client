@@ -151,15 +151,40 @@ Future<StartupResult> initEnv(String appType) async {
   return result;
 }
 
+Future<void> showStartupFailure(StartupResult result) async {
+  runApp(StartupErrorFallbackApp(
+    stage: result.stage.name,
+    error: '${result.error}',
+  ));
+  if (!isDesktop) return;
+  final windowId = kWindowId;
+  if (windowId != null) {
+    final window = WindowController.fromWindowId(windowId);
+    await window.setPreventClose(false);
+    await window.showTitleBar(true);
+    await window.show();
+  } else {
+    await windowManager.ensureInitialized();
+    await windowManager.setPreventClose(false);
+    await windowManager.waitUntilReadyToShow(
+      const WindowOptions(
+        size: Size(600, 420),
+        center: true,
+        titleBarStyle: TitleBarStyle.normal,
+      ),
+    );
+    await windowManager.setOpacity(1);
+    await windowManager.show();
+    await windowManager.focus();
+  }
+}
+
 void runMainApp(bool startService) async {
   // register uni links
   final startupResult = await initEnv(kAppTypeMain);
   if (!startupResult.isSuccess) {
     debugPrint('Fatal: runMainApp startup transaction failed: ${startupResult.error}');
-    runApp(StartupErrorFallbackApp(
-      stage: startupResult.stage.name,
-      error: '${startupResult.error}',
-    ));
+    await showStartupFailure(startupResult);
     return;
   }
   // trigger connection status updater
@@ -210,10 +235,7 @@ void runMobileApp() async {
   final startupResult = await initEnv(kAppTypeMain);
   if (!startupResult.isSuccess) {
     debugPrint('Fatal: runMobileApp startup transaction failed: ${startupResult.error}');
-    runApp(StartupErrorFallbackApp(
-      stage: startupResult.stage.name,
-      error: '${startupResult.error}',
-    ));
+    await showStartupFailure(startupResult);
     return;
   }
   if (isWeb) {
@@ -232,6 +254,7 @@ void runMultiWindow(Map<String, dynamic> argument, String appType) async {
   final startupResult = await initEnv(appType);
   if (!startupResult.isSuccess) {
     debugPrint('Fatal: runMultiWindow startup transaction failed: ${startupResult.error}');
+    await showStartupFailure(startupResult);
     return;
   }
   final title = getWindowName();
@@ -314,6 +337,7 @@ void runConnectionManagerScreen() async {
   final startupResult = await initEnv(kAppTypeConnectionManager);
   if (!startupResult.isSuccess) {
     debugPrint('Fatal: runConnectionManagerScreen startup transaction failed: ${startupResult.error}');
+    await showStartupFailure(startupResult);
     return;
   }
   _runApp('', const DesktopServerPage(), MyTheme.currentThemeMode());
@@ -468,88 +492,96 @@ class StartupErrorFallbackApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       home: Scaffold(
         backgroundColor: const Color(0xFF0A0B0E),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Container(
-              margin: const EdgeInsets.all(24),
-              padding: const EdgeInsets.all(28),
-              decoration: BoxDecoration(
-                color: const Color(0xFF12141A),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  width: 0.85,
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Container(
+                  margin: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(28),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF12141A),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      width: 0.85,
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x66000000),
+                        blurRadius: 32,
+                        offset: Offset(0, 12),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: const Color(
+                            0xFFEF4444,
+                          ).withValues(alpha: 0.14),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: const Color(
+                              0xFFEF4444,
+                            ).withValues(alpha: 0.28),
+                            width: 0.85,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.error_outline_rounded,
+                          color: Color(0xFFEF4444),
+                          size: 26,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        translate('Startup Error'),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${translate('Stage')}: $stage',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white.withValues(alpha: 0.65),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.08),
+                            width: 0.85,
+                          ),
+                        ),
+                        child: Text(
+                          error,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontFamily: 'monospace',
+                            color: Colors.white.withValues(alpha: 0.85),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x66000000),
-                    blurRadius: 32,
-                    offset: Offset(0, 12),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEF4444).withValues(alpha: 0.14),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: const Color(0xFFEF4444).withValues(alpha: 0.28),
-                        width: 0.85,
-                      ),
-                    ),
-                    child: const Icon(
-                      Icons.error_outline_rounded,
-                      color: Color(0xFFEF4444),
-                      size: 26,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    translate('Startup Error'),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${translate('Stage')}: $stage',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.white.withValues(alpha: 0.65),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.35),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.08),
-                        width: 0.85,
-                      ),
-                    ),
-                    child: Text(
-                      error,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontFamily: 'monospace',
-                        color: Colors.white.withValues(alpha: 0.85),
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ),
           ),
@@ -564,6 +596,7 @@ void runInstallPage() async {
   final startupResult = await initEnv(kAppTypeMain);
   if (!startupResult.isSuccess) {
     debugPrint('Fatal: runInstallPage startup transaction failed: ${startupResult.error}');
+    await showStartupFailure(startupResult);
     return;
   }
   _runApp('', const InstallPage(), MyTheme.currentThemeMode());
