@@ -102,29 +102,34 @@ void showServerSettingsWithValue(
       }
 
       Future<bool> submit() async {
-        if (isInProgress || isClosed) return false;
         setState(() {
           isInProgress = true;
         });
-        final ret = await setServerConfig(
-          null,
-          errMsgs,
-          ServerConfig(
-            idServer: idCtrl.text.trim(),
-            relayServer: relayCtrl.text.trim(),
-            apiServer: apiCtrl.text.trim(),
-            key: keyCtrl.text.trim(),
-          ),
-        );
-        if (!isClosed) {
-          setState(() {
-            isInProgress = false;
-          });
+        try {
+          return await setServerConfig(
+            null,
+            errMsgs,
+            ServerConfig(
+              idServer: idCtrl.text.trim(),
+              relayServer: relayCtrl.text.trim(),
+              apiServer: apiCtrl.text.trim(),
+              key: keyCtrl.text.trim(),
+            ),
+          );
+        } catch (e) {
+          debugPrint('Failed to apply server settings: $e');
+          return false;
+        } finally {
+          if (!isClosed) {
+            setState(() {
+              isInProgress = false;
+            });
+          }
         }
-        return ret;
       }
 
       Future<void> onOk() async {
+        if (isInProgress || isClosed) return;
         if (await submit()) {
           if (isClosed) return;
           isClosed = true;

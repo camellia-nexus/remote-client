@@ -5557,11 +5557,11 @@ class _CountDownButtonState extends State<_CountDownButton> {
   }
 }
 
-importConfig(
+Future<void> importConfig(
   List<TextEditingController>? controllers,
   List<RxString>? errMsgs,
   String? text,
-) {
+) async {
   text = text?.trim();
   if (text != null && text.isNotEmpty) {
     try {
@@ -5570,18 +5570,13 @@ importConfig(
         sc.relayServer = '';
       }
       if (sc.idServer.isNotEmpty) {
-        Future<bool> success = setServerConfig(controllers, errMsgs, sc);
-        success.then((value) {
-          if (value) {
-            showToast(translate('Import server configuration successfully'));
-          } else {
-            showToast(translate('Invalid server configuration'));
-          }
-        });
+        final success = await setServerConfig(controllers, errMsgs, sc);
+        showToast(translate(success
+            ? 'Import server configuration successfully'
+            : 'Invalid server configuration'));
       } else {
         showToast(translate('Invalid server configuration'));
       }
-      return sc;
     } catch (e) {
       showToast(translate('Invalid server configuration'));
     }

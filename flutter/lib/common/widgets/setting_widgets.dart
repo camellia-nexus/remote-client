@@ -256,14 +256,18 @@ List<Widget> ServerConfigImportExportWidgets(
   List<RxString> errMsgs, {
   bool Function()? isClosed,
 }) {
-  void import() {
-    Clipboard.getData(Clipboard.kTextPlain).then((value) {
+  Future<void> import() async {
+    try {
+      final value = await Clipboard.getData(Clipboard.kTextPlain);
       if (isClosed?.call() == true) return;
-      importConfig(controllers, errMsgs, value?.text);
-    });
+      await importConfig(controllers, errMsgs, value?.text);
+    } catch (e) {
+      debugPrint('Failed to import server config: $e');
+      if (isClosed?.call() != true) showToast(translate('Failed'));
+    }
   }
 
-  void export() {
+  Future<void> export() async {
     if (isClosed?.call() == true) return;
     final text = ServerConfig(
       idServer: controllers[0].text.trim(),
@@ -271,9 +275,15 @@ List<Widget> ServerConfigImportExportWidgets(
       apiServer: controllers[2].text.trim(),
       key: controllers[3].text.trim(),
     ).encode();
-    debugPrint("ServerConfig export: $text");
-    Clipboard.setData(ClipboardData(text: text));
-    showToast(translate('Export server configuration successfully'));
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      if (isClosed?.call() != true) {
+        showToast(translate('Export server configuration successfully'));
+      }
+    } catch (e) {
+      debugPrint('Failed to export server config: $e');
+      if (isClosed?.call() != true) showToast(translate('Failed'));
+    }
   }
 
   return [
