@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,39 @@ class _FakeRustdeskImpl extends RustdeskImpl {
   String savedGroupJson = '';
   int logoutCalls = 0;
   int clearGroupCalls = 0;
+  Completer<String>? loginAdmission;
+
+  @override
+  Future<String> mainHttpRequest({
+    required String url,
+    required String method,
+    required String header,
+    String? body,
+  }) => loginAdmission!.future;
+
+  @override
+  Future<String> mainGetHttpStatus({required String requestId}) async => jsonEncode({
+    'http_bridge_version': 1,
+    'request_id': requestId,
+    'state': 'complete',
+    'response': {
+      'status_code': 200,
+      'headers': {
+        'x-camellia-response-schema': '1',
+        'x-camellia-response-kind': 'success',
+        'content-type': 'application/json',
+      },
+      'body_base64': base64Encode(utf8.encode(jsonEncode({
+        'response_schema_version': 1,
+        'type': HttpType.kAuthResTypeToken,
+        'access_token': 'late-token',
+        'user': {'name': 'late-user', 'is_admin': true},
+      }))),
+    },
+  });
+
+  @override
+  Future<void> mainCancelHttpRequest({required String requestId}) async {}
 
   @override
   String mainGetLocalOption({required String key}) => localOptions[key] ?? '';
@@ -224,6 +258,48 @@ void main() {
   });
 
   group('STATE-021: UserModel & GroupModel Account Generation Fencing', () {
+    test('cancelled login responses cannot replace the current account or cache', () async {
+      final user = globalFFI.userModel;
+      user.userName.value = 'current-user';
+      fakeBridge.localOptions['user_info'] = '{"name":"current-user"}';
+      for (final cancelDialog in [true, false]) {
+        fakeBridge.loginAdmission = Completer<String>();
+        var current = true;
+        final operation = user.login(
+          LoginRequest(username: 'late-user', password: 'synthetic-pass'),
+          isCurrent: () => current,
+        );
+        if (cancelDialog) {
+          current = false;
+        } else {
+          UserModel.nextAccountGen();
+        }
+        final rejected = expectLater(operation, throwsStateError);
+        fakeBridge.loginAdmission!.complete(jsonEncode({
+          'http_bridge_version': 1,
+          'request_id': '12345678-1234-4234-8234-123456789012',
+          'state': 'accepted',
+        }));
+        await rejected;
+        expect(user.userName.value, 'current-user');
+        expect(user.isAdmin.value, isFalse);
+        expect(fakeBridge.localOptions['user_info'], '{"name":"current-user"}');
+      }
+      fakeBridge.loginAdmission = Completer<String>();
+      final accepted = user.login(
+        LoginRequest(username: 'late-user', password: 'synthetic-pass'),
+        isCurrent: () => true,
+      );
+      fakeBridge.loginAdmission!.complete(jsonEncode({
+        'http_bridge_version': 1,
+        'request_id': '12345678-1234-4234-8234-123456789012',
+        'state': 'accepted',
+      }));
+      await accepted;
+      expect(user.userName.value, 'late-user');
+      expect(user.isAdmin.value, isTrue);
+    });
+
     test('UserModel account generation increments on nextAccountGen and reset', () async {
       final initialGen = UserModel.currentAccountGen;
       final nextGen = UserModel.nextAccountGen();

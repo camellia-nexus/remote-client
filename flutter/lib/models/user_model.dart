@@ -267,7 +267,11 @@ class UserModel {
   }
 
   /// throw [RequestException]
-  Future<LoginResponse> login(LoginRequest loginRequest) async {
+  Future<LoginResponse> login(
+    LoginRequest loginRequest, {
+    bool Function()? isCurrent,
+  }) async {
+    final requestAccountGen = currentAccountGen;
     final url = await bind.mainGetApiServer();
     final payload = loginRequest.toJson();
     final id = loginRequest.id ?? '';
@@ -304,6 +308,9 @@ class UserModel {
         showToast('${translate('Connection error')} (HTTP ${resp.statusCode})');
       }
       rethrow;
+    }
+    if (requestAccountGen != currentAccountGen || isCurrent?.call() == false) {
+      throw StateError('Authentication attempt is no longer current');
     }
     return getLoginResponseFromAuthBody(body);
   }

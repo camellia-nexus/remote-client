@@ -865,6 +865,8 @@ Future<bool?> loginDialog() async {
               autoLogin: true,
               type: HttpType.kAuthReqTypeAccount,
             ),
+            isCurrent: () => !dialogClosed &&
+                requestGen == AuthGenerationTracker.currentAuthGen,
           );
           if (dialogClosed || requestGen != AuthGenerationTracker.currentAuthGen) {
             return;
@@ -1107,6 +1109,8 @@ Future<bool?> verificationCodeDialog(
               autoLogin: autoLogin,
               type: HttpType.kAuthReqTypeEmailCode,
             ),
+            isCurrent: () => !dialogClosed &&
+                verifyGen == AuthGenerationTracker.currentAuthGen,
           );
           if (dialogClosed || verifyGen != AuthGenerationTracker.currentAuthGen) {
             return;
