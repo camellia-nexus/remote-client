@@ -10,6 +10,7 @@ import 'package:camellia_remote_app/common/widgets/dialog.dart';
 import 'package:camellia_remote_app/generated_bridge.dart';
 import 'package:camellia_remote_app/models/model.dart';
 import 'package:camellia_remote_app/models/platform_model.dart';
+import 'package:camellia_remote_app/desktop/widgets/remote_toolbar.dart' as toolbar;
 
 class _FakeRustdeskImpl extends Fake implements RustdeskImpl {
   final Map<String, String> localOptions = {};
@@ -117,6 +118,22 @@ class _FakeRustdeskImpl extends Fake implements RustdeskImpl {
   }) async {}
 
   @override
+  String? sessionGetCommonSync({
+    required UuidValue sessionId,
+    required String key,
+    required String param,
+  }) => '';
+
+  @override
+  int versionToNumber({required String v}) => 10408;
+
+  @override
+  int peerGetSessionsCount({required String id, required int connType}) => 1;
+
+  @override
+  String? sessionGetConnToken({required UuidValue sessionId}) => '';
+
+  @override
   Future<String> sessionHandleScreenshot({
     required UuidValue sessionId,
     required String action,
@@ -152,6 +169,33 @@ void main() {
   tearDown(() async {
     await globalFFI.close();
     Get.reset();
+  });
+
+  testWidgets('open session controls follow permission revocation and restoration', (tester) async {
+    const id = 'live-permission-peer';
+    initSharedStates(id);
+    final pi = globalFFI.ffiModel.pi;
+    pi.platform = 'Windows';
+    pi.version = '1.4.8';
+    pi.sasEnabled = true;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: toolbar.RemoteControlMenu(
+        id: id,
+        ffi: globalFFI,
+        state: toolbar.ToolbarState(),
+      ),
+    )));
+    await tester.tap(find.byTooltip('Control Actions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Insert Lock'), findsOneWidget);
+    globalFFI.ffiModel.updatePermission({'keyboard': 'false'}, id);
+    await tester.pumpAndSettle();
+    expect(find.text('Insert Lock'), findsNothing);
+    globalFFI.ffiModel.updatePermission({'keyboard': 'true'}, id);
+    await tester.pumpAndSettle();
+    expect(find.text('Insert Lock'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    removeSharedStates(id);
   });
 
   group('FEEDBACK-001: renameDialog transactional submission and feedback', () {

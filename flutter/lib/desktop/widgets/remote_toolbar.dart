@@ -307,7 +307,9 @@ class ToolbarTheme {
         ? maxWidth
         : maxWidth.clamp(168.0, 210.0).toDouble();
     return MenuStyle(
-      backgroundColor: WidgetStatePropertyAll(glass.modalTint),
+      backgroundColor: WidgetStatePropertyAll(
+        Color.alphaBlend(glass.modalTint, Theme.of(context).colorScheme.surface),
+      ),
       surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
       shadowColor: WidgetStatePropertyAll(glass.elevatedShadow),
       minimumSize: WidgetStatePropertyAll(Size(minWidth, 0)),
@@ -744,14 +746,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
         _MinimizedMonitorSwitchButton(id: widget.id, ffi: widget.ffi),
         _buildCollapseToggle(context, edge, true),
         if (isWebDesktop)
-          _IconMenuButton(
-            icon: const Icon(CamelliaIcons.close),
-            tooltip: 'Close',
-            compact: true,
-            color: _ToolbarTheme.dangerColor(context),
-            hoverColor: _ToolbarTheme.dangerColor(context),
-            onPressed: () => closeConnection(id: widget.id),
-          ),
+          _CloseMenu(id: widget.id, ffi: widget.ffi, compact: true),
       ],
     );
   }
@@ -803,13 +798,19 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
             id: widget.id,
             ffi: widget.ffi,
             quality: widget.ffi.qualityMonitorModel,
-            isHorizontal: isHorizontal,
+            isHorizontal: isHorizontal && tier != RemoteCommandBarTier.core,
           ),
         );
-        toolbarItems.add(divider());
+        if (tier != RemoteCommandBarTier.core) toolbarItems.add(divider());
 
-        toolbarItems.add(
-          _ControlMenu(id: widget.id, ffi: widget.ffi, state: widget.state),
+        adaptive(
+          RemoteCommandBarTier.input,
+          (inOverflow) => RemoteControlMenu(
+            id: widget.id,
+            ffi: widget.ffi,
+            state: widget.state,
+            inOverflow: inOverflow,
+          ),
         );
         if (widget.ffi.connType == ConnType.defaultConn) {
           adaptive(
@@ -871,15 +872,17 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
           );
         }
 
-        toolbarItems.add(
-          _DisplayMenu(
+        adaptive(
+          RemoteCommandBarTier.input,
+          (inOverflow) => _DisplayMenu(
             id: widget.id,
             ffi: widget.ffi,
             state: widget.state,
             setFullscreen: _setFullscreen,
+            inOverflow: inOverflow,
           ),
         );
-        toolbarItems.add(divider());
+        if (tier != RemoteCommandBarTier.core) toolbarItems.add(divider());
 
         adaptive(
           RemoteCommandBarTier.collaboration,
@@ -1835,37 +1838,44 @@ class _PrivacyModeMenu extends StatelessWidget {
   }
 }
 
-class _ControlMenu extends StatelessWidget {
+@visibleForTesting
+class RemoteControlMenu extends StatelessWidget {
   final String id;
   final FFI ffi;
   final ToolbarState state;
-  const _ControlMenu({
+  final bool inOverflow;
+  const RemoteControlMenu({
     Key? key,
     required this.id,
     required this.ffi,
     required this.state,
+    this.inOverflow = false,
   }) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
-    return _IconSubmenuButton(
-      tooltip: 'Control Actions',
-      icon: const Icon(Icons.bolt_rounded),
-      color: _ToolbarTheme.activeColor(context),
-      hoverColor: _ToolbarTheme.activeHoverColor(context),
-      ffi: ffi,
-      menuChildrenGetter: (_) => toolbarControls(context, id, ffi).map((e) {
-        if (e.divider) {
-          return const Divider();
-        } else {
-          return MenuButton(
-            child: e.child,
-            onPressed: e.onPressed,
-            ffi: ffi,
-            trailingIcon: e.trailingIcon,
-          );
-        }
-      }).toList(),
+    return ListenableBuilder(
+      listenable: ffi.ffiModel,
+      builder: (context, _) => _IconSubmenuButton(
+        tooltip: 'Control Actions',
+        inOverflow: inOverflow,
+        icon: const Icon(Icons.bolt_rounded),
+        color: _ToolbarTheme.activeColor(context),
+        hoverColor: _ToolbarTheme.activeHoverColor(context),
+        ffi: ffi,
+        menuChildrenGetter: (_) => toolbarControls(context, id, ffi).map((e) {
+          if (e.divider) {
+            return const Divider();
+          } else {
+            return MenuButton(
+              child: e.child,
+              onPressed: e.onPressed,
+              ffi: ffi,
+              trailingIcon: e.trailingIcon,
+            );
+          }
+        }).toList(),
+      ),
     );
   }
 }
@@ -2033,12 +2043,14 @@ class _DisplayMenu extends StatefulWidget {
   final ToolbarState state;
   final Function(bool) setFullscreen;
   final Widget pluginItem;
+  final bool inOverflow;
   _DisplayMenu({
     Key? key,
     required this.id,
     required this.ffi,
     required this.state,
     required this.setFullscreen,
+    this.inOverflow = false,
   }) : pluginItem = LocationItem.createLocationItem(
          id,
          ffi,
@@ -2131,6 +2143,7 @@ class _DisplayMenuState extends State<_DisplayMenu> {
 
     return _IconSubmenuButton(
       tooltip: 'Display Settings',
+      inOverflow: widget.inOverflow,
       icon: const Icon(CamelliaIcons.display),
       ffi: widget.ffi,
       color: _ToolbarTheme.activeColor(context),
@@ -3603,8 +3616,13 @@ class _RecordMenu extends StatelessWidget {
 class _CloseMenu extends StatelessWidget {
   final String id;
   final FFI ffi;
-  const _CloseMenu({Key? key, required this.id, required this.ffi})
-    : super(key: key);
+  final bool compact;
+  const _CloseMenu({
+    Key? key,
+    required this.id,
+    required this.ffi,
+    this.compact = false,
+  }) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
@@ -3612,6 +3630,7 @@ class _CloseMenu extends StatelessWidget {
     return _IconMenuButton(
       icon: const Icon(CamelliaIcons.close),
       tooltip: 'Close',
+      compact: compact,
       onPressed: () async {
         if (await showConnEndAuditDialogCloseCanceled(ffi: ffi)) {
           return;
