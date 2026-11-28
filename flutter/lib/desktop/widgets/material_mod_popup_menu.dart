@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart' show Obx, RxBool;
 import 'package:camellia_remote_app/common.dart' show AppVisual;
 import 'package:camellia_remote_app/desktop/widgets/menu_button.dart';
 import 'package:camellia_remote_app/ui/camellia_design.dart';
@@ -238,6 +239,7 @@ class PopupMenuItem<T> extends PopupMenuEntry<T> {
     this.onTap,
     this.closeOnTap = true,
     this.enabled = true,
+    this.enabledRx,
     this.height = kMinInteractiveDimension,
     this.padding,
     this.textStyle,
@@ -259,6 +261,9 @@ class PopupMenuItem<T> extends PopupMenuEntry<T> {
   /// Defaults to true. If this is false, then the item will not react to
   /// touches.
   final bool enabled;
+
+  /// Live availability for menus that remain open while session state changes.
+  final RxBool? enabledRx;
 
   /// The minimum height of the menu item.
   ///
@@ -347,6 +352,7 @@ class PopupMenuItemState<T, W extends PopupMenuItem<T>> extends State<W> {
   /// the menu route.
   @protected
   void handleTap() {
+    if (!(widget.enabledRx?.value ?? widget.enabled)) return;
     if (widget.closeOnTap && Navigator.canPop(context)) {
       Navigator.pop<T>(context, widget.value);
     }
@@ -355,6 +361,11 @@ class PopupMenuItemState<T, W extends PopupMenuItem<T>> extends State<W> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.enabledRx == null) return _buildItem(context, widget.enabled);
+    return Obx(() => _buildItem(context, widget.enabledRx!.value));
+  }
+
+  Widget _buildItem(BuildContext context, bool enabled) {
     final ThemeData theme = Theme.of(context);
     final CamelliaGlassTokens glass = CamelliaGlassTokens.of(context);
     final PopupMenuThemeData popupMenuTheme = PopupMenuTheme.of(context);
@@ -364,7 +375,7 @@ class PopupMenuItemState<T, W extends PopupMenuItem<T>> extends State<W> {
         theme.textTheme.bodyMedium ??
         const TextStyle(fontSize: 14);
 
-    if (!widget.enabled) {
+    if (!enabled) {
       style = style.copyWith(
         color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.45),
       );
@@ -383,7 +394,7 @@ class PopupMenuItemState<T, W extends PopupMenuItem<T>> extends State<W> {
       ),
     );
 
-    if (!widget.enabled) {
+    if (!enabled) {
       final bool isDark = theme.brightness == Brightness.dark;
       item = IconTheme.merge(
         data: IconThemeData(opacity: isDark ? 0.5 : 0.38),
@@ -393,16 +404,17 @@ class PopupMenuItemState<T, W extends PopupMenuItem<T>> extends State<W> {
 
     return MergeSemantics(
       child: Semantics(
-        enabled: widget.enabled,
+        enabled: enabled,
         button: true,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 5),
           child: InkWell(
-            onTap: widget.enabled ? handleTap : null,
-            canRequestFocus: widget.enabled,
+            onTap: enabled ? handleTap : null,
+            canRequestFocus: enabled,
             borderRadius: BorderRadius.circular(CamelliaRadius.control),
             hoverColor: glass.hoverOverlay,
-            mouseCursor: widget.mouseCursor ?? SystemMouseCursors.click,
+            mouseCursor: widget.mouseCursor ??
+                (enabled ? SystemMouseCursors.click : SystemMouseCursors.basic),
             child: item,
           ),
         ),

@@ -40,16 +40,20 @@ class PopupMenuChildrenItem<T> extends mod_menu.PopupMenuEntry<T> {
 
   @override
   MyPopupMenuItemState<T, PopupMenuChildrenItem<T>> createState() =>
-      MyPopupMenuItemState<T, PopupMenuChildrenItem<T>>(enabled?.value);
+      MyPopupMenuItemState<T, PopupMenuChildrenItem<T>>(enabled);
 }
 
 class MyPopupMenuItemState<T, W extends PopupMenuChildrenItem<T>>
     extends State<W> {
-  RxBool enabled = true.obs;
+  RxBool enabled;
 
-  MyPopupMenuItemState(bool? e) {
-    if (e != null) {
-      enabled.value = e;
+  MyPopupMenuItemState(RxBool? enabled) : enabled = enabled ?? true.obs;
+
+  @override
+  void didUpdateWidget(covariant W oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.enabled, oldWidget.enabled)) {
+      enabled = widget.enabled ?? true.obs;
     }
   }
 
@@ -163,6 +167,17 @@ abstract class MenuEntryBase<T> {
           fontWeight: FontWeight.normal,
         );
   }
+
+  Widget buildLabel(BuildContext context, String text, RxBool? availability) {
+    Widget label() => Text(
+      text,
+      style: (availability?.value ?? true)
+          ? enabledStyle(context)
+          : disabledStyle(context),
+      overflow: TextOverflow.ellipsis,
+    );
+    return availability == null ? label() : Obx(label);
+  }
 }
 
 class MenuEntryDivider<T> extends MenuEntryBase<T> {
@@ -248,38 +263,18 @@ class MenuEntryRadios<T> extends MenuEntryBase<T> {
       context,
     ).colorScheme.onSurfaceVariant.withValues(alpha: 0.45);
 
-    Widget buildLabel() {
-      if (opt.enabled == null) {
-        return Text(
-          opt.text,
-          style: enabledStyle(context),
-          overflow: TextOverflow.ellipsis,
-        );
-      }
-      return Obx(
-        () => Text(
-          opt.text,
-          style: opt.enabled!.isTrue
-              ? enabledStyle(context)
-              : disabledStyle(context),
-          overflow: TextOverflow.ellipsis,
-        ),
-      );
-    }
-
     return mod_menu.PopupMenuItem<T>(
       padding: EdgeInsets.zero,
       height: conf.height,
       enabled: isOptEnabled,
+      enabledRx: opt.enabled,
       closeOnTap: opt.dismissOnClicked,
-      onTap: isOptEnabled
-          ? () {
-              if (opt.dismissOnClicked) {
-                opt.dismissCallback?.call();
-              }
-              setOption(opt.value);
-            }
-          : null,
+      onTap: () {
+        if (opt.dismissOnClicked) {
+          opt.dismissCallback?.call();
+        }
+        setOption(opt.value);
+      },
       child: Container(
         width: conf.boxWidth,
         padding: padding ?? const EdgeInsets.symmetric(horizontal: 12),
@@ -290,7 +285,7 @@ class MenuEntryRadios<T> extends MenuEntryBase<T> {
         ),
         child: Row(
           children: [
-            Expanded(child: buildLabel()),
+            Expanded(child: buildLabel(context, opt.text, opt.enabled)),
             const SizedBox(width: 8),
             Obx(() {
               final selected = opt.value == curOption.value;
@@ -365,15 +360,14 @@ class MenuEntrySubRadios<T> extends MenuEntryBase<T> {
       padding: EdgeInsets.zero,
       height: conf.height,
       enabled: isOptEnabled,
+      enabledRx: opt.enabled,
       closeOnTap: opt.dismissOnClicked,
-      onTap: isOptEnabled
-          ? () {
-              if (opt.dismissOnClicked) {
-                opt.dismissCallback?.call();
-              }
-              setOption(opt.value);
-            }
-          : null,
+      onTap: () {
+        if (opt.dismissOnClicked) {
+          opt.dismissCallback?.call();
+        }
+        setOption(opt.value);
+      },
       child: Container(
         width: conf.boxWidth,
         padding: padding ?? const EdgeInsets.symmetric(horizontal: 12),
@@ -385,13 +379,7 @@ class MenuEntrySubRadios<T> extends MenuEntryBase<T> {
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                opt.text,
-                style: isOptEnabled
-                    ? enabledStyle(context)
-                    : disabledStyle(context),
-                overflow: TextOverflow.ellipsis,
-              ),
+              child: buildLabel(context, opt.text, opt.enabled),
             ),
             const SizedBox(width: 8),
             Obx(
@@ -399,7 +387,7 @@ class MenuEntrySubRadios<T> extends MenuEntryBase<T> {
                   ? Icon(
                       CamelliaIcons.check,
                       size: 18,
-                      color: isOptEnabled ? accent : muted,
+                      color: (opt.enabled?.value ?? true) ? accent : muted,
                     )
                   : const SizedBox(width: 18),
             ),
@@ -425,11 +413,7 @@ class MenuEntrySubRadios<T> extends MenuEntryBase<T> {
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                text,
-                style: enabledStyle(context),
-                overflow: TextOverflow.ellipsis,
-              ),
+              child: buildLabel(context, text, enabled),
             ),
             Icon(
               Icons.chevron_right_rounded,
@@ -486,20 +470,18 @@ abstract class MenuEntrySwitchBase<T> extends MenuEntryBase<T> {
     MenuConfig conf,
   ) {
     final scheme = Theme.of(context).colorScheme;
-    textStyle ??=
-        (isEnabled ? enabledStyle(context) : disabledStyle(context)).obs;
+    textStyle ??= enabledStyle(context).obs;
     return [
       mod_menu.PopupMenuItem<T>(
         padding: EdgeInsets.zero,
         height: conf.height,
         enabled: isEnabled,
+        enabledRx: enabled,
         closeOnTap: dismissOnClicked,
-        onTap: isEnabled
-            ? () {
-                if (dismissOnClicked) dismissCallback?.call();
-                setOption(!curOption.value);
-              }
-            : null,
+        onTap: () {
+          if (dismissOnClicked) dismissCallback?.call();
+          setOption(!curOption.value);
+        },
         child: SizedBox(
           width: conf.boxWidth,
           height: conf.height,
@@ -511,7 +493,9 @@ abstract class MenuEntrySwitchBase<T> extends MenuEntryBase<T> {
                   child: Obx(
                     () => Text(
                       text,
-                      style: textStyle!.value,
+                      style: isEnabled
+                          ? textStyle!.value
+                          : disabledStyle(context),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -798,6 +782,7 @@ class MenuEntryButton<T> extends MenuEntryBase<T> {
         padding: EdgeInsets.zero,
         height: conf.height,
         enabled: super.enabled?.value ?? true,
+        enabledRx: super.enabled,
         closeOnTap: super.dismissOnClicked,
         onTap: () {
           if (super.dismissOnClicked) super.dismissCallback?.call();
