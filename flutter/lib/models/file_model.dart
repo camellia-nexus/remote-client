@@ -1347,6 +1347,7 @@ class JobController {
       return true;
     }
     final job = jobTable[jobIndex];
+    if (job.state == JobState.done && job.err == "cancel") return true;
     job.recvJobRes = true;
     if (job.type == JobType.deleteFile) {
       job.state = JobState.done;
@@ -2095,7 +2096,7 @@ class JobProgress {
   }
 
   int get effectiveFinishedSize {
-    if (state == JobState.done && totalSize > 0) {
+    if (state == JobState.done && err != "cancel" && totalSize > 0) {
       return totalSize;
     }
     final raw = math.max(finishedSize, lastTransferredSize);
@@ -2149,9 +2150,6 @@ class JobProgress {
       if (state == JobState.done && err == "skipped") {
         return translate("Skipped");
       }
-      if (state == JobState.done && err == "cancel") {
-        return translate("Cancel");
-      }
     } else if (type == JobType.deleteFile) {
       if (err == "cancel") {
         return translate("Cancel");
@@ -2166,7 +2164,7 @@ class JobProgress {
     if (handledFileCount >= fileCount) {
       handledFileCount = fileCount;
     }
-    if (state == JobState.done) {
+    if (state == JobState.done && err != "cancel") {
       handledFileCount = fileCount;
     }
     final effectiveTotal = effectiveTotalSize;

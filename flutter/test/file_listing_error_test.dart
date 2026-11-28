@@ -6,6 +6,36 @@ void main() {
   FileFetcher newFetcher() =>
       FileFetcher(() => const UuidValue.fromNamespace(Namespace.nil));
 
+  test('cancelled transfers retain partial progress after a late completion', () async {
+    final controller = JobController(
+      () => const UuidValue.fromNamespace(Namespace.nil),
+      () => null,
+    );
+    final job = JobProgress()
+      ..id = 1
+      ..type = JobType.transfer
+      ..state = JobState.done
+      ..err = 'cancel'
+      ..fileCount = 4
+      ..finishedSize = 120
+      ..totalSize = 1000
+      ..recvJobRes = true;
+    controller.jobTable.add(job);
+    expect(job.effectiveFinishedSize, 120);
+    expect(job.percent, 0.12);
+    expect(job.getStatus(), contains('1/4 files'));
+
+    await controller.jobDone({'id': '1', 'file_num': '3'});
+    expect(job.finishedSize, 120);
+    expect(job.percent, 0.12);
+    expect(job.err, 'cancel');
+
+    job.err = '';
+    await controller.jobDone({'id': '1', 'file_num': '3'});
+    expect(job.effectiveFinishedSize, 1000);
+    expect(job.percent, 1);
+  });
+
   test(
     'directory listing error completes only the matching path task',
     () async {
