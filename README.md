@@ -6,15 +6,15 @@ Use Camellia Remote only on systems you own or are explicitly authorized to admi
 
 ## Product topology
 
-- [`remote-protocol`](https://github.com/camellia-computing/remote-protocol): shared wire types, transport helpers, limits, and cryptographic configuration. This repository pins it as a submodule.
-- [`remote-server`](https://github.com/camellia-computing/remote-server): identity/rendezvous and relay services.
-- [`remote-management-server`](https://github.com/camellia-computing/remote-management-server): accounts, devices, policy, audit, plugin signing, and the commit-pinned Web client.
+- [`remote-protocol`](https://github.com/camellia-nexus/remote-protocol): shared wire types, transport helpers, limits, and cryptographic configuration. This repository pins it as a submodule.
+- [`remote-server`](https://github.com/camellia-nexus/remote-server): identity/rendezvous and relay services.
+- [`remote-management-server`](https://github.com/camellia-nexus/remote-management-server): accounts, devices, policy, audit, plugin signing, and the commit-pinned Web client.
 
 All four repositories start from clean root histories. Camellia Remote is prelaunch: only the current application identifiers and data layout are supported; obsolete development-build data is not migrated. Protocol parsing that remains in the runtime is a network safety/interoperability boundary, not a local data-compatibility promise.
 
 ## Development
 
-Validated toolchains are Rust 1.99.1, Flutter 3.44.9, Node.js 24.22.1, and the locked package managers/dependencies in this repository. Apple CI and release builds use the `macos-26` hosted image with Xcode 26.2 selected through `DEVELOPER_DIR`; the workflow fails if that exact Xcode installation or its iPhoneOS/macOS SDKs are unavailable. Platform builds also require the native SDK, compiler, and vcpkg dependencies declared by CI.
+Validated toolchains are Rust 1.99.1, Flutter 3.44.9, Node.js 24.22.1, and the locked package managers/dependencies in this repository. Apple CI and release builds use the `macos-15` hosted image and its installed Xcode; an exact Xcode version is not currently pinned. Platform builds also require the native SDK, compiler, and vcpkg dependencies declared by CI.
 The current Apple deployment baselines are iOS 13.0 and macOS 10.15. The
 Apple Silicon slice uses its architecture floor, macOS 11.0, while the
 x86_64 slice preserves the 10.15 product baseline. Rust, Flutter/Xcode,
@@ -77,12 +77,11 @@ device RIDs/usernames are never guessed to be database identifiers; use
 
 ## CI and release
 
-Pull requests and `main` run pinned-action checks for metadata, dependencies, Rust, Flutter, Web, scripts, and platform-specific build contracts. The Apple required gate first resolves both committed Pod locks on the owning macOS runner and prints any exact lock drift before native compilation. It then compiles both the iOS Rust library and a complete unsigned iOS archive and rejects tracked or untracked build-time mutation of the checked-out source tree. Apple plugin resolution uses exactly CocoaPods 1.17.0 with committed iOS and macOS locks; project-level Swift Package Manager integration remains explicitly disabled until every plugin provides an immutable package graph. Xcode inherits plugin linkage from CocoaPods instead of hard-coding plugin frameworks, generated bridge sources are formatted before reuse, and the iOS host uses an application-owned C ABI link anchor instead of depending on a generated header that may validly be empty. The release workflow accepts only an exact commit reachable from the default branch and reuses artifacts from its successful full default-branch CI run: either the matching push run or a maintainer-dispatched matching CI run that executes every runtime, automation, and dependency gate.
-Required CI also rejects any mismatch between the protocol submodule and the exact revision recorded in `SOURCE_PROVENANCE.json`.
+Pull requests and `main` run metadata/provenance checks, automation lint, Rust/Flutter/Web quality, Windows native checks, Apple build checks, and the `CI / Required` aggregate. Pinned `cargo-audit` reports dependency advisories without blocking CI; findings and maintenance warnings require review before publication. Apple CI resolves the committed CocoaPods locks, builds the iOS Rust library and an unsigned iOS archive, and checks for tracked source mutation. CI also verifies the protocol gitlink against `SOURCE_PROVENANCE.json`.
 
-Formal publication requires the protected `release` environment. Selected platform packages are produced once, checksummed, described by `versions.json`, and attested with GitHub/Sigstore identity. Windows Authenticode, macOS signing/notarization, Linux OpenPGP signatures, Android release keys, and iOS certificate/provisioning exports are optional complete groups; missing groups produce explicitly unsigned/ad-hoc or re-signing outputs and partial groups fail closed. Public packages should use a recognized publisher identity, but private or temporarily unsigned releases remain supported when their limitations are stated. See [release signing modes](docs/release-signing.md).
+Release uses the existing job token and an exact version tag whose source has passed default-branch CI. It builds Linux x64, Windows x64, macOS universal, Android ARM64 and Web packages, records native signing modes, publishes checksums and GitHub attestations, and verifies downloaded draft assets before publication. Existing Releases are never overwritten. A dedicated Release App, extra policy token, protected environment, and GitHub immutability are not mandatory.
 
-Versions are stable SemVer from the root manifest. Published tags and assets are immutable; rebuilding or moving an existing release is prohibited. See the [release policy](docs/releasing.md) for the complete release decision.
+Native signing is optional in complete groups; partial groups fail. Missing credentials produce clearly documented unsigned/ad-hoc or re-signing outputs. Windows ARM64 and iOS packages are not currently published by this workflow. See [release policy](docs/releasing.md) and [signing configuration](docs/release-signing.md).
 
 ## Self-hosting
 

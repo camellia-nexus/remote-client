@@ -1,22 +1,14 @@
 # Dependency risk register
 
-Review date: 2026-11-28
+Review date: 2026-11-29
 Owner: Remote security maintainers
 
 ## Enforcement
 
 The root `Cargo.lock` is the only reviewed Rust resolution for this workspace.
-The current workflows enforce locked dependency resolution and source
-provenance, but do not run `cargo-audit`. The former
-`.github/scripts/audit_cargo_dependencies.py` and scheduled security workflow
-were removed. Neither vulnerability checks nor warning-budget and expiry
-checks currently gate CI or publication. CodeQL does not replace those checks.
+The current CI enforces locked dependency resolution, source provenance, and a pinned `cargo-audit 0.22.2` advisory report. This step is explicitly non-blocking so it does not hold up builds; vulnerabilities and maintenance warnings remain visible and require review before publication. Release authorization requires the same source's successful CI.
 
-`.github/config/cargo-audit-policy.json` retains the previous warning budget;
-it is not an advisory ignore list or evidence of an active gate. Its review
-date remains unchanged. Do not treat newly reported warnings as approved by
-that file. Until enforcement is restored, review `cargo audit --file Cargo.lock`
-manually, including its warnings, before publication.
+`.github/config/cargo-audit-policy.json` retains the previous warning budget; automatic warning-budget and expiry enforcement have not been restored. It is not an advisory ignore list. Do not treat newly reported warnings as approved by that file.
 
 Portable packaging pins its Python dependencies in `libs/portable/requirements.txt`.
 The former `requirements-audit.txt` and automated Python audit gate are also

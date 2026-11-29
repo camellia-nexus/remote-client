@@ -49,6 +49,11 @@ jobs:
           python3 .github/scripts/tests/test_release_metadata.py
           python3 .github/scripts/release_metadata.py --github-output
 
+      - name: Verify release authorization contract
+        run: |
+          python3 .github/scripts/test_verify_release_source.py
+          python3 .github/scripts/tests/test_collect_release_assets.py
+
       - name: Test and validate source provenance
         run: |
           python3 .github/scripts/tests/test_source_provenance.py
@@ -67,6 +72,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Report locked Rust dependency advisories
+        continue-on-error: true
+        run: |
+          cargo install cargo-audit --locked --version 0.22.2
+          cargo audit --file Cargo.lock
 
       - name: Lint workflows and shell scripts
         run: |

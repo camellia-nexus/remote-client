@@ -7,12 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.0.1; defaults to version from metadata)'
+        description: 'Optional assertion of the selected existing version tag'
         required: false
         type: string
 
 permissions:
-  contents: write
+  contents: read
+  actions: read
 
 concurrency:
   group: client-release-${{ github.ref }}
@@ -33,12 +34,17 @@ jobs:
   metadata:
     name: Validate component version
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     outputs:
       version: ${{ steps.release.outputs.version }}
       app_version: ${{ steps.release.outputs.app_version }}
       build_number: ${{ steps.release.outputs.build_number }}
       tag: ${{ steps.release.outputs.tag }}
       source_date_epoch: ${{ steps.source.outputs.source_date_epoch }}
+      ci_run_id: ${{ steps.authorization.outputs.ci_run_id }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,6 +57,16 @@ jobs:
           python3 .github/scripts/tests/test_release_metadata.py
           python3 .github/scripts/release_metadata.py --github-output
 
+      - name: Authorize exact release source
+        id: authorization
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          [[ -z "$INPUT_TAG" || "$INPUT_TAG" == "$RELEASE_TAG" ]] || exit 1
+          python3 .github/scripts/verify_release_source.py --tag "$RELEASE_TAG"
+
       - name: Resolve reproducible source timestamp
         id: source
         shell: bash
@@ -60,6 +76,7 @@ jobs:
     name: Generate Flutter Rust bridge
     needs: [metadata]
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -127,6 +144,7 @@ jobs:
     name: Build Linux client packages
     needs: [metadata, generate_bridge]
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -206,6 +224,17 @@ jobs:
             "amd64" \
             "x86_64"
 
+      - name: Sign and verify Linux artifacts
+        if: env.ARTIFACT_SIGNING == 'openpgp-detached'
+        env:
+          LINUX_GPG_PRIVATE_KEY: ${{ secrets.LINUX_GPG_PRIVATE_KEY }}
+          LINUX_GPG_PASSPHRASE: ${{ secrets.LINUX_GPG_PASSPHRASE }}
+          LINUX_GPG_PUBLIC_KEY_OUTPUT: artifacts/LINUX-SIGNING-KEY.asc
+        run: bash .github/scripts/linux-openpgp-sign.sh artifacts/*.tar.gz artifacts/*.deb artifacts/*.AppImage
+
+      - name: Record Linux signing status
+        run: python .github/scripts/write_signing_status.py linux
+
       - name: Upload Linux release packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -214,6 +243,8 @@ jobs:
             artifacts/*.tar.gz
             artifacts/*.deb
             artifacts/*.AppImage
+            artifacts/*.asc
+            artifacts/native-signing-linux.json
           if-no-files-found: error
           retention-days: 1
 
@@ -221,6 +252,7 @@ jobs:
     name: Build Windows client packages
     needs: [metadata, generate_bridge]
     runs-on: windows-2022
+    timeout-minutes: 180
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -357,6 +389,9 @@ jobs:
             Remove-Item -LiteralPath $env:WINDOWS_SIGNING_PFX_PATH -Force -ErrorAction SilentlyContinue
           }
 
+      - name: Record Windows signing status
+        run: python .github/scripts/write_signing_status.py windows
+
       - name: Upload Windows release packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -365,6 +400,7 @@ jobs:
             artifacts/*.exe
             artifacts/*.msi
             artifacts/*.zip
+            artifacts/native-signing-windows.json
           if-no-files-found: error
           retention-days: 1
 
@@ -372,6 +408,7 @@ jobs:
     name: Build macOS universal packages
     needs: [metadata, generate_bridge]
     runs-on: macos-15
+    timeout-minutes: 180
     env:
       MACOSX_DEPLOYMENT_TARGET: "10.15"
     steps:
@@ -473,6 +510,9 @@ jobs:
         shell: bash
         run: bash .github/scripts/cleanup-macos-signing.sh
 
+      - name: Record macOS signing status
+        run: python .github/scripts/write_signing_status.py macos
+
       - name: Upload macOS release packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -480,6 +520,7 @@ jobs:
           path: |
             artifacts/*.dmg
             artifacts/*.zip
+            artifacts/native-signing-macos.json
           if-no-files-found: error
           retention-days: 1
 
@@ -487,6 +528,7 @@ jobs:
     name: Build Web client packages
     needs: [metadata]
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -534,6 +576,7 @@ jobs:
     name: Build Android client packages
     needs: [metadata, generate_bridge]
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     steps:
       - name: Reclaim disk space
         shell: bash
@@ -670,6 +713,9 @@ jobs:
           bash .github/scripts/check-android-package.sh --apk "$apk_output"
           bash .github/scripts/check-android-package.sh --aab "$aab_output"
 
+      - name: Record Android signing status
+        run: python .github/scripts/write_signing_status.py android
+
       - name: Upload Android release packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -677,6 +723,7 @@ jobs:
           path: |
             artifacts/*.apk
             artifacts/*.aab
+            artifacts/native-signing-android.json
           if-no-files-found: error
           retention-days: 1
 
@@ -684,8 +731,12 @@ jobs:
     name: Publish GitHub Release
     needs: [metadata, build_linux, build_windows, build_macos, build_android, build_web]
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
+      actions: read
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -695,52 +746,28 @@ jobs:
       - name: Download all client release artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: client-packages-*
           path: downloaded-artifacts
 
-      - name: Collect release assets
-        shell: bash
-        run: |
-          mkdir -p release-assets
-          find downloaded-artifacts -type f \( \
-            -name '*.tar.gz' -o \
-            -name '*.deb' -o \
-            -name '*.AppImage' -o \
-            -name '*.exe' -o \
-            -name '*.msi' -o \
-            -name '*.dmg' -o \
-            -name '*.zip' -o \
-            -name '*.apk' -o \
-            -name '*.aab' \
-          \) -exec cp {} release-assets/ \;
-          echo "Collected release assets:"
-          ls -la release-assets/
-
-      - name: Determine tag name
-        id: release-tag
-        shell: bash
+      - name: Collect release assets and checksums
         env:
-          INPUT_TAG: ${{ inputs.tag }}
-          METADATA_TAG: ${{ needs.metadata.outputs.tag }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          if [[ -n "$INPUT_TAG" ]]; then
-            tag="$INPUT_TAG"
-          elif [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            tag="$REF_NAME"
-          else
-            tag="$METADATA_TAG"
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          VERSION: ${{ needs.metadata.outputs.version }}
+          CI_RUN_ID: ${{ needs.metadata.outputs.ci_run_id }}
+        run: python3 .github/scripts/collect_release_assets.py
 
-      - name: Publish GitHub Release
-        shell: bash
+      - name: Attest release assets
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release-assets/*
+
+      - name: Revalidate source before publication
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ steps.release-tag.outputs.tag }}
-        run: |
-          gh release create "$TAG_NAME" \
-            --title "Release $TAG_NAME" \
-            --generate-notes \
-            release-assets/* || \
-          gh release upload "$TAG_NAME" \
-            release-assets/* --clobber
+          RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
+        run: python3 .github/scripts/verify_release_source.py --tag "$RELEASE_TAG"
+
+      - name: Publish new release and verify readback
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ needs.metadata.outputs.tag }}
+        run: bash .github/scripts/publish-release.sh release-assets

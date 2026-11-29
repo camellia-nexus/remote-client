@@ -14,14 +14,11 @@ macOS 11.0. CocoaPods and the Flutter Xcode project retain the product baseline,
 while Rust and native C/C++ tooling clamp the arm64 slice to 11.0. The universal
 package therefore supports 10.15 on Intel and 11.0 on Apple Silicon.
 
-Apple builds run on the exact `macos-26` hosted image contract with Xcode 26.2.
-CI verifies `DEVELOPER_DIR`, the reported Xcode version, and both iPhoneOS and
-macOS SDK discovery before compiling. This toolchain requirement is independent
-of the product deployment floors above: a current compiler may produce an
-artifact for an older supported OS, but an older compiler cannot build locked
-plugins that use current SDK declarations. CI compiles a complete unsigned iOS
-archive and fails if Flutter or Xcode leaves any tracked or untracked source
-mutation. Apple plugin resolution uses exactly CocoaPods 1.17.0 and committed
+Apple CI and release builds use the `macos-15` hosted image and its installed
+Xcode. An exact Xcode version and SDK discovery gate are not currently pinned.
+CI builds the iOS Rust library and an unsigned iOS archive, and checks tracked
+source mutation. Validate the chosen compiler/SDK against the locked plugins
+when the hosted runner changes. Apple plugin resolution uses exactly CocoaPods 1.17.0 and committed
 iOS and macOS locks. Project-level Swift Package Manager integration is
 explicitly disabled while the current plugin graph contains CocoaPods-only
 implementations and mutable package branches. Both Xcode projects inherit

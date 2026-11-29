@@ -1,15 +1,8 @@
 # Release signing modes
 
-Camellia Remote treats supply-chain evidence and operating-system publisher
-signing as separate controls. Every formal release receives SHA-256 checksums,
-an immutable source/version manifest, organization release evidence, and
-GitHub/Sigstore attestations. Platform-native certificates are optional where
-the documented output is explicitly restricted or a re-signing input.
+The current workflow publishes SHA-256 checksums, source/CI metadata, native signing status, and GitHub/Sigstore build attestations. Platform-native certificates remain optional; complete credential groups are validated before use.
 
-The release workflow always builds the complete supported platform matrix,
-records it in `versions.json`, publishes `NATIVE-SIGNING.md`, and emits the
-effective category for every file in `release-evidence.json`. A partial
-credential group fails before packaging.
+The automated release matrix is Linux x64, Windows x64, macOS universal, Android ARM64 and Web. iOS commands below describe available preparation/build scripts; the current release workflow does not invoke or publish them. Neither `versions.json` nor organization `release-evidence.json` is currently generated. See [releasing.md](releasing.md) for the actual publication flow.
 
 Credential selection is deterministic: a complete verified public-trust group
 has the highest distribution trust, followed by a complete private-trust or
@@ -18,35 +11,18 @@ When no complete group exists, the workflow does not guess: macOS is ad-hoc,
 desktop/Linux output is restricted unsigned, and Android/iOS output is an
 explicit re-signing input. Web native signing is not applicable.
 
-## Canonical configuration source
+## Configuration
 
-Do not hand-transcribe certificate fingerprints, base64 payloads, or password
-values from an old release ticket. Organization-owned signing tools generate a
-protected local `github-actions/` bundle with the exact variable and Secret
-names consumed below. Its `metadata.json` is review material, `variables.env`
-contains non-secret configuration, and `secrets/` is uploaded without printing
-payloads.
+Set the variables and Secrets named below in the client repository's Actions settings.
+Native signing remains optional: configure a complete group when its publisher
+identity is needed, or use the explicitly restricted unsigned/ad-hoc output.
+No external signing registry, upload tool, Release App, or additional approval
+service is required to run the current release workflow.
 
-Use the relevant generator or Apple preparation command from the organization
-artifact-signing baseline,
-then deliberately apply it only to this repository:
-
-The `scripts/...` commands later in this document are run from a checked-out
-organization policy repository, not from this client repository.
-
-```bash
-./github-actions/upload.sh --apply --repo <owner>/<remote-client-repository>
-```
-
-```powershell
-pwsh -NoProfile -File .\github-actions\Upload.ps1 -Apply `
-  -Repository <owner>/<remote-client-repository>
-```
-
-The generated configuration is not an approval or registration event. Update
-the public registry through review, then validate the configuration on a
-protected release branch before promotion. Never commit the generated
-directory or paste a Secret payload into chat.
+The optional `scripts/...` generator commands later in this document belong to
+an organization policy checkout, not this repository. They can prepare signing
+material but are not prerequisites; use your existing certificate tooling when
+appropriate. Keep private material outside Git and never print Secret payloads.
 
 ## Result when no native credentials are configured
 
@@ -64,7 +40,7 @@ provision them through the selected store or managed-distribution channel.
 
 ## Windows Authenticode
 
-Configure one complete group in the mapped client repository. The workflow
+Configure one complete group in the client repository. The workflow
 validates both groups, rejects any partial group, and selects the first complete
 group in this fixed order:
 
@@ -292,11 +268,11 @@ bash scripts/prepare-camellia-apple-signing-bundle.sh ios \
 ```
 
 This only packages an already-issued Apple identity and profile. The hosted
-macOS workflow independently authorizes the profile's certificate, Team ID,
+iOS preparation scripts independently authorizes the profile's certificate, Team ID,
 bundle ID, distribution type and entitlements; a generated bundle is not proof
 that an Apple account or profile is ready for public distribution.
 
-The workflow imports the P12 into an ephemeral keychain, verifies that the
+The iOS preparation/build scripts imports the P12 into an ephemeral keychain, verifies that the
 profile is current, explicitly targets `com.camellia.remote`, matches the Team
 ID and selected distribution type, and authorizes the exact certificate. It
 generates manual Xcode export options, signs and exports the IPA, then verifies
@@ -314,7 +290,7 @@ The four methods mean:
 | `enterprise` | In-house profile from an eligible enterprise account | Managed enterprise distribution |
 
 The iOS group is independent from the macOS Developer ID group. If the complete
-iOS group is absent, the workflow retains explicit `unsigned` filenames and
+iOS group is absent, the iOS preparation/build scripts retains explicit `unsigned` filenames and
 `re-signing-input` metadata. A partial group, expired profile, wrong bundle,
 wrong Team ID, wrong profile type, or certificate/profile mismatch fails before
 publication.
@@ -326,13 +302,12 @@ never copied into Git repositories. Shared desktop publisher material should be
 held as organization secrets scoped only to the client repositories that
 consume it. Non-secret identities—certificate thumbprints, Apple identity/Team
 ID, OpenPGP fingerprint, Android certificate SHA-256, trust classification and
-validity/rotation state—belong in the organization signing registry and the
-machine-readable metadata produced by each release.
+validity/rotation state—should be recorded in your trusted publisher inventory.
+Release metadata records signing modes; verify the exact identity from the
+artifact and a separately trusted channel.
 
-Repository documentation must link to the organization policy rather than
-forking its own stale copy. A certificate rotation is complete only when the
-secret group, public identity registry, workflow verification and affected
-repository documentation all agree.
+Keep the configured credential group, trusted publisher inventory, artifact
+verification, and repository documentation consistent during rotation.
 
 ## Rotation and verification
 

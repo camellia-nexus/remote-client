@@ -1,80 +1,54 @@
 # Release policy
 
-Remote Client has one automated stable-release state machine. It follows the
-organization CI/CD, evidence, and artifact-signing policies without embedding
-an organization or physical repository name.
+The executable release definition is [.github/workflows/release.yml](../.github/workflows/release.yml).
+Versions come from the root manifest and must match the lock and Flutter metadata.
+There is no Release Manager, release App, generated version PR, or automatic Management lock PR in this repository.
 
-## State machine
+## Supported release outputs
 
-1. A successful `main` CI starts Release Manager.
-2. The Release App computes the next stable SemVer from conventional commits,
-   updates only the reviewed version/changelog fields, and opens
-   `release/next`.
-3. The exact PR head must pass `CI / Required` and receive a current-head human
-   approval from a writer or administrator. Change requests block promotion.
-4. The App SHA-guards a squash merge, verifies the resulting push CI, and
-   prepares the exact draft Release and lightweight tag.
-5. The tag starts `publish-release.yml`. Manual dispatch only recovers an
-   existing managed tag from trusted `main` control code.
-6. Every formal draft builds the complete support matrix once: Windows x64 and
-   ARM64, macOS universal, Linux x64 and ARM64, Android ARM64, iOS, and Web.
-   Formal builds disable mutable Flutter, package-manager, vcpkg, and Rust
-   caches; ordinary CI retains reviewed caches for throughput.
-7. One job rejects missing, duplicate, nested, symlinked, empty, cross-attempt,
-   or unclaimed artifacts; aggregates native-signing status; creates SPDX SBOM,
-   provenance, organization `release-evidence.json`, and final checksums; and
-   freezes the candidate for seven days.
-8. The protected `release` environment is reached only after all builds and
-   evidence succeed. Publication reauthorizes the exact Release PR and CI,
-   signs every raw Release asset with keyless Sigstore, uploads through the App,
-   downloads every byte, verifies checksums/evidence/signatures, and requires
-   immutable state.
-9. Completion and `latest` are reconciled to the highest completed stable
-   version. A successful client release then opens or verifies a Management PR
-   that changes only `web-client.lock`; Management CI and human review still
-   control that merge.
+| Platform | Published packages |
+| --- | --- |
+| Linux x64 | tar.gz, DEB, AppImage; optional verified OpenPGP signatures |
+| Windows x64 | ZIP, portable EXE, MSI; optional verified Authenticode |
+| macOS universal | ZIP and DMG; ad-hoc, signed, or notarized according to credentials |
+| Android ARM64 | APK and AAB; unsigned outputs require signing before installation |
+| Web | tar.gz and ZIP |
 
-The first formal release is `v1.0.0`. Version, source, platform selection, and
-publication mode are not operator inputs. A rerun may resume only the same
-App-authored draft or read-only verify an immutable Release. Fixes always use a
-new version.
+Windows ARM64 and iOS receive CI/build support but are not packaged by the current release workflow.
+Do not promise downloadable packages for those targets.
+Builds run again from the exact tagged source; CI artifacts are not reused.
+Pinned dependency resolutions and reviewed build caches are used; reproducible bytes are not guaranteed.
 
-An incomplete publication must retain `release:pending`. After the exact
-immutable `release-complete:<SHA>` marker is validated, recovery accepts the
-authorizing PR both immediately before and after label cleanup while still
-revalidating its identity, reviewed head, approval, merge topology and tag.
+## Repository setup
 
-## Evidence and native trust
+Use the existing job-scoped GitHub token; no dedicated App or policy token is required.
+Protect the default branch and version tags through the repository's normal review policy.
+GitHub immutable releases and a protected release environment are optional enhancements;
+they are not prerequisites for running this workflow.
+Configure optional native signing groups completely, following [release-signing.md](release-signing.md).
 
-`release-evidence.json` identifies every distributable file, checksum, size,
-platform/architecture, SBOM, provenance, and explicit native-signing category.
-Trust priority is:
+## Publication
 
-1. verified public-trust platform identity;
-2. verified private-trust or platform-key identity;
-3. verified OpenPGP/private distribution identity;
-4. ad-hoc or unsigned restricted output;
-5. unsigned Android/iOS re-signing input.
+1. Review the version change and lock files, merge to the default branch, and wait for a successful exact-commit `CI / Required` run.
+2. Review dependency audit warnings, native signing identities, real-device smoke results, and cross-repository compatibility.
+3. Create the existing canonical tag `vMAJOR.MINOR.PATCH` at that exact commit. A manual dispatch must select the same tag; branch dispatch and a mismatched optional tag input are rejected.
+4. The workflow verifies tag/source/default-branch ancestry, successful CI, and absence of any existing Release for that tag.
+5. Build all outputs in the table, verify native signing, collect only distributable artifacts, and reject empty files, missing platforms, and duplicate names. Publish native signing modes and source/CI metadata in `release-metadata.json`, with `SHA256SUMS`.
+6. Generate GitHub/Sigstore build attestations, repeat source authorization, and upload to a new draft. Download every asset, compare bytes/checksums, and verify the workflow/source-bound attestations before publication.
+7. Publish the verified draft. The workflow does not move `latest`; GitHub locks assets automatically if repository immutability is enabled.
 
-The workflow never labels missing credentials as signed. Web signing is
-explicitly not applicable. Every mode still receives immutable checksums,
-provenance, and workflow-bound Sigstore bundles. See
-[release signing modes](release-signing.md) for credential groups and rotation.
+Existing drafts and published Releases are never overwritten. Investigate partial publication before deciding on a new reviewed version; a rerun cannot silently replace assets or move tags.
 
-## GitHub App and review contract
+## Verification and deployment
 
-Hosted configuration provides the Release App client ID/login/private key, the
-protected `release` environment, and the complete logical
-`REMOTE_REPOSITORY_MAP`. The App is installed on the client repository and, for
-the post-release lock PR, the mapped Management repository. It receives only
-the per-job Contents, Pull requests, Issues, Metadata, and Administration
-permissions declared by the workflows—never Actions or Workflows write access.
+```bash
+sha256sum --check SHA256SUMS
+gh attestation verify ./PACKAGE --repo OWNER/REPOSITORY \
+  --signer-workflow OWNER/REPOSITORY/.github/workflows/release.yml \
+  --source-digest FULL_SOURCE_SHA
+```
 
-GitHub exposes the complete repository merge-policy fields and draft Releases
-only to a caller with push access. Hosted policy and managed-draft lookups
-therefore use one repository-scoped App token with short-lived Contents write
-permission; the trusted authorization command performs only reads. Exact CI
-run and bridge-artifact lookups use the separate job token constrained to
-Contents, Actions, and pull-request read. Repository metadata/version scripts
-receive neither token, and no token receives Actions or Workflows write
-permission.
+Also verify the platform publisher identity or OpenPGP fingerprint through a separate trusted channel.
+Checksums alone do not authenticate a publisher.
+The application has no background updater; install the reviewed local package deliberately.
+Management updates its own `web-client.lock` through a separately reviewed change after the chosen client commit passes push CI.
