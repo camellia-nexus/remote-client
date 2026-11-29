@@ -1,6 +1,5 @@
 use super::*;
 use std::{
-    collections::HashSet,
     ops::{Deref, DerefMut},
     thread::{self, JoinHandle},
     time,
@@ -188,6 +187,16 @@ impl<T: Subscriber + From<ConnInner>> ServiceTmpl<T> {
         self.0.read().unwrap().has_subscribes()
     }
 
+    pub fn subscriber_ids(&self) -> Vec<i32> {
+        let service = self.0.read().unwrap();
+        service
+            .subscribes
+            .keys()
+            .chain(service.new_subscribes.keys())
+            .copied()
+            .collect()
+    }
+
     pub fn snapshot<F>(&self, callback: F) -> ResultType<()>
     where
         F: FnMut(ServiceSwap<T>) -> ResultType<()>,
@@ -225,35 +234,6 @@ impl<T: Subscriber + From<ConnInner>> ServiceTmpl<T> {
         let mut lock = self.0.write().unwrap();
         for s in lock.subscribes.values_mut() {
             s.send(msg.clone());
-        }
-    }
-
-    pub fn send_video_frame(&self, msg: Message) -> HashSet<i32> {
-        self.send_video_frame_shared(Arc::new(msg))
-    }
-
-    pub fn send_video_frame_shared(&self, msg: Arc<Message>) -> HashSet<i32> {
-        let mut conn_ids = HashSet::new();
-        let mut lock = self.0.write().unwrap();
-        for s in lock.subscribes.values_mut() {
-            s.send(msg.clone());
-            conn_ids.insert(s.id());
-        }
-        conn_ids
-    }
-
-    pub fn send_video_frame_with<F>(&self, msg: Message, before_send: F)
-    where
-        F: FnOnce(HashSet<i32>),
-    {
-        let mut lock = self.0.write().unwrap();
-        let conn_ids = lock.subscribes.keys().copied().collect();
-        // Video acknowledgement state must be visible before the first subscriber can
-        // dequeue the frame. The callback must not re-enter this service.
-        before_send(conn_ids);
-        let msg = Arc::new(msg);
-        for subscriber in lock.subscribes.values_mut() {
-            subscriber.send(msg.clone());
         }
     }
 
@@ -346,6 +326,42 @@ impl<T: Subscriber + From<ConnInner>> ServiceTmpl<T> {
     #[inline]
     pub fn active(&self) -> bool {
         self.0.read().unwrap().active
+    }
+}
+
+impl ServiceTmpl<ConnInner> {
+    pub(super) fn needs_video_keyframe(&self, display: usize) -> bool {
+        let service = self.0.read().unwrap();
+        !service.new_subscribes.is_empty()
+            || service
+                .subscribes
+                .values()
+                .any(|subscriber| subscriber.needs_video_keyframe(display))
+    }
+
+    pub(super) fn send_video_frame(&self, message: Message) {
+        use camellia_remote_protocol::message_proto::message;
+        let keyframe = matches!(&message.union, Some(message::Union::VideoFrame(frame))
+            if super::video_outbox::starts_with_keyframe(frame));
+        let mut service = self.0.write().unwrap();
+        if keyframe {
+            service.swap_new_subscribes();
+        }
+        let message = Arc::new(message);
+        for subscriber in service.subscribes.values_mut() {
+            subscriber.send(message.clone());
+        }
+    }
+
+    pub(super) fn invalidate_video(&self, display: usize) {
+        let service = self.0.read().unwrap();
+        for subscriber in service
+            .subscribes
+            .values()
+            .chain(service.new_subscribes.values())
+        {
+            subscriber.invalidate_video(display);
+        }
     }
 }
 

@@ -107,37 +107,45 @@ impl KcpStream {
         let udp = udp_socket.clone();
         tokio::spawn(async move {
             let mut buf = vec![0; 1500];
+            let mut inbound = None;
+            let mut outbound = BytesMut::new();
             loop {
                 tokio::select! {
                     _ = &mut stop_receiver => {
                         log::debug!("KCP io loop received stop signal");
                         break;
                     }
-                    Some(data) = output.recv() => {
-                        if let Err(e) = udp.send(&data.inner()).await {
-                            log::debug!("KCP send error: {:?}", e);
+                    _ = input.closed() => break,
+                    data = output.recv(), if outbound.is_empty() => {
+                        let Some(data) = data else { break };
+                        outbound = data.inner();
+                    }
+                    result = udp.send(&outbound), if !outbound.is_empty() => {
+                        if let Err(error) = result {
+                            log::debug!("KCP send error: {error}");
                             break;
                         }
+                        outbound.clear();
                     }
-                    result = udp.recv_from(&mut buf) => {
+                    permit = input.reserve(), if inbound.is_some() => {
+                        let Ok(permit) = permit else { break };
+                        if let Some(packet) = inbound.take() {
+                            permit.send(packet);
+                        }
+                    }
+                    result = udp.recv_from(&mut buf), if inbound.is_none() => {
                         match result {
                             Ok((size, _)) => {
                                 if size < std::mem::size_of::<KcpPacketHeader>() {
                                     continue;
                                 }
-                                input
-                                    .send(BytesMut::from(&buf[..size]).into())
-                                    .await.ok();
+                                inbound = Some(BytesMut::from(&buf[..size]).into());
                             }
                             Err(e) => {
                                 log::debug!("KCP recv_from error: {:?}", e);
                                 break;
                             }
                         }
-                    }
-                    else => {
-                        log::debug!("KCP endpoint input closed");
-                        break;
                     }
                 }
             }
@@ -150,5 +158,44 @@ impl Drop for KcpStream {
         if let Some(sender) = self.stop_sender.take() {
             let _ = sender.send(());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn outgoing_datagrams_progress_with_full_endpoint_input() {
+        let socket = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let peer = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        socket.connect(peer.local_addr().unwrap()).await.unwrap();
+        peer.connect(socket.local_addr().unwrap()).await.unwrap();
+
+        let (input, mut drain) = mpsc::channel(1);
+        let (send, output) = mpsc::channel(1);
+        let (stop, stopped) = oneshot::channel();
+        let packet = [0; std::mem::size_of::<KcpPacketHeader>()];
+        input
+            .send(BytesMut::from(packet.as_slice()).into())
+            .await
+            .unwrap();
+        KcpStream::kcp_io(socket, input, output, stopped).await;
+
+        peer.send(&packet).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        send.send(BytesMut::from(packet.as_slice()).into())
+            .await
+            .unwrap();
+        let mut received = [1; 1500];
+        let size = tokio::time::timeout(Duration::from_secs(1), peer.recv(&mut received))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(&received[..size], &packet);
+        assert_eq!(drain.len(), 1);
+        stop.send(()).unwrap();
+        assert!(drain.recv().await.is_some());
     }
 }

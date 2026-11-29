@@ -911,6 +911,10 @@ pub fn get_lan_peers() -> Vec<HashMap<&'static str, String>> {
                 ("username", peer.username.clone()),
                 ("hostname", peer.hostname.clone()),
                 ("platform", peer.platform.clone()),
+                (
+                    "online",
+                    (!crate::lan::endpoints_for(&peer.id).is_empty()).to_string(),
+                ),
             ])
         })
         .collect()
@@ -1240,8 +1244,7 @@ pub fn has_vram() -> bool {
 #[cfg(feature = "flutter")]
 #[inline]
 pub fn supported_hwdecodings() -> (bool, bool) {
-    let decoding =
-        scrap::codec::Decoder::supported_decodings(None, use_texture_render(), None, &vec![]);
+    let decoding = scrap::codec::Decoder::supported_decodings(use_texture_render(), None, &vec![]);
     #[allow(unused_mut)]
     let (mut h264, mut h265) = (decoding.ability_h264 > 0, decoding.ability_h265 > 0);
     #[cfg(feature = "vram")]
@@ -1397,11 +1400,7 @@ pub fn get_user_default_option(key: String) -> String {
 
 pub fn get_fingerprint() -> String {
     #[cfg(any(target_os = "android", target_os = "ios"))]
-    if Config::get_key_confirmed() {
-        return crate::common::pk_to_fingerprint(Config::get_key_pair().1);
-    } else {
-        return "".to_owned();
-    }
+    return crate::common::pk_to_fingerprint(Config::get_key_pair().1);
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     return ipc::get_fingerprint();
 }

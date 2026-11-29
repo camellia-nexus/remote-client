@@ -461,33 +461,6 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
         }.contains(scrollStyleRaw)
         ? scrollStyleRaw
         : kRemoteScrollStyleAuto;
-    final imageQualityRaw = bind.mainGetUserDefaultOption(
-      key: kOptionImageQuality,
-    );
-    final imageQuality =
-        const {
-          kRemoteImageQualityBest,
-          kRemoteImageQualityBalanced,
-          kRemoteImageQualityLow,
-          kRemoteImageQualityCustom,
-        }.contains(imageQualityRaw)
-        ? imageQualityRaw
-        : kRemoteImageQualityBalanced;
-    final codecPreferenceRaw = bind.mainGetUserDefaultOption(
-      key: kOptionCodecPreference,
-    );
-    final codecPreference =
-        const {
-          'auto',
-          'vp8',
-          'vp9',
-          'av1',
-          'h264',
-          'h265',
-        }.contains(codecPreferenceRaw)
-        ? codecPreferenceRaw
-        : 'auto';
-
     var currentLang = bind.mainGetLocalOption(key: kCommConfKeyLang);
     final langKeys = _langs.map((e) => e.key).toSet();
     if (!langKeys.contains(currentLang)) {
@@ -724,7 +697,7 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
         _sectionCard(
           icon: CamelliaIcons.display,
           title: 'Display',
-          subtitle: 'Default scaling, video quality, and codec preferences',
+          subtitle: 'Default scaling and scrolling',
           children: [
             _dropdownTile(
               icon: Icons.fit_screen_rounded,
@@ -761,54 +734,6 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
               onChanged: isOptionFixed(kOptionScrollStyle)
                   ? null
                   : (v) => _setUserDefaultOption(kOptionScrollStyle, v ?? ''),
-            ),
-            _dropdownTile(
-              icon: Icons.high_quality_outlined,
-              title: 'Default Image Quality',
-              value: imageQuality,
-              items: [
-                DropdownMenuItem(
-                  value: kRemoteImageQualityBest,
-                  child: Text(translate('Good image quality')),
-                ),
-                DropdownMenuItem(
-                  value: kRemoteImageQualityBalanced,
-                  child: Text(translate('Balanced')),
-                ),
-                DropdownMenuItem(
-                  value: kRemoteImageQualityLow,
-                  child: Text(translate('Optimize reaction time')),
-                ),
-                DropdownMenuItem(
-                  value: kRemoteImageQualityCustom,
-                  child: Text(translate('Custom')),
-                ),
-              ],
-              onChanged: isOptionFixed(kOptionImageQuality)
-                  ? null
-                  : (v) => _setUserDefaultOption(kOptionImageQuality, v ?? ''),
-            ),
-            if (imageQuality == kRemoteImageQualityCustom)
-              Padding(
-                padding: const EdgeInsets.only(top: 6, bottom: 10),
-                child: customImageQualitySetting(),
-              ),
-            _dropdownTile(
-              icon: Icons.video_settings_outlined,
-              title: 'Default Codec',
-              value: codecPreference,
-              items: [
-                DropdownMenuItem(value: 'auto', child: Text(translate('Auto'))),
-                const DropdownMenuItem(value: 'vp8', child: Text('VP8')),
-                const DropdownMenuItem(value: 'vp9', child: Text('VP9')),
-                const DropdownMenuItem(value: 'av1', child: Text('AV1')),
-                const DropdownMenuItem(value: 'h264', child: Text('H264')),
-                const DropdownMenuItem(value: 'h265', child: Text('H265')),
-              ],
-              onChanged: isOptionFixed(kOptionCodecPreference)
-                  ? null
-                  : (v) =>
-                        _setUserDefaultOption(kOptionCodecPreference, v ?? ''),
             ),
           ],
         ),

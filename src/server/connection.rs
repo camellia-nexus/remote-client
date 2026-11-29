@@ -274,7 +274,7 @@ pub static MOUSE_MOVE_TIME: AtomicI64 = AtomicI64::new(0);
 pub struct ConnInner {
     id: i32,
     tx: Option<Sender>,
-    tx_video: Option<Sender>,
+    video: Option<Arc<super::video_outbox::VideoOutbox>>,
 }
 
 struct InputMouse {
@@ -425,6 +425,8 @@ pub struct Connection {
     file_timer: crate::RustDeskInterval,
     file_transfer: Option<(String, bool)>,
     view_camera: bool,
+    lan_video_direct: bool,
+    lan_video_plaintext: bool,
     terminal: bool,
     port_forward_socket: Option<Framed<TcpStream, BytesCodec>>,
     port_forward_address: String,
@@ -443,7 +445,8 @@ pub struct Connection {
     block_input: bool,
     privacy_mode: bool,
     control_permissions: Option<ControlPermissions>,
-    last_test_delay: Option<Instant>,
+    last_test_delay: Option<(i64, Instant)>,
+    test_delay_sequence: u32,
     network_delay: u32,
     lock_after_session_end: bool,
     show_remote_cursor: bool,
@@ -466,7 +469,6 @@ pub struct Connection {
     // audio worker for decoding remote audio
     tx_input: std_mpsc::SyncSender<MessageInput>,
     // handle input messages
-    video_ack_required: bool,
     server_audit_conn: String,
     server_audit_file: String,
     controlled_context: Option<ControlledContext>,
@@ -546,8 +548,24 @@ pub enum ConnectionAuthState {
 }
 
 impl ConnInner {
-    pub fn new(id: i32, tx: Option<Sender>, tx_video: Option<Sender>) -> Self {
-        Self { id, tx, tx_video }
+    pub fn new(id: i32, tx: Option<Sender>) -> Self {
+        Self {
+            id,
+            tx,
+            video: None,
+        }
+    }
+
+    pub(super) fn needs_video_keyframe(&self, display: usize) -> bool {
+        self.video
+            .as_ref()
+            .is_some_and(|video| video.needs_keyframe(display))
+    }
+
+    pub(super) fn invalidate_video(&self, display: usize) {
+        if let Some(video) = &self.video {
+            video.invalidate(display);
+        }
     }
 
     #[inline]
@@ -573,14 +591,13 @@ impl Subscriber for ConnInner {
             },
             _ => false,
         };
-        let tx = if tx_by_video {
-            self.tx_video.as_mut()
-        } else {
-            self.tx.as_mut()
-        };
-        tx.map(|tx| {
+        if tx_by_video {
+            if let Some(video) = &self.video {
+                video.send(msg);
+            }
+        } else if let Some(tx) = &self.tx {
             allow_err!(tx.send((Instant::now(), msg)));
-        });
+        }
     }
 }
 
@@ -618,6 +635,7 @@ impl Connection {
         let super::ConnectionMeta {
             control_permissions,
             controlled_context,
+            lan_video_direct,
         } = meta;
         // Android is not supported yet, so we always set control_permissions to None.
         #[cfg(target_os = "android")]
@@ -639,7 +657,7 @@ impl Connection {
         let (tx_to_cm_data, rx_to_cm_data) =
             mpsc::channel::<ipc::Data>(ipc::MAX_INFLIGHT_FILE_BLOCKS_PER_JOB * 16);
         let (tx, mut rx) = mpsc::unbounded_channel::<(Instant, Arc<Message>)>();
-        let (tx_video, mut rx_video) = mpsc::unbounded_channel::<(Instant, Arc<Message>)>();
+        let video = Arc::new(super::video_outbox::VideoOutbox::default());
         let (tx_input, _rx_input) = std_mpsc::sync_channel(INPUT_CHANNEL_CAPACITY);
         let (tx_from_authed, mut rx_from_authed) = mpsc::unbounded_channel::<ipc::Data>();
         let mut hbbs_rx = crate::hbbs_http::sync::signal_receiver();
@@ -662,7 +680,7 @@ impl Connection {
             inner: ConnInner {
                 id,
                 tx: Some(tx),
-                tx_video: Some(tx_video),
+                video: Some(video.clone()),
             },
             require_2fa: crate::auth_2fa::get_2fa(None),
             // Defer display enumeration until login succeeds. Monitor login replaces this
@@ -676,6 +694,8 @@ impl Connection {
             file_timer: crate::rustdesk_interval(time::interval(SEC30)),
             file_transfer: None,
             view_camera: false,
+            lan_video_direct,
+            lan_video_plaintext: false,
             terminal: false,
             port_forward_socket: None,
             port_forward_address: "".to_owned(),
@@ -695,6 +715,7 @@ impl Connection {
             privacy_mode: Self::permission(keys::OPTION_ENABLE_PRIVACY_MODE, &control_permissions),
             control_permissions,
             last_test_delay: None,
+            test_delay_sequence: 0,
             network_delay: 0,
             lock_after_session_end: false,
             show_remote_cursor: false,
@@ -710,7 +731,6 @@ impl Connection {
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             show_my_cursor: false,
             tx_input,
-            video_ack_required: false,
             server_audit_conn: "".to_owned(),
             server_audit_file: "".to_owned(),
             controlled_context,
@@ -1213,15 +1233,28 @@ impl Connection {
                         break;
                     }
                 }
-                Some((instant, value)) = rx_video.recv() => {
-                    if !conn.video_ack_required {
-                        if let Some(message::Union::VideoFrame(vf)) = &value.union {
-                            video_service::notify_video_frame_fetched(vf.display as usize, id, Some(instant.into()));
-                        }
-                    }
-                    if let Err(err) = conn.stream.send(&value as &Message).await {
+                (instant, value) = video.next() => {
+                    let queue_age = instant.elapsed();
+                    let video_display = match &value.union {
+                        Some(message::Union::VideoFrame(frame)) => Some(frame.display as usize),
+                        _ => None,
+                    };
+                    let send_started = Instant::now();
+                    let sent = if video_display.is_some() && conn.lan_video_plaintext
+                        && conn.is_authed_remote_conn() {
+                        conn.stream.send_lan_video(&value).await
+                    } else {
+                        conn.stream.send(&value as &Message).await
+                    };
+                    if let Err(err) = sent {
                         conn.on_close(&err.to_string(), false).await;
                         break;
+                    }
+                    video.sent();
+                    if let Some(display) = video_display {
+                        video_service::VIDEO_QOS.lock().unwrap().observe_send_queue(
+                            id, (conn.video_source(), display), queue_age.max(send_started.elapsed()),
+                        );
                     }
                 },
                 Some((instant, value)) = rx.recv() => {
@@ -1325,21 +1358,37 @@ impl Connection {
                         conn.on_close("Timeout", true).await;
                         break;
                     }
-                    // The control end will jump out of the loop after receiving LoginResponse and will not reply to the TestDelay
+                    let video_session = conn.is_authed_remote_conn() || conn.is_authed_view_camera_conn();
+                    if let Some((_, sent)) = conn.last_test_delay {
+                        if video_session && sent.elapsed() >= Duration::from_secs(2) {
+                            video_service::VIDEO_QOS.lock().unwrap().probe_stalled(id);
+                        }
+                        if conn.port_forward_socket.is_none() && sent.elapsed() >= Duration::from_secs(5) {
+                            conn.last_test_delay = None;
+                        }
+                    }
+                    // After login, the forwarding peer switches to the raw stream.
                     if conn.last_test_delay.is_none() && !(conn.port_forward_socket.is_some() && conn.authorized) {
-                        conn.last_test_delay = Some(Instant::now());
+                        conn.test_delay_sequence = conn.test_delay_sequence.wrapping_add(1).max(1);
+                        let sequence = i64::from(conn.test_delay_sequence);
+                        conn.last_test_delay = Some((sequence, Instant::now()));
+                        let target_bitrate = if video_session {
+                            let source = conn.video_source();
+                            let displays = conn.server.upgrade().map_or_else(Vec::new, |server| {
+                                server.read().unwrap().subscribed_displays(id, source)
+                            });
+                            video_service::VIDEO_QOS.lock().unwrap().target_kbps(source, &displays)
+                        } else {
+                            0
+                        };
                         let mut msg_out = Message::new();
-                        msg_out.set_test_delay(TestDelay{
+                        msg_out.set_test_delay(TestDelay {
+                            time: sequence,
                             last_delay: conn.network_delay,
-                            target_bitrate: video_service::VIDEO_QOS.lock().unwrap().bitrate(),
+                            target_bitrate,
                             ..Default::default()
                         });
                         conn.send(msg_out.into()).await;
-                    }
-                    if conn.is_authed_remote_conn() || conn.view_camera {
-                        if let Some(last_test_delay) = conn.last_test_delay {
-                            video_service::VIDEO_QOS.lock().unwrap().user_delay_response_elapsed(id, last_test_delay.elapsed().as_millis());
-                        }
                     }
                 }
                 clip_file = rx_clip.recv() => match clip_file {
@@ -1369,7 +1418,6 @@ impl Connection {
         let _ =
             privacy_mode::abort_or_turn_off_bounded(owner, std::time::Duration::from_millis(3000))
                 .await;
-        video_service::notify_video_frame_fetched_by_conn_id(id, None);
         video_service::remove_screenshots_for_conn(id);
         if conn.authorized {
             password::update_temporary_password();
@@ -3118,9 +3166,25 @@ impl Connection {
             }
             self.on_remote_authorized();
         }
+        self.lan_video_plaintext = false;
+        if sub_service
+            && self.is_authed_remote_conn()
+            && self.lan_video_direct
+            && self.lr.accept_lan_video_plaintext
+            && crate::lan::allow_plaintext_video()
+        {
+            match self.stream.enable_lan_video_plaintext() {
+                Ok(()) => self.lan_video_plaintext = true,
+                Err(error) => log::debug!("Keeping LAN video encrypted: {error}"),
+            }
+        }
+        res.lan_video_plaintext = self.lan_video_plaintext;
         let mut msg_out = Message::new();
         msg_out.set_login_response(res);
-        self.send(msg_out).await;
+        if let Err(error) = self.stream.send(&msg_out).await {
+            log::warn!("Could not send authorized login response: {error}");
+            return false;
+        }
         self.update_scoped_login_options().await;
         if let Some((dir, show_hidden)) = self.file_transfer.clone() {
             self.keyboard = false;
@@ -3689,7 +3753,6 @@ impl Connection {
         }
         // AUTH-002: Insecure plaintext hwid bypass removed.
         // Trusted device verification is performed via cryptographic challenge-signature in Auth2fa.
-        self.video_ack_required = lr.video_ack_required;
     }
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -4105,15 +4168,16 @@ impl Connection {
                 let mut msg_out = Message::new();
                 msg_out.set_test_delay(t);
                 self.inner.send(msg_out.into());
-            } else {
-                if let Some(tm) = self.last_test_delay {
+            } else if let Some((sequence, sent)) = self.last_test_delay {
+                if t.time == sequence {
                     self.last_test_delay = None;
-                    let new_delay = tm.elapsed().as_millis() as u32;
-                    video_service::VIDEO_QOS
-                        .lock()
-                        .unwrap()
-                        .user_network_delay(self.inner.id(), new_delay);
-                    self.network_delay = new_delay;
+                    let elapsed = sent.elapsed();
+                    self.network_delay = elapsed.as_millis().min(u128::from(u32::MAX)) as u32;
+                    video_service::VIDEO_QOS.lock().unwrap().probe_reply(
+                        self.inner.id(),
+                        Instant::now().into(),
+                        elapsed,
+                    );
                 }
             }
         } else if let Some(message::Union::SwitchSidesResponse(_s)) = msg.union {
@@ -4956,24 +5020,16 @@ impl Connection {
                     Some(misc::Union::RefreshVideo(r)) => {
                         if self.should_handle_render_broadcast_message() {
                             if r {
-                                // Refresh all videos.
-                                // Compatibility with legacy render-broadcast messages.
-                                self.refresh_video_display(None);
+                                self.request_viewer_keyframe(None);
                             }
                             self.update_auto_disconnect_timer();
                         }
                     }
                     Some(misc::Union::RefreshVideoDisplay(display)) => {
                         if self.should_handle_render_broadcast_message() {
-                            self.refresh_video_display(Some(display as usize));
+                            self.request_viewer_keyframe(Some(display as usize));
                             self.update_auto_disconnect_timer();
                         }
-                    }
-                    Some(misc::Union::VideoReceived(_)) => {
-                        video_service::notify_video_frame_fetched_by_conn_id(
-                            self.inner.id,
-                            Some(Instant::now().into()),
-                        );
                     }
                     Some(misc::Union::RestartRemoteDevice(_)) => {
                         #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -5708,6 +5764,21 @@ impl Connection {
         ((failure, time), res)
     }
 
+    fn request_viewer_keyframe(&self, display: Option<usize>) {
+        let Some(server) = self.server.upgrade() else {
+            return;
+        };
+        let displays = server
+            .read()
+            .unwrap()
+            .subscribed_displays(self.inner.id(), self.video_source());
+        for index in displays {
+            if display.is_none_or(|expected| expected == index) {
+                self.inner.invalidate_video(index);
+            }
+        }
+    }
+
     fn refresh_video_display(&self, display: Option<usize>) {
         video_service::refresh();
         self.server.upgrade().map(|s| {
@@ -6158,30 +6229,6 @@ impl Connection {
 
     async fn update_options(&mut self, o: &OptionMessage) {
         log::info!("Option update: {:?}", o);
-        if let Ok(q) = o.image_quality.enum_value() {
-            let image_quality;
-            if let ImageQuality::NotSet = q {
-                if o.custom_image_quality > 0 {
-                    image_quality = o.custom_image_quality;
-                } else {
-                    image_quality = -1;
-                }
-            } else {
-                image_quality = q.value();
-            }
-            if image_quality > 0 {
-                video_service::VIDEO_QOS
-                    .lock()
-                    .unwrap()
-                    .user_image_quality(self.inner.id(), image_quality);
-            }
-        }
-        if o.custom_fps > 0 {
-            video_service::VIDEO_QOS
-                .lock()
-                .unwrap()
-                .user_custom_fps(self.inner.id(), o.custom_fps as _);
-        }
         if let Some(q) = o.supported_decoding.clone().take() {
             scrap::codec::Encoder::update(scrap::codec::EncodingUpdate::Update(self.inner.id(), q));
         }
@@ -7385,9 +7432,6 @@ impl Connection {
 
     fn is_supported_decoding_only_option(option: &OptionMessage) -> bool {
         option.supported_decoding.is_some()
-            && option.image_quality.enum_value() == Ok(ImageQuality::NotSet)
-            && option.custom_image_quality == 0
-            && option.custom_fps == 0
             && Self::is_bool_option_not_set(option.lock_after_session_end)
             && Self::is_bool_option_not_set(option.show_remote_cursor)
             && Self::is_bool_option_not_set(option.privacy_mode)
@@ -7477,7 +7521,6 @@ impl Connection {
             | Some(misc::Union::CaptureDisplays(_))
             | Some(misc::Union::RefreshVideo(_))
             | Some(misc::Union::RefreshVideoDisplay(_))
-            | Some(misc::Union::VideoReceived(_))
             | Some(misc::Union::ChatMessage(_))
             | Some(misc::Union::AudioFormat(_))
             | Some(misc::Union::ClientRecordStatus(_))
@@ -7506,15 +7549,6 @@ impl Connection {
     ) -> (Option<OptionMessage>, Option<&'static str>) {
         let mut scoped = OptionMessage::new();
         let mut violation = false;
-        if option.image_quality.enum_value().is_ok() {
-            scoped.image_quality = option.image_quality;
-        }
-        if option.custom_image_quality >= 0 {
-            scoped.custom_image_quality = option.custom_image_quality;
-        }
-        if option.custom_fps >= 0 {
-            scoped.custom_fps = option.custom_fps;
-        }
         scoped.supported_decoding = option.supported_decoding.clone();
         if let Ok(value) = option.disable_audio.enum_value() {
             scoped.disable_audio = value.into();
@@ -7542,10 +7576,7 @@ impl Connection {
     }
 
     fn option_has_non_terminal_login_field(option: &OptionMessage) -> bool {
-        option.image_quality.enum_value() != Ok(ImageQuality::NotSet)
-            || option.custom_image_quality != 0
-            || option.custom_fps != 0
-            || option.supported_decoding.is_some()
+        option.supported_decoding.is_some()
             || !Self::is_bool_option_not_set(option.lock_after_session_end)
             || !Self::is_bool_option_not_set(option.show_remote_cursor)
             || !Self::is_bool_option_not_set(option.privacy_mode)
@@ -9459,7 +9490,7 @@ mod test {
                     ),
                     (msg(|m| m.set_audio_frame(AudioFrame::new())), None),
                     (
-                        option_msg(|o| o.image_quality = ImageQuality::Balanced.into()),
+                        option_msg(|o| o.disable_audio = BoolOption::Yes.into()),
                         None,
                     ),
                     (
@@ -9557,7 +9588,6 @@ mod test {
     #[test]
     fn session_scope_login_options_are_limited_to_authenticated_session_type() {
         let mut option = OptionMessage::new();
-        option.image_quality = ImageQuality::Balanced.into();
         option.disable_audio = BoolOption::Yes.into();
         option.block_input = BoolOption::Yes.into();
         option.privacy_mode = BoolOption::Yes.into();
@@ -9566,10 +9596,6 @@ mod test {
             Connection::scoped_login_option(AuthConnType::ViewCamera, &option);
         let scoped = scoped.unwrap();
         assert_eq!(violation, Some("login.option"));
-        assert_eq!(
-            scoped.image_quality.enum_value(),
-            Ok(ImageQuality::Balanced)
-        );
         assert_eq!(scoped.disable_audio.enum_value(), Ok(BoolOption::Yes));
         assert_eq!(scoped.block_input.enum_value(), Ok(BoolOption::NotSet));
         assert_eq!(scoped.privacy_mode.enum_value(), Ok(BoolOption::NotSet));
@@ -9607,9 +9633,6 @@ mod test {
     #[test]
     fn session_scope_view_camera_options_keep_only_camera_fields() {
         let mut option = OptionMessage::new();
-        option.image_quality = ImageQuality::Balanced.into();
-        option.custom_image_quality = 80;
-        option.custom_fps = 24;
         set_supported_decoding(&mut option);
         option.disable_audio = BoolOption::Yes.into();
         option.block_input = BoolOption::Yes.into();
@@ -9621,12 +9644,6 @@ mod test {
             Connection::scoped_login_option(AuthConnType::ViewCamera, &option);
         let scoped = scoped.unwrap();
         assert_eq!(violation, Some("login.option"));
-        assert_eq!(
-            scoped.image_quality.enum_value(),
-            Ok(ImageQuality::Balanced)
-        );
-        assert_eq!(scoped.custom_image_quality, 80);
-        assert_eq!(scoped.custom_fps, 24);
         assert!(scoped.supported_decoding.is_some());
         assert_eq!(scoped.disable_audio.enum_value(), Ok(BoolOption::Yes));
         assert_eq!(scoped.block_input.enum_value(), Ok(BoolOption::NotSet));

@@ -1046,11 +1046,6 @@ class _GeneralState extends State<_General> {
           optionKey: kOptionEnableConfirmClosingTabs,
           isServer: false,
         ),
-      if (!isWeb && !outgoingOnly)
-        _OptionSwitchTile(
-          label: 'Adaptive bitrate',
-          optionKey: kOptionEnableAbr,
-        ),
       if (!isWeb && !outgoingOnly) CustomSettingsTile(child: wallpaper()),
       if (!isWeb && !incomingOnly) ...[
         _OptionSwitchTile(
@@ -2036,6 +2031,21 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
             if (mounted) setState(() {});
           },
         ),
+        SettingsTile.switchTile(
+          title: Text(translate('Allow plaintext LAN video')),
+          description: Text(translate('lan_video_plaintext_tip')),
+          enabled: enabled,
+          initialValue: option2bool(
+            kOptionAllowLanVideoPlaintext,
+            bind.mainGetOptionSync(key: kOptionAllowLanVideoPlaintext),
+          ),
+          onToggle: isOptionFixed(kOptionAllowLanVideoPlaintext)
+              ? null
+              : (allow) async {
+                  await mainSetBoolOption(kOptionAllowLanVideoPlaintext, allow);
+                  if (mounted) setState(() {});
+                },
+        ),
         if (directIpEnabled)
           SettingsTile(
             title: Text(translate('Port')),
@@ -2391,8 +2401,6 @@ class _DisplayState extends State<_Display> {
       children: [
         viewStyle(context),
         scrollStyle(context),
-        imageQuality(context),
-        codec(context),
         if (isDesktop) trackpadSpeed(context),
         if (!isWeb) privacyModeImpl(context),
         other(context),
@@ -2522,61 +2530,6 @@ class _DisplayState extends State<_Display> {
     );
   }
 
-  Widget imageQuality(BuildContext context) {
-    Future<void> onChanged(String? value) async {
-      if (value == null) return;
-      await bind.mainSetUserDefaultOption(
-        key: kOptionImageQuality,
-        value: value,
-      );
-      if (mounted) setState(() {});
-    }
-
-    final isOptFixed = isOptionFixed(kOptionImageQuality);
-    final rawVal = bind.mainGetUserDefaultOption(key: kOptionImageQuality);
-    final groupValue = rawVal.isEmpty ? kRemoteImageQualityBalanced : rawVal;
-
-    const options = <(String, String)>[
-      (kRemoteImageQualityBest, 'Good image quality'),
-      (kRemoteImageQualityBalanced, 'Balanced'),
-      (kRemoteImageQualityLow, 'Optimize reaction time'),
-      (kRemoteImageQualityCustom, 'Custom'),
-    ];
-
-    return SettingsGroup(
-      title: translate('Default Image Quality'),
-      subtitle: translate(
-        'Balance visual fidelity, frame rate, and bandwidth usage',
-      ),
-      tiles: [
-        CustomSettingsTile(
-          child: RadioGroup<String>(
-            groupValue: groupValue,
-            onChanged: isOptFixed ? (_) {} : onChanged,
-            child: Column(
-              children: [
-                for (final item in options)
-                  _RadioRow<String>(
-                    value: item.$1,
-                    label: translate(item.$2),
-                    enabled: !isOptFixed,
-                    onSelected: () => onChanged(item.$1),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        if (groupValue == kRemoteImageQualityCustom)
-          CustomSettingsTile(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-              child: customImageQualitySetting(),
-            ),
-          ),
-      ],
-    );
-  }
-
   Widget trackpadSpeed(BuildContext context) {
     final initSpeed =
         int.tryParse(bind.mainGetUserDefaultOption(key: kKeyTrackpadSpeed)) ??
@@ -2601,65 +2554,6 @@ class _DisplayState extends State<_Display> {
             child: TrackpadSpeedWidget(
               value: curSpeed,
               onDebouncer: onDebouncer,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget codec(BuildContext context) {
-    Future<void> onChanged(String? value) async {
-      if (value == null) return;
-      await bind.mainSetUserDefaultOption(
-        key: kOptionCodecPreference,
-        value: value,
-      );
-      if (mounted) setState(() {});
-    }
-
-    final rawCodec = bind.mainGetUserDefaultOption(key: kOptionCodecPreference);
-    final groupValue = rawCodec.isEmpty ? 'auto' : rawCodec;
-    final isOptFixed = isOptionFixed(kOptionCodecPreference);
-
-    final codecOptions = <(String, String)>[
-      ('auto', translate('Auto')),
-      ('vp8', 'VP8'),
-      ('vp9', 'VP9'),
-      ('av1', 'AV1'),
-    ];
-    try {
-      final Map codecsJson = jsonDecode(bind.mainSupportedHwdecodings());
-      if (codecsJson['h264'] == true) {
-        codecOptions.add(('h264', 'H264'));
-      }
-      if (codecsJson['h265'] == true) {
-        codecOptions.add(('h265', 'H265'));
-      }
-    } catch (e) {
-      debugPrint('failed to parse supported hwdecodings, err=$e');
-    }
-
-    return SettingsGroup(
-      title: translate('Default Codec'),
-      subtitle: translate(
-        'Select preferred video codec for outgoing connections',
-      ),
-      tiles: [
-        CustomSettingsTile(
-          child: RadioGroup<String>(
-            groupValue: groupValue,
-            onChanged: isOptFixed ? (_) {} : onChanged,
-            child: Column(
-              children: [
-                for (final item in codecOptions)
-                  _RadioRow<String>(
-                    value: item.$1,
-                    label: item.$2,
-                    enabled: !isOptFixed,
-                    onSelected: () => onChanged(item.$1),
-                  ),
-              ],
             ),
           ),
         ),

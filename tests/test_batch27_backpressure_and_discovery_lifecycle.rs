@@ -325,7 +325,7 @@ async fn test_res034_dispatcher_urgent_messages_bypass_normal_queue() {
     }
     assert_eq!(dispatcher.len(), 10);
 
-    // Enqueue urgent messages: Close, Login, NewRDP, ContinueInsecureConnection
+    // The user response to a LAN fingerprint must bypass normal traffic.
     dispatcher.send(Data::Close).unwrap();
     dispatcher
         .send(Data::Login((
@@ -336,7 +336,11 @@ async fn test_res034_dispatcher_urgent_messages_bypass_normal_queue() {
         )))
         .unwrap();
     dispatcher.send(Data::NewRDP).unwrap();
-    dispatcher.send(Data::ContinueInsecureConnection).unwrap();
+    dispatcher
+        .send(Data::ConfirmPeerFingerprint(
+            "verified-lan-fingerprint".into(),
+        ))
+        .unwrap();
 
     assert_eq!(dispatcher.len(), 14);
 
@@ -351,7 +355,9 @@ async fn test_res034_dispatcher_urgent_messages_bypass_normal_queue() {
     assert!(matches!(third, Data::NewRDP));
 
     let fourth = dispatcher.recv().await.unwrap();
-    assert!(matches!(fourth, Data::ContinueInsecureConnection));
+    assert!(
+        matches!(fourth, Data::ConfirmPeerFingerprint(value) if value == "verified-lan-fingerprint")
+    );
 
     // After urgent messages, normal queue messages follow
     let fifth = dispatcher.recv().await.unwrap();

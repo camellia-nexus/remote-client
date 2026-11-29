@@ -195,12 +195,6 @@ class RustdeskImpl {
     required int value,
   }) =>
       ffi.sessionSetEdgeScrollEdgeThickness(sessionId: sessionId, value: value);
-  Future<String?> sessionGetImageQuality({required UuidValue sessionId}) =>
-      ffi.sessionGetImageQuality(sessionId: sessionId);
-  Future<void> sessionSetImageQuality({
-    required UuidValue sessionId,
-    required String value,
-  }) => ffi.sessionSetImageQuality(sessionId: sessionId, value: value);
   Future<String?> sessionGetKeyboardMode({required UuidValue sessionId}) =>
       ffi.sessionGetKeyboardMode(sessionId: sessionId);
   Future<void> sessionSetKeyboardMode({
@@ -233,21 +227,10 @@ class RustdeskImpl {
     sessionId: sessionId,
     value: value,
   );
-  Future<Int32List?> sessionGetCustomImageQuality({
-    required UuidValue sessionId,
-  }) => ffi.sessionGetCustomImageQuality(sessionId: sessionId);
   bool sessionIsKeyboardModeSupported({
     required UuidValue sessionId,
     required String mode,
   }) => ffi.sessionIsKeyboardModeSupported(sessionId: sessionId, mode: mode);
-  Future<void> sessionSetCustomImageQuality({
-    required UuidValue sessionId,
-    required int value,
-  }) => ffi.sessionSetCustomImageQuality(sessionId: sessionId, value: value);
-  Future<void> sessionSetCustomFps({
-    required UuidValue sessionId,
-    required int fps,
-  }) => ffi.sessionSetCustomFps(sessionId: sessionId, fps: fps);
   Future<int?> sessionGetTrackpadSpeed({required UuidValue sessionId}) =>
       ffi.sessionGetTrackpadSpeed(sessionId: sessionId);
   Future<void> sessionSetTrackpadSpeed({
@@ -867,10 +850,6 @@ class RustdeskImpl {
       ffi.sessionGetAuditGuid(sessionId: sessionId);
   String sessionGetConnSessionId({required UuidValue sessionId}) =>
       ffi.sessionGetConnSessionId(sessionId: sessionId);
-  Future<String> sessionAlternativeCodecs({required UuidValue sessionId}) =>
-      ffi.sessionAlternativeCodecs(sessionId: sessionId);
-  Future<void> sessionChangePreferCodec({required UuidValue sessionId}) =>
-      ffi.sessionChangePreferCodec(sessionId: sessionId);
   Future<void> sessionOnWaitingForImageDialogShow({
     required UuidValue sessionId,
   }) => ffi.sessionOnWaitingForImageDialogShow(sessionId: sessionId);

@@ -13,6 +13,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.pm.PackageManager
 import android.content.ClipboardManager
 import android.net.Uri
 import android.os.Bundle
@@ -39,6 +40,8 @@ import kotlin.concurrent.thread
 class MainActivity : FlutterActivity() {
     companion object {
         var flutterMethodChannel: MethodChannel? = null
+        private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
+        private const val REQUEST_LOCAL_NETWORK_PERMISSION = 2003
         @Volatile
         private var _rdClipboardManager: RdClipboardManager? = null
         val rdClipboardManager: RdClipboardManager?
@@ -168,7 +171,58 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private val localNetworkPermissionWaiters = mutableListOf<MethodChannel.Result>()
+    private val lanDiscoveryLock by lazy { LanMulticastLock(this, "LanDiscovery") }
+    private val lanDiscoveryHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val finishLanDiscovery = Runnable { lanDiscoveryLock.setEnabled(false) }
+
+    private fun beginLanDiscovery() {
+        lanDiscoveryLock.setEnabled(true)
+        lanDiscoveryHandler.removeCallbacks(finishLanDiscovery)
+        // The Rust browse window is three seconds. Allow time for FFI dispatch.
+        lanDiscoveryHandler.postDelayed(finishLanDiscovery, 4_000L)
+    }
+
+    private fun requestLocalNetworkPermission(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < 37 || applicationInfo.targetSdkVersion < 37 ||
+            checkSelfPermission(LOCAL_NETWORK_PERMISSION) == PackageManager.PERMISSION_GRANTED
+        ) {
+            result.success(true)
+            return
+        }
+
+        localNetworkPermissionWaiters.add(result)
+        if (localNetworkPermissionWaiters.size == 1) {
+            try {
+                requestPermissions(arrayOf(LOCAL_NETWORK_PERMISSION), REQUEST_LOCAL_NETWORK_PERMISSION)
+            } catch (error: Exception) {
+                Log.w(logTag, "Unable to request local network permission", error)
+                completeLocalNetworkPermission(false)
+            }
+        }
+    }
+
+    private fun completeLocalNetworkPermission(granted: Boolean) {
+        val waiters = localNetworkPermissionWaiters.toList()
+        localNetworkPermissionWaiters.clear()
+        waiters.forEach { it.success(granted) }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_LOCAL_NETWORK_PERMISSION) {
+            completeLocalNetworkPermission(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+        }
+    }
+
     override fun onDestroy() {
+        completeLocalNetworkPermission(false)
+        lanDiscoveryHandler.removeCallbacks(finishLanDiscovery)
+        lanDiscoveryLock.setEnabled(false)
         Log.e(logTag, "onDestroy")
         audioRecordHandle.destroy()
         unbindMainService()
@@ -225,6 +279,11 @@ class MainActivity : FlutterActivity() {
             // make sure result will be invoked, otherwise flutter will await forever
             try {
                 when (call.method) {
+                    "request_local_network_permission" -> requestLocalNetworkPermission(result)
+                    "begin_lan_discovery" -> {
+                        beginLanDiscovery()
+                        result.success(null)
+                    }
                     "init_service" -> {
                         bindMainService()
                         if (MainService.isReady) {

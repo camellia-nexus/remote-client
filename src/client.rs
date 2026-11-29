@@ -50,7 +50,7 @@ use camellia_remote_protocol::{
     crypto::sign,
     error,
     fs::JobType,
-    futures::future::{select_ok, FutureExt},
+    futures::future::{select_ok, BoxFuture, FutureExt},
     get_version_number, log,
     message_proto::{option_message::BoolOption, *},
     protobuf::{Message as _, MessageField},
@@ -67,7 +67,7 @@ use camellia_remote_protocol::{
         net::UdpSocket,
         sync::{
             mpsc::{unbounded_channel, UnboundedReceiver},
-            oneshot,
+            oneshot, Semaphore,
         },
         time::{interval, Instant},
     },
@@ -110,14 +110,15 @@ pub const SCRAP_X11_REQUIRED: &str = "x11 expected";
 pub const SCRAP_X11_REF_URL: &str =
     "https://github.com/camellia-computing/remote-client/blob/main/docs/platform-notes.md#linux-display-requirements";
 
-#[cfg(not(target_os = "linux"))]
-pub const AUDIO_BUFFER_MS: usize = 3000;
+const AUDIO_PLAYBACK_BUFFER_MS: usize = 250;
 
 #[cfg(feature = "flutter")]
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) struct ClientClipboardContext;
 
 /// Client of the remote desktop.
+type TransportCandidate<'a> = BoxFuture<'a, ResultType<(Stream, Option<KcpStream>, &'static str)>>;
+
 pub struct Client;
 
 #[cfg(not(target_os = "ios"))]
@@ -179,9 +180,17 @@ impl Client {
         debug_assert!(peer == interface.get_id());
         interface.update_direct(None);
         interface.update_received(false);
+        interface
+            .get_lch()
+            .write()
+            .unwrap()
+            .offer_plaintext_lan_video = false;
         match Self::_start(peer, key, token, conn_type, interface.clone()).await {
             Err(err) => return Err(err),
             Ok(x) => {
+                if !x.0 .0.is_secured() {
+                    bail!("Handshake failed: encrypted transport was not activated");
+                }
                 // Set x.2 to true only in the connect() function to indicate that direct_failures needs to be updated; everywhere else it should be set to false.
                 if x.2 {
                     let direct_failures = interface.get_lch().read().unwrap().direct_failures;
@@ -195,6 +204,64 @@ impl Client {
                 Ok((x.0, x.1))
             }
         }
+    }
+
+    async fn connect_lan_candidate(
+        peer_id: &str,
+        endpoint: &crate::lan::LanEndpoint,
+    ) -> ResultType<Stream> {
+        let mut connection = connect_tcp_local(endpoint.addr, None, 600).await?;
+        Self::secure_identified_connection(&mut connection, &endpoint.key, Some(peer_id)).await?;
+        Ok(connection)
+    }
+
+    async fn connect_discovered_lan(
+        peer: &str,
+        endpoints: &[crate::lan::LanEndpoint],
+    ) -> ResultType<(Stream, crate::lan::LanEndpoint)> {
+        // Interleave families so a dead interface does not delay the other family.
+        let prefer_v4 = crate::lan::allow_plaintext_video();
+        let mut preferred = endpoints
+            .iter()
+            .filter(|endpoint| endpoint.addr.is_ipv4() == prefer_v4);
+        let mut alternate = endpoints
+            .iter()
+            .filter(|endpoint| endpoint.addr.is_ipv4() != prefer_v4);
+        let ordered = (0..endpoints.len()).filter_map(|slot| {
+            if slot % 2 == 0 {
+                preferred.next().or_else(|| alternate.next())
+            } else {
+                alternate.next().or_else(|| preferred.next())
+            }
+        });
+        let (winner, _) = select_ok(ordered.enumerate().map(|(slot, endpoint)| {
+            async move {
+                if slot != 0 {
+                    tokio::time::sleep(Duration::from_millis(150 * slot as u64)).await;
+                }
+                let stream = timeout(850, Self::connect_lan_candidate(peer, endpoint)).await??;
+                Ok::<_, camellia_remote_protocol::anyhow::Error>((stream, endpoint.clone()))
+            }
+            .boxed()
+        }))
+        .await?;
+        Ok(winner)
+    }
+
+    fn offer_lan_video(
+        interface: &impl Interface,
+        conn_type: ConnType,
+        connection: &Stream,
+        endpoint: &crate::lan::LanEndpoint,
+    ) {
+        let allow = conn_type == ConnType::DEFAULT_CONN
+            && crate::lan::allow_plaintext_video()
+            && crate::lan::same_link_media_endpoint(connection.local_addr(), endpoint.addr);
+        interface
+            .get_lch()
+            .write()
+            .unwrap()
+            .offer_plaintext_lan_video = allow;
     }
 
     /// Start a new connection.
@@ -218,21 +285,80 @@ impl Client {
         if config::is_incoming_only() {
             bail!("Incoming only mode");
         }
-        // to-do: remember the port for each peer, so that we can retry easier
-        if camellia_remote_protocol::is_ip_str(peer) {
-            let mut conn =
-                connect_tcp_local(check_port(peer, RELAY_PORT + 1), None, CONNECT_TIMEOUT).await?;
-            let pk = Self::secure_direct_connection(&mut conn, key).await?;
-            return Ok(((conn, true, pk, None, "TCP"), (0, "".to_owned()), false));
-        }
-        // Allow connect to {domain}:{port}
-        if camellia_remote_protocol::is_domain_port_str(peer) {
-            let mut conn = connect_tcp_local(peer, None, CONNECT_TIMEOUT).await?;
-            let pk = Self::secure_direct_connection(&mut conn, key).await?;
-            return Ok(((conn, true, pk, None, "TCP"), (0, "".to_owned()), false));
+        let login = interface.get_lch();
+        let (other_server, pinned_key) = {
+            let login = login.read().unwrap();
+            (login.other_server.clone(), login.peer_identity_key())
+        };
+        let may_use_lan = matches!(conn_type, ConnType::DEFAULT_CONN | ConnType::VIEW_CAMERA)
+            && other_server.is_none()
+            && !Config::is_proxy()
+            && !interface.is_force_relay();
+
+        if crate::common::is_direct_ip_access(peer) {
+            if interface.is_force_relay() {
+                bail!("A direct address cannot be used with a forced relay");
+            }
+            let address = check_port(peer, RELAY_PORT + 1);
+            if may_use_lan {
+                let discovered = address
+                    .parse()
+                    .ok()
+                    .and_then(crate::lan::endpoint_for_address);
+                if let Some((peer_id, endpoint)) = discovered {
+                    if pinned_key.as_ref().is_none_or(|pin| *pin == endpoint.key) {
+                        let connection =
+                            timeout(1_300, Self::connect_lan_candidate(&peer_id, &endpoint))
+                                .await??;
+                        Self::offer_lan_video(&interface, conn_type, &connection, &endpoint);
+                        return Ok((
+                            (connection, true, Some(endpoint.key.0.to_vec()), None, "LAN"),
+                            (0, String::new()),
+                            false,
+                        ));
+                    }
+                }
+            }
+            let verification_key = pinned_key
+                .or_else(|| get_rs_pk(key))
+                .context("Handshake failed: direct peer signing key is missing")?;
+            let mut connection = connect_tcp_local(address, None, CONNECT_TIMEOUT).await?;
+            Self::secure_identified_connection(&mut connection, &verification_key, None).await?;
+            return Ok((
+                (
+                    connection,
+                    true,
+                    Some(verification_key.0.to_vec()),
+                    None,
+                    "TCP",
+                ),
+                (0, String::new()),
+                false,
+            ));
         }
 
-        let other_server = interface.get_lch().read().unwrap().other_server.clone();
+        if may_use_lan {
+            let mut endpoints = crate::lan::endpoints_for(peer);
+            if let Some(pinned) = pinned_key {
+                endpoints.retain(|endpoint| endpoint.key == pinned);
+            }
+            // Multiple claims for the same ID require independent verification.
+            if let Some(first) = endpoints.first() {
+                if endpoints.iter().all(|endpoint| endpoint.key == first.key) {
+                    if let Ok((connection, endpoint)) =
+                        Self::connect_discovered_lan(peer, &endpoints).await
+                    {
+                        Self::offer_lan_video(&interface, conn_type, &connection, &endpoint);
+                        return Ok((
+                            (connection, true, Some(endpoint.key.0.to_vec()), None, "LAN"),
+                            (0, String::new()),
+                            false,
+                        ));
+                    }
+                }
+            }
+        }
+
         let (peer, other_server, key, token) = if let Some((a, b, c)) = other_server.as_ref() {
             (a.as_ref(), b.as_ref(), c.as_ref(), "")
         } else {
@@ -279,6 +405,7 @@ impl Client {
         } else {
             (None, None)
         };
+        let relay_slot = Arc::new(Semaphore::new(1));
         let fut = Self::_start_inner(
             peer.to_owned(),
             key.to_owned(),
@@ -290,6 +417,7 @@ impl Client {
             rendezvous_server.clone(),
             servers.clone(),
             contained,
+            relay_slot.clone(),
         );
         if udp.0.is_none() {
             return fut.await;
@@ -307,6 +435,7 @@ impl Client {
             rendezvous_server,
             servers,
             contained,
+            relay_slot,
         );
         connect_futures.push(fut.boxed());
         match select_ok(connect_futures).await {
@@ -326,6 +455,7 @@ impl Client {
         mut rendezvous_server: String,
         servers: Vec<String>,
         contained: bool,
+        relay_slot: Arc<Semaphore>,
     ) -> ResultType<(
         (
             Stream,
@@ -451,8 +581,9 @@ impl Client {
                             let s = udp.0.take();
                             if ph.is_udp && s.is_some() {
                                 if let Some(s) = s {
-                                    allow_err!(s.connect(peer_addr).await);
-                                    udp.0 = Some(s);
+                                    if s.connect(peer_addr).await.is_ok() {
+                                        udp.0 = Some(s);
+                                    }
                                 }
                             }
                             let s = ipv6.0.take();
@@ -461,8 +592,9 @@ impl Client {
                                     Ok(Some(addr)) => {
                                         if addr.port() > 0 {
                                             if let Some(s) = s {
-                                                allow_err!(s.connect(addr).await);
-                                                ipv6.0 = Some(s);
+                                                if s.connect(addr).await.is_ok() {
+                                                    ipv6.0 = Some(s);
+                                                }
                                             }
                                         }
                                     }
@@ -480,6 +612,9 @@ impl Client {
                         }
                     }
                     Some(rendezvous_message::Union::RelayResponse(rr)) => {
+                        if !rr.refuse_reason.is_empty() {
+                            bail!(rr.refuse_reason);
+                        }
                         log::info!(
                             "relay requested from peer, time used: {:?}, relay_server: {}",
                             start.elapsed(),
@@ -487,7 +622,7 @@ impl Client {
                         );
                         start = Instant::now();
                         let mut connect_futures = Vec::new();
-                        if let Some(s) = ipv6.0 {
+                        if let Some(s) = ipv6.0.filter(|_| !interface.is_force_relay()) {
                             match AddrMangle::try_decode_optional_addr(&rr.socket_addr_v6) {
                                 Ok(Some(addr)) => {
                                     if addr.port() > 0 {
@@ -520,17 +655,17 @@ impl Client {
                             }
                             .boxed(),
                         );
-                        // Run all connection attempts concurrently, return the first successful one
-                        let (conn, kcp, typ) = match select_ok(connect_futures).await {
-                            Ok(conn) => (Ok(conn.0 .0), conn.0 .1, conn.0 .2),
-
-                            Err(e) => (Err(e), None, ""),
-                        };
-                        let mut conn = conn?;
+                        let signing_key = Self::rendezvous_signing_key(&peer, &signed_id_pk, &key)?;
+                        let (conn, kcp, typ) = Self::select_verified_transport(
+                            connect_futures,
+                            &peer,
+                            &signing_key,
+                            READ_TIMEOUT,
+                        )
+                        .await?;
+                        let pk = Some(signing_key.0.to_vec());
                         feedback = rr.feedback;
-                        log::info!("{:?} used to establish {typ} connection", start.elapsed());
-                        let pk =
-                            Self::secure_connection(&peer, signed_id_pk, &key, &mut conn).await?;
+                        log::info!("{:?} used to verify {typ} connection", start.elapsed());
                         return Ok((
                             (conn, typ == "IPv6", pk, kcp, typ),
                             (feedback, rendezvous_server),
@@ -578,6 +713,7 @@ impl Client {
                 udp.0,
                 ipv6.0,
                 punch_type,
+                &relay_slot,
             )
             .await?,
             (feedback, rendezvous_server),
@@ -604,6 +740,7 @@ impl Client {
         udp_socket_nat: Option<Arc<UdpSocket>>,
         udp_socket_v6: Option<Arc<UdpSocket>>,
         punch_type: &str,
+        relay_slot: &Semaphore,
     ) -> ResultType<(
         Stream,
         bool,
@@ -628,7 +765,7 @@ impl Client {
                     if my_nat_type == NatType::ASYMMETRIC as i32 {
                         connect_timeout = CONNECT_TIMEOUT;
                         if direct_failures > 0 {
-                            connect_timeout = punch_time_used * 6;
+                            connect_timeout = punch_time_used.saturating_mul(6);
                         }
                     } else if my_nat_type == NatType::SYMMETRIC as i32 {
                         connect_timeout = MIN;
@@ -636,78 +773,109 @@ impl Client {
                 }
                 if connect_timeout == 0 {
                     let n = if direct_failures > 0 { 3 } else { 6 };
-                    connect_timeout = punch_time_used * (n as u64);
+                    connect_timeout = punch_time_used.saturating_mul(n);
                 }
             }
-            if connect_timeout < MIN {
-                connect_timeout = MIN;
-            }
+            connect_timeout = connect_timeout.clamp(MIN, CONNECT_TIMEOUT);
         }
         log::info!("peer address: {}, timeout: {}", peer, connect_timeout);
         let start = std::time::Instant::now();
 
-        let mut connect_futures = Vec::new();
-        let fut = connect_tcp_local(peer, Some(local_addr), connect_timeout);
-        connect_futures.push(
-            async move {
-                let conn = fut.await?;
+        let signing_key = Self::rendezvous_signing_key(peer_id, &signed_id_pk, key)?;
+        let direct = async {
+            let mut connect_futures: Vec<TransportCandidate<'_>> = Vec::new();
+            let tcp = async {
+                let conn = connect_tcp_local(peer, Some(local_addr), connect_timeout).await?;
                 Ok((conn, None, "TCP"))
+            };
+            connect_futures.push(tcp.boxed());
+            if let Some(udp) = udp_socket_nat {
+                connect_futures.push(udp_nat_connect(udp, "UDP", connect_timeout).boxed());
             }
-            .boxed(),
-        );
-        if let Some(udp_socket_nat) = udp_socket_nat {
-            connect_futures.push(udp_nat_connect(udp_socket_nat, "UDP", connect_timeout).boxed());
-        }
-        if let Some(udp_socket_v6) = udp_socket_v6 {
-            connect_futures.push(udp_nat_connect(udp_socket_v6, "IPv6", connect_timeout).boxed());
-        }
-        // Run all connection attempts concurrently, return the first successful one
-        let (mut conn, kcp, mut typ) = match select_ok(connect_futures).await {
-            Ok(conn) => (Ok(conn.0 .0), conn.0 .1, conn.0 .2),
-            Err(e) => (Err(e), None, ""),
-        };
-
-        let mut direct = !conn.is_err();
-        if interface.is_force_relay() || conn.is_err() {
-            if !relay_server.is_empty() {
-                conn = Self::request_relay(
-                    peer_id,
-                    relay_server.to_owned(),
-                    rendezvous_server,
-                    !signed_id_pk.is_empty(),
-                    key,
-                    token,
-                    conn_type,
-                )
-                .await;
-                if let Err(e) = conn {
-                    // this direct is mainly used by on_establish_connection_error, so we update it here before bail
-                    interface.update_direct(Some(false));
-                    bail!("Failed to connect via relay server: {}", e);
-                }
-                typ = "Relay";
-                direct = false;
+            if let Some(udp) = udp_socket_v6 {
+                connect_futures.push(udp_nat_connect(udp, "IPv6", connect_timeout).boxed());
+            }
+            let verification_timeout = if relay_server.is_empty() {
+                READ_TIMEOUT
             } else {
-                bail!("Failed to make direct connection to remote desktop");
-            }
+                punch_time_used.saturating_mul(3).clamp(MIN, 4_000)
+            };
+            let (conn, kcp, typ) = Self::select_verified_transport(
+                connect_futures,
+                peer_id,
+                &signing_key,
+                verification_timeout,
+            )
+            .await?;
+            log::info!(
+                "{:?} used to verify {typ} connection with {punch_type} punch",
+                start.elapsed()
+            );
+            Ok((conn, true, Some(signing_key.0.to_vec()), kcp, typ))
         }
-        let mut conn = conn?;
-        log::info!(
-            "{:?} used to establish {typ} connection with {} punch",
-            start.elapsed(),
-            punch_type
-        );
-        let res = Self::secure_connection(peer_id, signed_id_pk, key, &mut conn).await;
-        let pk: Option<Vec<u8>> = match res {
-            Ok(pk) => pk,
-            Err(e) => {
-                // this direct is mainly used by on_establish_connection_error, so we update it here before bail
-                interface.update_direct(Some(direct));
-                bail!(e);
+        .boxed();
+        let relay = async {
+            let _permit = relay_slot.acquire().await?;
+            let mut conn = Self::request_relay(peer_id, rendezvous_server, key, token, conn_type)
+                .await
+                .context("Failed to connect via relay server")?;
+            Self::secure_identified_connection(&mut conn, &signing_key, Some(peer_id)).await?;
+            log::info!("{:?} used to verify relayed connection", start.elapsed());
+            Ok((
+                conn,
+                false,
+                Some(signing_key.0.to_vec()),
+                None,
+                if use_ws() { "WebSocket" } else { "Relay" },
+            ))
+        }
+        .boxed();
+
+        if interface.is_force_relay() {
+            if relay_server.is_empty() {
+                bail!("Relay server is unavailable");
             }
-        };
-        log::debug!("{} punch secure_connection ok", punch_type);
-        Ok((conn, direct, pk, kcp, typ))
+            return relay.await;
+        }
+        if relay_server.is_empty() {
+            return direct.await;
+        }
+
+        let mut direct = direct;
+        let delay = Duration::from_millis(punch_time_used.saturating_mul(2).clamp(600, 1_500));
+        tokio::select! {
+            biased;
+            result = &mut direct => match result {
+                Ok(winner) => Ok(winner),
+                Err(error) => {
+                    log::debug!("Direct candidate group ended before relay delay: {error}");
+                    relay.await
+                }
+            },
+            _ = tokio::time::sleep(delay) => Ok(select_ok([direct, relay]).await?.0),
+        }
+    }
+
+    async fn select_verified_transport<'a>(
+        candidates: Vec<TransportCandidate<'a>>,
+        peer_id: &'a str,
+        signing_key: &'a sign::PublicKey,
+        verification_timeout: u64,
+    ) -> ResultType<(Stream, Option<KcpStream>, &'static str)> {
+        let verified = candidates.into_iter().map(|attempt| {
+            async move {
+                let (mut conn, kcp, transport) = attempt.await?;
+                timeout(
+                    verification_timeout,
+                    Self::secure_identified_connection(&mut conn, signing_key, Some(peer_id)),
+                )
+                .await??;
+                Ok::<_, camellia_remote_protocol::anyhow::Error>((conn, kcp, transport))
+            }
+            .boxed()
+        });
+        let (winner, _) = select_ok(verified).await?;
+        Ok(winner)
     }
 
     fn validate_signed_peer_identity(
@@ -728,13 +896,11 @@ impl Client {
         Ok((peer_signing_key, verification_key))
     }
 
-    /// Establish secure connection with the server.
-    async fn secure_connection(
+    fn rendezvous_signing_key(
         peer_id: &str,
-        signed_id_pk: Vec<u8>,
+        signed_id_pk: &[u8],
         key: &str,
-        conn: &mut Stream,
-    ) -> ResultType<Option<Vec<u8>>> {
+    ) -> ResultType<sign::PublicKey> {
         let pk_str: String = if key.is_empty() {
             config::RS_PUB_KEY.read().unwrap().clone()
         } else {
@@ -742,9 +908,15 @@ impl Client {
         };
         let rs_pk = get_rs_pk(&pk_str)
             .context("Handshake failed: rendezvous signing key is missing or invalid")?;
-        let (peer_signing_key, sign_pk) =
-            Self::validate_signed_peer_identity(peer_id, &signed_id_pk, &rs_pk)?;
+        let (_, signing_key) = Self::validate_signed_peer_identity(peer_id, signed_id_pk, &rs_pk)?;
+        Ok(signing_key)
+    }
 
+    async fn secure_identified_connection(
+        conn: &mut Stream,
+        signing_key: &sign::PublicKey,
+        expected_id: Option<&str>,
+    ) -> ResultType<()> {
         let bytes = timeout(READ_TIMEOUT, conn.next())
             .await?
             .ok_or_else(|| anyhow!("Handshake failed: peer disconnected"))??;
@@ -753,13 +925,13 @@ impl Client {
         let Some(message::Union::SignedId(si)) = msg_in.union else {
             bail!("Handshake failed: signed peer key was required");
         };
-        let (signed_peer_id, their_pk_b) = decode_id_pk(&si.id, &sign_pk)
+        let (signed_peer_id, ephemeral_key) = decode_id_pk(&si.id, signing_key)
             .context("Handshake failed: invalid peer key signature")?;
-        if signed_peer_id != peer_id {
+        if expected_id.is_some_and(|id| id != signed_peer_id) {
             bail!("Handshake failed: peer key identity does not match the requested peer");
         }
 
-        let (asymmetric_value, symmetric_value, key) = create_symmetric_key_msg(their_pk_b)?;
+        let (asymmetric_value, symmetric_value, key) = create_symmetric_key_msg(ephemeral_key)?;
         let mut msg_out = Message::new();
         msg_out.set_public_key(PublicKey {
             asymmetric_value,
@@ -768,78 +940,17 @@ impl Client {
         });
         timeout(CONNECT_TIMEOUT, conn.send(&msg_out)).await??;
         conn.set_key(key, CipherRole::Initiator);
-        if !conn.is_secured() {
-            bail!("Handshake failed: encrypted transport was not activated");
-        }
-        Ok(Some(peer_signing_key.to_vec()))
-    }
-
-    async fn secure_direct_connection(conn: &mut Stream, key: &str) -> ResultType<Option<Vec<u8>>> {
-        let bytes = timeout(READ_TIMEOUT, conn.next())
-            .await?
-            .ok_or_else(|| anyhow!("Handshake failed: peer disconnected"))??;
-        let msg_in = Message::parse_from_bytes(&bytes)
-            .context("Handshake failed: malformed peer response")?;
-        let Some(message::Union::SignedId(si)) = msg_in.union else {
-            bail!("Handshake failed: signed peer key was required");
-        };
-
-        let their_pk_b = if !key.is_empty() {
-            if let Some(sign_pk) = get_rs_pk(key) {
-                let (_, pk) = decode_id_pk(&si.id, &sign_pk)
-                    .context("Handshake failed: invalid peer key signature")?;
-                pk
-            } else {
-                Self::decode_direct_signed_identity(&si.id)?
-            }
-        } else {
-            Self::decode_direct_signed_identity(&si.id)?
-        };
-
-        let (asymmetric_value, symmetric_value, session_key) =
-            create_symmetric_key_msg(their_pk_b)?;
-        let mut msg_out = Message::new();
-        msg_out.set_public_key(PublicKey {
-            asymmetric_value,
-            symmetric_value,
-            ..Default::default()
-        });
-        timeout(CONNECT_TIMEOUT, conn.send(&msg_out)).await??;
-        conn.set_key(session_key, CipherRole::Initiator);
-        if !conn.is_secured() {
-            bail!("Handshake failed: encrypted transport was not activated");
-        }
-        Ok(None)
-    }
-
-    fn decode_direct_signed_identity(signed: &[u8]) -> ResultType<[u8; 32]> {
-        if signed.len() <= sign::SIGNATUREBYTES {
-            bail!("Handshake failed: signed identity payload too short");
-        }
-        let raw_id_pk = &signed[sign::SIGNATUREBYTES..];
-        let id_pk = IdPk::parse_from_bytes(raw_id_pk)
-            .context("Handshake failed: malformed IdPk in signed identity")?;
-        if let Some(pk) = crate::common::get_pk(&id_pk.pk) {
-            Ok(pk)
-        } else {
-            bail!("Handshake failed: invalid ephemeral public key length");
-        }
+        Ok(())
     }
 
     /// Request a relay connection to the server.
     async fn request_relay(
         peer: &str,
-        relay_server: String,
         rendezvous_server: &str,
-        secure: bool,
         key: &str,
         token: &str,
         conn_type: ConnType,
     ) -> ResultType<Stream> {
-        let mut succeed = false;
-        let mut uuid = "".to_owned();
-        let mut ipv4 = true;
-
         for i in 1..=3 {
             // use different socket due to current hbbs implementation requiring different nat address for each attempt
             let mut socket = connect_tcp(rendezvous_server, CONNECT_TIMEOUT)
@@ -848,23 +959,15 @@ impl Client {
 
             secure_tcp(&mut socket, key).await?;
 
-            ipv4 = socket.local_addr().is_ipv4();
+            let ipv4 = socket.local_addr().is_ipv4();
             let mut msg_out = RendezvousMessage::new();
-            uuid = Uuid::new_v4().to_string();
-            log::info!(
-                "#{} request relay attempt, id: {}, uuid: {}, relay_server: {}, secure: {}",
-                i,
-                peer,
-                uuid,
-                relay_server,
-                secure,
-            );
+            let uuid = Uuid::new_v4().to_string();
+            log::info!("#{} request relay attempt, id: {}, uuid: {}", i, peer, uuid,);
             msg_out.set_request_relay(RequestRelay {
                 id: peer.to_owned(),
                 token: token.to_owned(),
                 uuid: uuid.clone(),
-                relay_server: relay_server.clone(),
-                secure,
+                secure: true,
                 ..Default::default()
             });
             socket.send(&msg_out).await?;
@@ -876,15 +979,15 @@ impl Client {
                     if !rs.refuse_reason.is_empty() {
                         bail!(rs.refuse_reason);
                     }
-                    succeed = true;
-                    break;
+                    if rs.relay_server.is_empty() {
+                        bail!("Rendezvous server did not assign a relay");
+                    }
+                    return Self::create_relay(peer, uuid, rs.relay_server, key, conn_type, ipv4)
+                        .await;
                 }
             }
         }
-        if !succeed {
-            bail!("Timeout");
-        }
-        Self::create_relay(peer, uuid, relay_server, key, conn_type, ipv4).await
+        bail!("Timeout")
     }
 
     /// Create a relay connection to the server.
@@ -1133,129 +1236,31 @@ pub struct AudioHandler {
     channels: u16,
     #[cfg(not(target_os = "linux"))]
     device_channel: u16,
-    #[cfg(not(target_os = "linux"))]
-    ready: Arc<std::sync::Mutex<bool>>,
 }
 
 #[cfg(not(target_os = "linux"))]
-pub struct AudioBuffer(
-    pub Arc<std::sync::Mutex<ringbuf::HeapRb<f32>>>,
-    pub usize,
-    pub [usize; 30],
-    pub Option<std::time::Instant>,
-);
+pub struct AudioBuffer(Arc<Mutex<ringbuf::HeapRb<f32>>>);
 
 #[cfg(not(target_os = "linux"))]
 impl Default for AudioBuffer {
     fn default() -> Self {
-        Self(
-            Arc::new(std::sync::Mutex::new(
-                ringbuf::HeapRb::<f32>::new(48000 * 2 * AUDIO_BUFFER_MS / 1000), // 48000hz, 2 channel
-            )),
-            48000 * 2,
-            [0; 30],
-            None,
-        )
+        Self::new(48_000, 2)
     }
 }
 
 #[cfg(not(target_os = "linux"))]
 impl AudioBuffer {
-    pub fn resize(&mut self, sample_rate: usize, channels: usize) {
-        let capacity = sample_rate * channels * AUDIO_BUFFER_MS / 1000;
-        let old_capacity = self.0.lock().unwrap().capacity().get();
-        if capacity != old_capacity {
-            *self.0.lock().unwrap() = ringbuf::HeapRb::<f32>::new(capacity);
-            self.1 = sample_rate * channels;
-            log::info!("Audio buffer resized from {old_capacity} to {capacity}");
-        }
+    fn new(sample_rate: usize, channels: usize) -> Self {
+        let capacity = (sample_rate * AUDIO_PLAYBACK_BUFFER_MS / 1_000) * channels;
+        Self(Arc::new(Mutex::new(ringbuf::HeapRb::new(capacity))))
     }
 
-    pub fn try_shrink(&mut self, having: usize) {
-        let mut i = (having * 10) / self.1;
-        if i > 29 {
-            i = 29;
-        }
-        self.2[i] += 1;
-
-        let now = std::time::Instant::now();
-        match self.3 {
-            None => {
-                self.3 = Some(now);
-                return;
-            }
-            Some(last) => {
-                if now.duration_since(last) < std::time::Duration::from_millis(12000) {
-                    return;
-                }
-                self.3 = Some(now);
-            }
-        }
-
-        // the safer water mark to drop
-        let mut zero = 0;
-        // the water mark taking most of time
-        let mut max = 0;
-        for i in 0..30 {
-            if self.2[i] == 0 && zero == i {
-                zero += 1;
-            }
-
-            if self.2[i] > self.2[max] {
-                self.2[max] = 0;
-                max = i;
-            } else {
-                self.2[i] = 0;
-            }
-        }
-        zero = zero * 2 / 3;
-
-        // how many data can be dropped:
-        // 1. will not drop if buffered data is less than 600ms
-        // 2. choose based on min(zero, max)
-        const N: usize = 4;
-        self.2[max] = 0;
-        if max < 6 {
-            return;
-        } else if max > zero * N {
-            max = zero * N;
-        }
-
-        let mut lock = self.0.lock().unwrap();
-        let cap = lock.capacity().get();
-        let having = lock.occupied_len();
-        let skip = (cap * max / (30 * N) + 1) & (!1);
-        if (having > skip * 3) && (skip > 0) {
-            lock.skip(skip);
-            log::info!("skip {skip}, based {max} {zero}");
-        }
+    pub fn append_pcm(&self, buffer: &[f32]) {
+        self.0.lock().unwrap().push_slice_overwrite(buffer);
     }
 
-    /// append pcm to audio buffer, if buffered data
-    /// exceeds AUDIO_BUFFER_MS,  only AUDIO_BUFFER_MS
-    /// will be kept.
-    fn append_pcm2(&self, buffer: &[f32]) -> usize {
-        let mut lock = self.0.lock().unwrap();
-        let cap = lock.capacity().get();
-        if buffer.len() > cap {
-            lock.push_slice_overwrite(buffer);
-            return cap;
-        }
-
-        let having = lock.occupied_len() + buffer.len();
-        if having > cap {
-            lock.skip(having - cap);
-        }
-        lock.push_slice_overwrite(buffer);
-        lock.occupied_len()
-    }
-
-    /// append pcm to audio buffer, trying to drop data
-    /// when data is too much (per 12 seconds) based
-    /// statistics.
-    pub fn append_pcm(&mut self, buffer: &[f32]) {
-        let having = self.append_pcm2(buffer);
-        self.try_shrink(having);
+    pub fn buffered_samples(&self) -> usize {
+        self.0.lock().unwrap().occupied_len()
     }
 }
 
@@ -1263,6 +1268,7 @@ impl AudioHandler {
     #[cfg(target_os = "linux")]
     fn start_audio(&mut self, format0: AudioFormat) -> ResultType<()> {
         use psimple::Simple;
+        use pulse::def::BufferAttr;
         use pulse::sample::{Format, Spec};
         use pulse::stream::Direction;
 
@@ -1275,6 +1281,14 @@ impl AudioHandler {
             bail!("Invalid audio format");
         }
 
+        let bytes_for = |ms| (format0.sample_rate * ms / 1_000) * u32::from(format0.channels) * 4;
+        let buffer = BufferAttr {
+            maxlength: bytes_for(AUDIO_PLAYBACK_BUFFER_MS as u32),
+            tlength: bytes_for(120),
+            prebuf: bytes_for(30),
+            minreq: u32::MAX,
+            fragsize: u32::MAX,
+        };
         self.simple = Some(Simple::new(
             None,                   // Use the default server
             &crate::get_app_name(), // Our application’s name
@@ -1283,7 +1297,7 @@ impl AudioHandler {
             "playback",             // Description of our stream
             &spec,                  // Our sample format
             None,                   // Use default channel map
-            None,                   // Use default buffering attributes
+            Some(&buffer),          // Bound the server-side playback backlog
         )?);
         self.sample_rate = (format0.sample_rate, format0.sample_rate);
         Ok(())
@@ -1303,13 +1317,8 @@ impl AudioHandler {
         let sample_format = config.sample_format();
         log::info!("Default output format: {:?}", config);
         log::info!("Remote input format: {:?}", format0);
-        #[allow(unused_mut)]
-        let mut config: StreamConfig = config.into();
-        #[cfg(not(target_os = "ios"))]
-        {
-            // this makes ios audio output not work
-            config.buffer_size = cpal::BufferSize::Fixed(64);
-        }
+        let config: StreamConfig = config.into();
+        self.audio_stream = None;
 
         self.sample_rate = (format0.sample_rate, config.sample_rate.0);
         let mut build_output_stream = |config: StreamConfig| match sample_format {
@@ -1367,7 +1376,7 @@ impl AudioHandler {
     #[inline]
     pub fn handle_frame(&mut self, frame: AudioFrame) {
         #[cfg(not(target_os = "linux"))]
-        if self.audio_stream.is_none() || !self.ready.lock().unwrap().clone() {
+        if self.audio_stream.is_none() {
             return;
         }
         #[cfg(target_os = "linux")]
@@ -1425,59 +1434,17 @@ impl AudioHandler {
             // too many errors, will improve later
             log::trace!("an error occurred on stream: {}", err);
         };
-        self.audio_buffer
-            .resize(config.sample_rate.0 as _, config.channels as _);
+        self.audio_buffer =
+            AudioBuffer::new(config.sample_rate.0 as usize, config.channels as usize);
         let audio_buffer = self.audio_buffer.0.clone();
-        let ready = self.ready.clone();
         let timeout = None;
         let stream = device.build_output_stream(
             config,
-            move |data: &mut [T], info: &cpal::OutputCallbackInfo| {
-                if !*ready.lock().unwrap() {
-                    *ready.lock().unwrap() = true;
-                }
-
-                let mut n = data.len();
-                let mut lock = audio_buffer.lock().unwrap();
-                let mut having = lock.occupied_len();
-                // android two timestamps, one from zero, another not
-                #[cfg(not(target_os = "android"))]
-                if having < n {
-                    let tms = info.timestamp();
-                    let how_long = tms
-                        .playback
-                        .duration_since(&tms.callback)
-                        .unwrap_or(Duration::from_millis(0));
-
-                    // must long enough to fight back scheuler delay
-                    if how_long > Duration::from_millis(6) && how_long < Duration::from_millis(3000)
-                    {
-                        drop(lock);
-                        std::thread::sleep(how_long.div_f32(1.2));
-                        lock = audio_buffer.lock().unwrap();
-                        having = lock.occupied_len();
-                    }
-
-                    if having < n {
-                        n = having;
-                    }
-                }
-                #[cfg(target_os = "android")]
-                if having < n {
-                    n = having;
-                }
-                let mut elems = vec![0.0f32; n];
-                if n > 0 {
-                    lock.pop_slice(&mut elems);
-                }
-                drop(lock);
-
-                let mut input = elems.into_iter();
-                for sample in data.iter_mut() {
-                    *sample = match input.next() {
-                        Some(x) => T::from_sample(x),
-                        _ => T::from_sample(0.),
-                    };
+            move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
+                let mut buffer = audio_buffer.lock().unwrap();
+                let mut input = buffer.pop_iter();
+                for sample in data {
+                    *sample = T::from_sample(input.next().unwrap_or(0.));
                 }
             },
             err_fn,
@@ -1492,7 +1459,7 @@ impl AudioHandler {
 #[cfg(test)]
 mod secure_handshake_tests {
     use super::{Client, IdPk};
-    use camellia_remote_protocol::{bytes::Bytes, crypto::sign, protobuf::Message as _};
+    use camellia_remote_protocol::{bytes::Bytes, crypto::sign, protobuf::Message as _, tokio};
 
     fn sign_peer_identity(
         peer_id: &str,
@@ -1507,6 +1474,64 @@ mod secure_handshake_tests {
         .write_to_bytes()
         .unwrap();
         sign::sign(&identity, rendezvous_key)
+    }
+
+    #[tokio::test]
+    async fn lan_endpoint_requires_the_signed_device_id_before_encrypted_login() {
+        use super::{message, CipherRole, Message, SignedId, Stream};
+        use camellia_remote_protocol::{crypto::box_, tcp::Encrypt, tokio::net::TcpListener};
+
+        for requested_id in ["target-1", "different-id"] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let (signing_key, signing_secret) = sign::gen_keypair();
+            let host = super::tokio::spawn(async move {
+                let (socket, _) = listener.accept().await.unwrap();
+                let mut stream = Stream::from(socket, addr);
+                let (ephemeral_key, ephemeral_secret) = box_::gen_keypair();
+                let identity = IdPk {
+                    id: "target-1".to_owned(),
+                    pk: Bytes::copy_from_slice(ephemeral_key.as_ref()),
+                    ..Default::default()
+                };
+                let mut message = Message::new();
+                message.set_signed_id(SignedId {
+                    id: sign::sign(&identity.write_to_bytes().unwrap(), &signing_secret).into(),
+                    ..Default::default()
+                });
+                stream.send(&message).await.unwrap();
+                let response = stream.next().await;
+                if requested_id != "target-1" {
+                    assert!(response.is_none());
+                    return;
+                }
+                let response = Message::parse_from_bytes(&response.unwrap().unwrap()).unwrap();
+                let Some(message::Union::PublicKey(peer)) = response.union else {
+                    panic!("missing encrypted session-key envelope");
+                };
+                let key = Encrypt::decode(
+                    &peer.symmetric_value,
+                    &peer.asymmetric_value,
+                    &ephemeral_secret,
+                )
+                .unwrap();
+                stream.set_key(key, CipherRole::Responder);
+                stream.send(&Message::new()).await.unwrap();
+            });
+            let endpoint = crate::lan::LanEndpoint {
+                addr,
+                key: signing_key,
+            };
+            let result = Client::connect_lan_candidate(requested_id, &endpoint).await;
+            if requested_id == "target-1" {
+                let mut connection = result.unwrap();
+                assert!(connection.is_secured());
+                assert!(connection.next().await.unwrap().is_ok());
+            } else {
+                assert!(result.is_err());
+            }
+            host.await.unwrap();
+        }
     }
 
     #[test]
@@ -1819,6 +1844,8 @@ pub struct LoginConfigHandler {
     password: Vec<u8>, // remember password for reconnect
     pub remember: bool,
     config: PeerConfig,
+    pub verified_peer_key: Option<Vec<u8>>,
+    pub(crate) offer_plaintext_lan_video: bool,
     pub port_forward: (String, i32),
     pub version: i64,
     pub file_transfer_protocol_version: u32,
@@ -1838,8 +1865,6 @@ pub struct LoginConfigHandler {
     switch_back_allowed: bool,
     pub save_ab_password_to_recent: bool, // true: connected with ab password
     pub other_server: Option<(String, String, String)>,
-    pub custom_fps: Arc<Mutex<Option<usize>>>,
-    pub last_auto_fps: Option<usize>,
     pub adapter_luid: Option<i64>,
     pub mark_unsupported: Vec<CodecFormat>,
     pub selected_windows_session_id: Option<u32>,
@@ -2012,6 +2037,10 @@ impl LoginConfigHandler {
         } else {
             "".to_owned()
         }
+    }
+
+    pub fn peer_identity_key(&self) -> Option<sign::PublicKey> {
+        sign::PublicKey::from_slice(&crate::decode64(self.get_option("verified-peer-key")).ok()?)
     }
 
     /// Load [`PeerConfig`].
@@ -2325,11 +2354,7 @@ impl LoginConfigHandler {
 
     /// Get [`OptionMessage`] of the current [`LoginConfigHandler`].
     /// Return `None` if there's no option, for example, when the session is only for file transfer.
-    ///
-    /// # Arguments
-    ///
-    /// * `ignore_default` - If `true`, ignore the default value of the option.
-    fn get_option_message(&self, ignore_default: bool) -> Option<OptionMessage> {
+    fn get_option_message(&self) -> Option<OptionMessage> {
         if self.conn_type.eq(&ConnType::PORT_FORWARD)
             || self.conn_type.eq(&ConnType::RDP)
             || self.conn_type.eq(&ConnType::FILE_TRANSFER)
@@ -2343,27 +2368,6 @@ impl LoginConfigHandler {
                 return Some(msg);
             } else {
                 return None;
-            }
-        }
-        let q = self.image_quality.clone();
-        if let Some(q) = self.get_image_quality_enum(&q, ignore_default) {
-            msg.image_quality = q.into();
-        } else if q == "custom" {
-            let config = self.load_config();
-            // Quality and frame rate are the user's to choose on every route,
-            // including the shared rendezvous servers. The QoS controller is
-            // what keeps a session within what the link can carry.
-            let quality = if config.custom_image_quality.is_empty() {
-                50
-            } else {
-                config.custom_image_quality[0]
-            };
-            msg.custom_image_quality = quality << 8;
-            #[cfg(feature = "flutter")]
-            if let Some(custom_fps) = self.options.get("custom-fps") {
-                let custom_fps = custom_fps.parse().unwrap_or(30);
-                msg.custom_fps = custom_fps;
-                *self.custom_fps.lock().unwrap() = Some(custom_fps as _);
             }
         }
         let view_only = self.get_toggle_option("view-only");
@@ -2400,34 +2404,10 @@ impl LoginConfigHandler {
 
     pub fn get_supported_decoding(&self) -> SupportedDecoding {
         Decoder::supported_decodings(
-            Some(&self.id),
             use_texture_render(),
             self.adapter_luid,
             &self.mark_unsupported,
         )
-    }
-
-    /// Parse the image quality option.
-    /// Return [`ImageQuality`] if the option is valid, otherwise return `None`.
-    ///
-    /// # Arguments
-    ///
-    /// * `q` - The image quality option.
-    /// * `ignore_default` - Ignore the default value.
-    fn get_image_quality_enum(&self, q: &str, ignore_default: bool) -> Option<ImageQuality> {
-        if q == "low" {
-            Some(ImageQuality::Low)
-        } else if q == "best" {
-            Some(ImageQuality::Best)
-        } else if q == "balanced" {
-            if ignore_default {
-                None
-            } else {
-                Some(ImageQuality::Balanced)
-            }
-        } else {
-            None
-        }
     }
 
     /// Get the status of a toggle option.
@@ -2497,79 +2477,10 @@ impl LoginConfigHandler {
         msg_out
     }
 
-    /// Create a [`Message`] for saving custom image quality.
-    ///
-    /// # Arguments
-    ///
-    /// * `bitrate` - The given bitrate.
-    /// * `quantizer` - The given quantizer.
-    pub fn save_custom_image_quality(&mut self, image_quality: i32) -> Message {
-        let mut misc = Misc::new();
-        misc.set_option(OptionMessage {
-            custom_image_quality: image_quality << 8,
-            ..Default::default()
-        });
-        let mut msg_out = Message::new();
-        msg_out.set_misc(misc);
-        let mut config = self.load_config();
-        config.image_quality = "custom".to_owned();
-        config.custom_image_quality = vec![image_quality as _];
-        self.save_config(config);
-        msg_out
-    }
-
-    /// Save the given image quality to the config.
-    /// Return a [`Message`] that contains image quality, or `None` if the image quality is not valid.
-    /// # Arguments
-    ///
-    /// * `value` - The image quality.
-    pub fn save_image_quality(&mut self, value: String) -> Option<Message> {
-        let mut res = None;
-        if let Some(q) = self.get_image_quality_enum(&value, false) {
-            let mut misc = Misc::new();
-            misc.set_option(OptionMessage {
-                image_quality: q.into(),
-                ..Default::default()
-            });
-            let mut msg_out = Message::new();
-            msg_out.set_misc(misc);
-            res = Some(msg_out);
-        }
-        let mut config = self.load_config();
-        config.image_quality = value;
-        self.save_config(config);
-        res
-    }
-
     pub fn save_trackpad_speed(&mut self, speed: i32) {
         let mut config = self.load_config();
         config.trackpad_speed = speed;
         self.save_config(config);
-    }
-
-    /// Create a [`Message`] for saving custom fps.
-    ///
-    /// # Arguments
-    ///
-    /// * `fps` - The given fps.
-    /// * `save_config` - Save the config.
-    pub fn set_custom_fps(&mut self, fps: i32, save_config: bool) -> Message {
-        let mut misc = Misc::new();
-        misc.set_option(OptionMessage {
-            custom_fps: fps,
-            ..Default::default()
-        });
-        let mut msg_out = Message::new();
-        msg_out.set_misc(misc);
-        if save_config {
-            let mut config = self.load_config();
-            config
-                .options
-                .insert("custom-fps".to_owned(), fps.to_string());
-            self.save_config(config);
-        }
-        *self.custom_fps.lock().unwrap() = Some(fps as _);
-        msg_out
     }
 
     pub fn get_option(&self, k: &str) -> String {
@@ -2637,6 +2548,11 @@ impl LoginConfigHandler {
             platform: pi.platform.clone(),
         };
         let mut config = self.load_config();
+        if let Some(key) = self.verified_peer_key.take() {
+            config
+                .options
+                .insert("verified-peer-key".to_owned(), crate::encode64(key));
+        }
         config.info = serde;
         let password = self.password.clone();
         let password0 = config.password.clone();
@@ -2813,7 +2729,8 @@ impl LoginConfigHandler {
             my_id,
             my_name: display_name,
             my_platform,
-            option: self.get_option_message(true).into(),
+            option: self.get_option_message().into(),
+            accept_lan_video_plaintext: self.offer_plaintext_lan_video,
             session_id: self.session_id,
             version: crate::VERSION.to_string(),
             file_transfer_protocol_version:
@@ -2855,7 +2772,6 @@ impl LoginConfigHandler {
 
     pub fn update_supported_decodings(&self) -> Message {
         let decoding = scrap::codec::Decoder::supported_decodings(
-            Some(&self.id),
             use_texture_render(),
             self.adapter_luid,
             &self.mark_unsupported,
@@ -2946,6 +2862,7 @@ pub type MediaSender = mpsc::Sender<MediaData>;
 pub const MAX_AUDIO_QUEUE_FRAMES: usize = 128;
 pub const MAX_AUDIO_QUEUE_BYTES: usize = 512 * 1024; // 512 KiB
 pub const MAX_AUDIO_FRAME_BYTES: usize = 8192; // 8 KiB per wire frame
+const MAX_AUDIO_QUEUE_AGE: Duration = Duration::from_millis(200);
 
 pub enum AudioCommand {
     Format(AudioFormat, u64),
@@ -2969,10 +2886,11 @@ impl AudioCommand {
 }
 
 struct AudioQueueState {
-    queue: VecDeque<AudioCommand>,
+    queue: VecDeque<(AudioCommand, std::time::Instant)>,
     total_bytes: usize,
     generation: u64,
     dropped_frames: usize,
+    max_wait: Duration,
 }
 
 pub struct AudioQueue {
@@ -2988,6 +2906,7 @@ impl AudioQueue {
                 total_bytes: 0,
                 generation: 1,
                 dropped_frames: 0,
+                max_wait: Duration::ZERO,
             }),
             condvar: Condvar::new(),
         }
@@ -3009,18 +2928,21 @@ impl AudioQueue {
         let gen = lock.generation;
 
         // Evict oldest frames if bounds exceeded (head-drop eviction for real-time playback)
-        while !lock.queue.is_empty()
-            && (lock.queue.len() >= MAX_AUDIO_QUEUE_FRAMES
-                || lock.total_bytes + frame_len > MAX_AUDIO_QUEUE_BYTES)
+        while lock.queue.len() >= MAX_AUDIO_QUEUE_FRAMES
+            || lock.total_bytes + frame_len > MAX_AUDIO_QUEUE_BYTES
         {
-            if let Some(evicted) = lock.queue.pop_front() {
-                lock.total_bytes = lock.total_bytes.saturating_sub(evicted.payload_len());
-                lock.dropped_frames += 1;
-            }
+            // A queued format is a barrier for all following packets.
+            let has_format = matches!(lock.queue.front(), Some((AudioCommand::Format(..), _)));
+            let Some((evicted, _)) = lock.queue.remove(usize::from(has_format)) else {
+                return false;
+            };
+            lock.total_bytes -= evicted.payload_len();
+            lock.dropped_frames += 1;
         }
 
         lock.total_bytes += frame_len;
-        lock.queue.push_back(AudioCommand::Frame(frame, gen));
+        lock.queue
+            .push_back((AudioCommand::Frame(frame, gen), std::time::Instant::now()));
         self.condvar.notify_one();
         true
     }
@@ -3047,7 +2969,10 @@ impl AudioQueue {
         lock.queue.clear();
         lock.total_bytes = 0;
 
-        lock.queue.push_back(AudioCommand::Format(format, new_gen));
+        lock.queue.push_back((
+            AudioCommand::Format(format, new_gen),
+            std::time::Instant::now(),
+        ));
         self.condvar.notify_one();
         true
     }
@@ -3065,8 +2990,16 @@ impl AudioQueue {
     pub fn pop_timeout(&self, timeout: Duration) -> Option<AudioCommand> {
         let mut lock = self.state.lock().unwrap();
         loop {
-            if let Some(cmd) = lock.queue.pop_front() {
+            if let Some((cmd, enqueued)) = lock.queue.pop_front() {
                 lock.total_bytes = lock.total_bytes.saturating_sub(cmd.payload_len());
+                if matches!(cmd, AudioCommand::Frame(..)) {
+                    let age = enqueued.elapsed();
+                    lock.max_wait = lock.max_wait.max(age);
+                    if age > MAX_AUDIO_QUEUE_AGE {
+                        lock.dropped_frames += 1;
+                        continue;
+                    }
+                }
                 return Some(cmd);
             }
             let (new_lock, result) = self.condvar.wait_timeout(lock, timeout).unwrap();
@@ -3144,7 +3077,12 @@ impl AudioWorker {
                         }
                     }
                 }
-                log::info!("Audio worker thread exits cleanly");
+                let stats = q.state.lock().unwrap();
+                log::debug!(
+                    "event=audio_queue_summary max_wait_ms={} dropped_frames={}",
+                    stats.max_wait.as_millis(),
+                    stats.dropped_frames
+                );
             })
             .expect("Failed to spawn audio worker thread");
 
@@ -3566,6 +3504,7 @@ fn fps_calculate(
     duration: &mut std::time::Duration,
 ) {
     if format_changed {
+        *fps.write().unwrap() = None;
         *count = 0;
         *duration = std::time::Duration::ZERO;
         *skip_beginning = 0;
@@ -3577,9 +3516,8 @@ fn fps_calculate(
     }
     *duration += elapsed;
     *count += 1;
-    let ms = duration.as_millis();
-    if *count % 10 == 0 && ms > 0 {
-        *fps.write().unwrap() = Some((*count as usize) * 1000 / (ms as usize));
+    if *count % 10 == 0 && !duration.is_zero() {
+        *fps.write().unwrap() = Some((*count as f64 / duration.as_secs_f64()) as usize);
     }
     // Clear to get real-time fps
     if *count >= 30 {
@@ -4340,7 +4278,6 @@ pub fn classify_connection_error(err: &camellia_remote_protocol::anyhow::Error) 
 #[derive(Clone)]
 pub enum Data {
     Close,
-    RejectInsecureConnection,
     Login((String, String, String, bool)),
     Message(Message),
     SendFiles((i32, JobType, String, String, i32, bool, bool)),
@@ -4364,7 +4301,7 @@ pub enum Data {
     ElevateWithLogon(String, String),
     NewVoiceCall,
     CloseVoiceCall,
-    ContinueInsecureConnection,
+    ConfirmPeerFingerprint(String),
     ResetDecoder(Option<usize>),
     RenameFile((i32, String, String, bool)),
     TakeScreenshot((i32, String)),
@@ -4382,25 +4319,28 @@ impl DataReceiver for UnboundedReceiver<Data> {
     }
 }
 
-pub async fn confirm_insecure_connection<R: DataReceiver + Send>(
+pub async fn confirm_lan_peer_fingerprint<R: DataReceiver + Send>(
     interface: &impl Interface,
     receiver: &mut R,
+    fingerprint: &str,
 ) -> bool {
     interface.msgbox(
-        "insecure-connection-nocancel-hasclose",
-        "Insecure Connection",
-        "conn-e2ee-unavailable-tip",
+        "verify-lan-fingerprint",
+        "Verify device fingerprint",
+        fingerprint,
         "",
     );
-    while let Some(data) = receiver.recv().await {
-        match data {
-            Data::ContinueInsecureConnection => return true,
-            Data::RejectInsecureConnection => return false,
-            Data::Close => return false,
-            _ => {}
+    let wait = async {
+        while let Some(data) = receiver.recv().await {
+            match data {
+                Data::ConfirmPeerFingerprint(value) => return value == fingerprint,
+                Data::Close => return false,
+                _ => {}
+            }
         }
-    }
-    false
+        false
+    };
+    timeout(25_000, wait).await.unwrap_or(false)
 }
 
 /// Keycode for key events.

@@ -13,12 +13,6 @@ type ResizeSurfaceMessage = {
   height: number;
 };
 
-type SetPolicyMessage = {
-  type: 'set_policy';
-  renderQuality: 'low' | 'balanced' | 'best' | 'custom';
-  customQuality?: number;
-  customFps?: number;
-};
 type SetActiveDisplayMessage = {
   type: 'set_active_display';
   display: number;
@@ -39,7 +33,6 @@ type CloseMessage = { type: 'close' };
 type WorkerRequest =
   | AttachSurfaceMessage
   | ResizeSurfaceMessage
-  | SetPolicyMessage
   | SetActiveDisplayMessage
   | DecodeMessage
   | DetachSurfaceMessage
@@ -86,15 +79,12 @@ const CODEC_CONFIG: Record<CodecType, string[]> = {
     'hev1.1.6.L120.B0'
   ]
 };
-const BACKPRESSURE_KEYFRAME_TRIGGER_OVERFLOWS = 2;
-const BACKPRESSURE_OVERFLOW_WINDOW_MS = 1800;
 
 const decoders = new Map<string, VideoDecoder>();
 const decoderConfigCache = new Map<CodecType, VideoDecoderConfig>();
 const decoderBooting = new Map<string, Promise<VideoDecoder | null>>();
 const decoderNeedsKeyFrame = new Map<string, boolean>();
 const decoderLastPts = new Map<string, number>();
-const decoderBackpressureOverflowState = new Map<string, { count: number; at: number }>();
 const decodeErrorSuppressed = new Map<string, number>();
 const decodeErrorLastLogAt = new Map<string, number>();
 const needRefreshLastSentAt = new Map<string, number>();
@@ -108,9 +98,6 @@ let surfaceCanvas: OffscreenCanvas | null = null;
 let surfaceContext: OffscreenCanvasRenderingContext2D | null = null;
 let isClosed = false;
 let lastQueueOverflowLogMs = 0;
-let renderQualityPreference: 'low' | 'balanced' | 'best' | 'custom' = 'balanced';
-let customImageQuality = 100;
-let customFps = 60;
 let activeDisplay: number | null = null;
 
 const MAX_WORKER_QUEUE_FRAMES = 8;
@@ -155,17 +142,6 @@ workerSelf.onmessage = (event: { data: WorkerRequest }) => {
       break;
     case 'resize_surface':
       resizeSurface(message.width, message.height);
-      break;
-    case 'set_policy':
-      renderQualityPreference = normalizeRenderQualityPreference(message.renderQuality);
-      if (Number.isFinite(message.customQuality) && Number(message.customQuality) > 0) {
-        customImageQuality = Math.round(
-          clampNumber(Number(message.customQuality), 10, 2000)
-        );
-      }
-      if (Number.isFinite(message.customFps) && Number(message.customFps) > 0) {
-        customFps = Math.round(clampNumber(Number(message.customFps), 5, 120));
-      }
       break;
     case 'set_active_display':
       setActiveDisplay(message.display, Boolean(message.reset));
@@ -399,36 +375,18 @@ function shouldDropFrame(
       return true;
     }
     decoderNeedsKeyFrame.set(decoderStateKey, false);
-    decoderBackpressureOverflowState.delete(decoderStateKey);
     needRefreshLastSentAt.delete(decoderStateKey);
   }
   if (key) {
-    decoderBackpressureOverflowState.delete(decoderStateKey);
     return false;
   }
   const queueSize = decoder.decodeQueueSize;
-  const dropThreshold = getDecodeQueueDropThreshold(
-    renderQualityPreference,
-    customImageQuality,
-    customFps
-  );
+  const dropThreshold = 16;
   if (queueSize <= dropThreshold) {
-    coolDownBackpressureState(decoderStateKey);
     return false;
   }
   const now = Date.now();
-  const prev = decoderBackpressureOverflowState.get(decoderStateKey);
-  const overflowCount =
-    prev && now - prev.at < BACKPRESSURE_OVERFLOW_WINDOW_MS ? prev.count + 1 : 1;
-  decoderBackpressureOverflowState.set(decoderStateKey, {
-    count: overflowCount,
-    at: now
-  });
   markDisplayBackpressureDrop(display);
-  if (overflowCount < BACKPRESSURE_KEYFRAME_TRIGGER_OVERFLOWS) {
-    return true;
-  }
-  decoderBackpressureOverflowState.delete(decoderStateKey);
   decoderNeedsKeyFrame.set(decoderStateKey, true);
   needRefreshLastSentAt.delete(decoderStateKey);
   requestRefresh(display, decoderStateKey);
@@ -440,21 +398,6 @@ function shouldDropFrame(
     );
   }
   return true;
-}
-
-function coolDownBackpressureState(decoderStateKey: string): void {
-  const state = decoderBackpressureOverflowState.get(decoderStateKey);
-  if (!state) {
-    return;
-  }
-  if (state.count <= 1) {
-    decoderBackpressureOverflowState.delete(decoderStateKey);
-    return;
-  }
-  decoderBackpressureOverflowState.set(decoderStateKey, {
-    count: state.count - 1,
-    at: Date.now()
-  });
 }
 
 async function getDecoder(codec: CodecType, display: number): Promise<VideoDecoder | null> {
@@ -711,7 +654,6 @@ function clearDisplayCodecState(display: number, keepCodec?: CodecType): void {
     decoderBooting.delete(key);
     decoderNeedsKeyFrame.delete(key);
     decoderLastPts.delete(key);
-    decoderBackpressureOverflowState.delete(key);
     decodeErrorSuppressed.delete(key);
     decodeErrorLastLogAt.delete(key);
     needRefreshLastSentAt.delete(key);
@@ -729,11 +671,6 @@ function clearDisplayCodecState(display: number, keepCodec?: CodecType): void {
   for (const key of [...decoderLastPts.keys()]) {
     if (key.startsWith(prefix) && key !== keepKey) {
       decoderLastPts.delete(key);
-    }
-  }
-  for (const key of [...decoderBackpressureOverflowState.keys()]) {
-    if (key.startsWith(prefix) && key !== keepKey) {
-      decoderBackpressureOverflowState.delete(key);
     }
   }
   for (const key of [...decodeErrorSuppressed.keys()]) {
@@ -813,7 +750,6 @@ function clearInactiveDisplayState(targetDisplay: number): void {
     decoderBooting.delete(key);
     decoderNeedsKeyFrame.delete(key);
     decoderLastPts.delete(key);
-    decoderBackpressureOverflowState.delete(key);
     decodeErrorSuppressed.delete(key);
     decodeErrorLastLogAt.delete(key);
     needRefreshLastSentAt.delete(key);
@@ -831,11 +767,6 @@ function clearInactiveDisplayState(targetDisplay: number): void {
   for (const key of [...decoderLastPts.keys()]) {
     if (!key.startsWith(prefix)) {
       decoderLastPts.delete(key);
-    }
-  }
-  for (const key of [...decoderBackpressureOverflowState.keys()]) {
-    if (!key.startsWith(prefix)) {
-      decoderBackpressureOverflowState.delete(key);
     }
   }
   for (const key of [...decodeErrorSuppressed.keys()]) {
@@ -889,7 +820,6 @@ function closeWorker(): void {
   decoderConfigCache.clear();
   decoderNeedsKeyFrame.clear();
   decoderLastPts.clear();
-  decoderBackpressureOverflowState.clear();
   decodeErrorSuppressed.clear();
   decodeErrorLastLogAt.clear();
   needRefreshLastSentAt.clear();
@@ -1034,53 +964,4 @@ function scheduleRender(cb: () => void): void {
     return;
   }
   setTimeout(cb, 0);
-}
-
-function getDecodeQueueDropThreshold(
-  quality: 'low' | 'balanced' | 'best' | 'custom',
-  customQuality: number,
-  customFpsValue: number
-): number {
-  switch (quality) {
-    case 'low':
-      return 13;
-    case 'best':
-      return 20;
-    case 'custom': {
-      const qualityAdj = clampNumber(Math.round((customQuality - 100) / 100), -3, 6);
-      const fpsAdj = clampNumber(Math.round((60 - customFpsValue) / 30), -2, 2);
-      return Math.round(clampNumber(22 + qualityAdj + fpsAdj, 15, 30));
-    }
-    default:
-      return 16;
-  }
-}
-
-function normalizeRenderQualityPreference(
-  value: unknown
-): 'low' | 'balanced' | 'best' | 'custom' {
-  const normalized = String(value ?? '').trim().toLowerCase();
-  if (normalized === 'low') {
-    return 'low';
-  }
-  if (normalized === 'best') {
-    return 'best';
-  }
-  if (normalized === 'custom') {
-    return 'custom';
-  }
-  return 'balanced';
-}
-
-function clampNumber(value: number, minValue: number, maxValue: number): number {
-  if (!Number.isFinite(value)) {
-    return minValue;
-  }
-  if (value < minValue) {
-    return minValue;
-  }
-  if (value > maxValue) {
-    return maxValue;
-  }
-  return value;
 }

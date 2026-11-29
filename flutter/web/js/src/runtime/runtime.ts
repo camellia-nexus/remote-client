@@ -575,52 +575,6 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
           this.currentSession.selectSession(sid);
         }
         return '';
-      case 'image_quality':
-        if (typeof arg0 === 'string') {
-          const quality = this.normalizeImageQualityValue(arg0);
-          this.setScopedOption('option:session', 'image_quality', quality);
-          this.currentSession?.setImageQuality(
-            quality,
-            this.getCustomImageQualityValue(),
-            this.getCustomFpsValue()
-          );
-        }
-        return '';
-      case 'custom_image_quality':
-        if (arg0 !== undefined && arg0 !== null) {
-          const parsed = Number(arg0);
-          const value =
-            Number.isFinite(parsed) && parsed > 0
-              ? Math.round(parsed)
-              : this.getCustomImageQualityValue();
-          this.setScopedOption('option:session', 'custom_image_quality', value);
-          const fps = this.getCustomFpsValue();
-          this.currentSession?.setCustomImageQuality(value, fps);
-          if (this.resolveImageQualityPreference() === 'custom') {
-            this.currentSession?.setImageQuality('custom', value, fps);
-          }
-        }
-        return '';
-      case 'custom-fps':
-        if (arg0 !== undefined && arg0 !== null) {
-          const parsed = Number(arg0);
-          const fps =
-            Number.isFinite(parsed) && parsed > 0
-              ? Math.round(parsed)
-              : this.getCustomFpsValue();
-          this.setScopedOption('option:session', 'custom-fps', fps);
-          this.currentSession?.setCustomFps(fps);
-        }
-        return '';
-      case 'change_prefer_codec':
-        if (this.currentSession) {
-          const rawPreference = this.store.get('option:session:codec-preference', 'auto');
-          const preference = this.normalizeCodecPreference(rawPreference);
-          const preferI444 =
-            this.store.get('option:toggle:i444', 'false') === 'true';
-          void this.currentSession.changePreferCodec(preference, preferI444);
-        }
-        return '';
       case 'restart':
         this.currentSession?.restartRemote();
         return '';
@@ -966,8 +920,6 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
         return typeof this.config.langs === 'string'
           ? this.config.langs
           : JSON.stringify(this.config.langs ?? []);
-      case 'alternative_codecs':
-        return this.computeAlternativeCodecs();
       case 'get_version_number':
         return String(this.getVersionNumber(String(arg0 ?? '')));
       case 'translate':
@@ -976,10 +928,6 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
         return this.store.get('service_status', 'disconnected');
       case 'main_display':
         return this.store.get('main_display', '0');
-      case 'custom_image_quality':
-        return String(this.getCustomImageQualityValue());
-      case 'image_quality':
-        return this.resolveImageQualityPreference();
       case 'has_remembered_password':
       case 'peer_has_password': {
         const peerId = String(arg0 ?? '').trim();
@@ -1417,7 +1365,7 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
       this.setOptionValue(key, value);
       return;
     }
-    let normalized = String(value ?? '');
+    const normalized = String(value ?? '');
     if (
       prefix === 'option:local' &&
       key === 'access_token' &&
@@ -1434,9 +1382,6 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
         this.ephemeralSessionSecrets.delete('os-password');
       }
       return;
-    }
-    if (prefix === 'option:session' && key === 'codec-preference') {
-      normalized = this.normalizeCodecPreference(normalized);
     }
     this.store.set(`${prefix}:${key}`, normalized);
     if (
@@ -1549,62 +1494,6 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
     return '';
   }
 
-  private normalizeImageQualityValue(raw: unknown): string {
-    const normalized = String(raw ?? '')
-      .trim()
-      .toLowerCase();
-    switch (normalized) {
-      case 'best':
-      case 'balanced':
-      case 'low':
-      case 'custom':
-        return normalized;
-      default:
-        return 'balanced';
-    }
-  }
-
-  private normalizeCodecPreference(raw: unknown): string {
-    const normalized = String(raw ?? '')
-      .trim()
-      .toLowerCase();
-    switch (normalized) {
-      case 'auto':
-      case 'vp8':
-      case 'vp9':
-      case 'av1':
-      case 'h264':
-      case 'h265':
-        return normalized;
-      default:
-        return 'auto';
-    }
-  }
-
-  private resolveImageQualityPreference(): string {
-    return this.normalizeImageQualityValue(
-      this.getScopedOption('option:session', 'image_quality')
-    );
-  }
-
-  private getCustomImageQualityValue(): number {
-    const scoped = Number(
-      this.getScopedOption('option:session', 'custom_image_quality')
-    );
-    if (Number.isFinite(scoped) && scoped > 0) {
-      return Math.round(scoped);
-    }
-    return 100;
-  }
-
-  private getCustomFpsValue(): number {
-    const scoped = Number(this.getScopedOption('option:session', 'custom-fps'));
-    if (Number.isFinite(scoped) && scoped > 0) {
-      return Math.round(scoped);
-    }
-    return 60;
-  }
-
   private getOptionsSnapshot(): Record<string, string> {
     const merged: Record<string, string> = {};
     for (const [key, value] of this.optionDefaults.entries()) {
@@ -1645,10 +1534,6 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
       forced = true;
     }
     const key = `option:toggle:${normalized}`;
-    if (normalized === 'i444' && !this.supportsI444Preference()) {
-      this.store.set(key, 'false');
-      return 'false';
-    }
     const current = this.getToggleOption(normalized);
     const next = forced ?? !current;
     this.store.set(key, next.toString());
@@ -1769,9 +1654,6 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
     if (!name) {
       return false;
     }
-    if (name === 'i444' && !this.supportsI444Preference()) {
-      return false;
-    }
     const stored = this.store.get(`option:toggle:${name}`, '');
     if (stored) {
       return stored === 'true';
@@ -1786,12 +1668,6 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
         return this.parseBoolOptionValue(value);
       }
     }
-    return false;
-  }
-
-  private supportsI444Preference(): boolean {
-    // Web decoder pipeline currently configures 4:2:0 codec profiles only.
-    // Keep i444 disabled to avoid stream freezes when remote switches chroma profile.
     return false;
   }
 
@@ -3533,10 +3409,6 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
     this.userDefaultOptionDefaults.clear();
     this.userDefaultOptionDefaults.set('view_style', 'original');
     this.userDefaultOptionDefaults.set('scroll_style', 'scrollauto');
-    this.userDefaultOptionDefaults.set('image_quality', 'balanced');
-    this.userDefaultOptionDefaults.set('codec-preference', 'auto');
-    this.userDefaultOptionDefaults.set('custom_image_quality', '100');
-    this.userDefaultOptionDefaults.set('custom-fps', '60');
     this.userDefaultOptionDefaults.set('show_remote_cursor', 'Y');
     this.userDefaultOptionDefaults.set('view_only', 'N');
     this.userDefaultOptionDefaults.set('show_monitors_toolbar', 'N');
@@ -3551,7 +3423,6 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
     this.userDefaultOptionDefaults.set('disable_clipboard', 'N');
     this.userDefaultOptionDefaults.set('lock_after_session_end', 'N');
     this.userDefaultOptionDefaults.set('privacy_mode', 'N');
-    this.userDefaultOptionDefaults.set('i444', 'N');
     this.userDefaultOptionDefaults.set('reverse_mouse_wheel', 'N');
     this.userDefaultOptionDefaults.set('swap-left-right-mouse', 'N');
     this.userDefaultOptionDefaults.set('displays_as_individual_windows', 'N');
@@ -4265,18 +4136,6 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
       id: String(id ?? 0),
       err
     });
-  }
-
-  private computeAlternativeCodecs(): string {
-    const peer = this.currentSession?.getPeerEncoding() ?? {};
-    const decoding = this.currentSession?.getDecoding();
-    const result = {
-      vp8: Boolean(peer.vp8 && decoding?.vp8),
-      av1: Boolean(peer.av1 && decoding?.av1),
-      h264: Boolean(peer.h264 && decoding?.h264),
-      h265: Boolean(peer.h265 && decoding?.h265)
-    };
-    return JSON.stringify(result);
   }
 
   private getVersionNumber(v: string): number {
@@ -5406,12 +5265,6 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
       this.getEnv('APP_VERSION', 'app_version') ||
       'web';
     const buildDate = this.config.buildDate?.trim() || '';
-    const imageQuality = this.resolveImageQualityPreference();
-    const customImageQuality = this.getCustomImageQualityValue();
-    const customFps = this.getCustomFpsValue();
-    const codecPreference =
-      this.getScopedOption('option:session', 'codec-preference') || 'auto';
-    const preferI444 = this.getToggleOption('i444');
     const policy = this.resolveSessionSecurityPolicy(peerId);
     this.policyGuard = new SessionPolicyGuard(policy);
     return {
@@ -5426,11 +5279,6 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
       version,
       buildDate,
       platform: 'Web',
-      imageQuality,
-      customImageQuality,
-      customFps,
-      codecPreference,
-      preferI444,
       policy
     };
   }

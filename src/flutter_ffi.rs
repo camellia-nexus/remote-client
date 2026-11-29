@@ -464,20 +464,6 @@ pub fn session_set_edge_scroll_edge_thickness(session_id: SessionID, value: i32)
     }
 }
 
-pub fn session_get_image_quality(session_id: SessionID) -> Option<String> {
-    if let Some(session) = sessions::get_session_by_session_id(&session_id) {
-        Some(session.get_image_quality())
-    } else {
-        None
-    }
-}
-
-pub fn session_set_image_quality(session_id: SessionID, value: String) {
-    if let Some(session) = sessions::get_session_by_session_id(&session_id) {
-        session.save_image_quality(value);
-    }
-}
-
 pub fn session_get_keyboard_mode(session_id: SessionID) -> Option<String> {
     if let Some(session) = sessions::get_session_by_session_id(&session_id) {
         Some(session.get_keyboard_mode())
@@ -550,32 +536,12 @@ pub fn session_set_use_all_my_displays_for_the_remote_session(
     }
 }
 
-pub fn session_get_custom_image_quality(session_id: SessionID) -> Option<Vec<i32>> {
-    if let Some(session) = sessions::get_session_by_session_id(&session_id) {
-        Some(session.get_custom_image_quality())
-    } else {
-        None
-    }
-}
-
 #[frb(sync)]
 pub fn session_is_keyboard_mode_supported(session_id: SessionID, mode: String) -> bool {
     if let Some(session) = sessions::get_session_by_session_id(&session_id) {
         session.is_keyboard_mode_supported(mode)
     } else {
         false
-    }
-}
-
-pub fn session_set_custom_image_quality(session_id: SessionID, value: i32) {
-    if let Some(session) = sessions::get_session_by_session_id(&session_id) {
-        session.save_custom_image_quality(value);
-    }
-}
-
-pub fn session_set_custom_fps(session_id: SessionID, fps: i32) {
-    if let Some(session) = sessions::get_session_by_session_id(&session_id) {
-        session.set_custom_fps(fps);
     }
 }
 
@@ -2277,22 +2243,6 @@ pub fn session_get_conn_session_id(session_id: SessionID) -> String {
     }
 }
 
-pub fn session_alternative_codecs(session_id: SessionID) -> String {
-    if let Some(session) = sessions::get_session_by_session_id(&session_id) {
-        let (vp8, av1, h264, h265) = session.alternative_codecs();
-        let msg = HashMap::from([("vp8", vp8), ("av1", av1), ("h264", h264), ("h265", h265)]);
-        serde_json::ser::to_string(&msg).unwrap_or("".to_owned())
-    } else {
-        String::new()
-    }
-}
-
-pub fn session_change_prefer_codec(session_id: SessionID) {
-    if let Some(session) = sessions::get_session_by_session_id(&session_id) {
-        session.update_supported_decodings();
-    }
-}
-
 pub fn session_on_waiting_for_image_dialog_show(session_id: SessionID) {
     super::flutter::session_on_waiting_for_image_dialog_show(session_id);
 }
@@ -3102,8 +3052,8 @@ pub fn main_set_common(_key: String, _value: String) {
 
 pub fn session_set_common(session_id: SessionID, key: String, value: String) {
     if let Some(s) = sessions::get_session_by_session_id(&session_id) {
-        if key == "continue-insecure-connection" {
-            s.continue_insecure_connection(value == "Y");
+        if key == "confirm-lan-peer-fingerprint" {
+            s.confirm_peer_fingerprint(value);
             return;
         }
     }

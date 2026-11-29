@@ -277,36 +277,6 @@ void main() {
       expect(() => spinning.value = false, returnsNormally);
     });
 
-    testWidgets('CustomImageQualityWidget cancels debouncers on dispose',
-        (WidgetTester tester) async {
-      double? changedQuality;
-      double? changedFps;
-
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: CustomImageQualityWidget(
-            initQuality: 80,
-            initFps: 30,
-            showMoreQuality: true,
-            showFps: true,
-            setQuality: (v) => changedQuality = v,
-            setFps: (v) => changedFps = v,
-          ),
-        ),
-      ));
-
-      expect(find.byType(CustomImageQualityWidget), findsOneWidget);
-
-      // Dispose widget
-      await tester.pumpWidget(const MaterialApp(
-        home: Scaffold(body: SizedBox()),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(changedQuality, isNull);
-      expect(changedFps, isNull);
-    });
-
     testWidgets('TrackpadSpeedWidgetState disposes text controller and cancels debouncers',
         (WidgetTester tester) async {
       final speed = SimpleWrapper<int>(50);

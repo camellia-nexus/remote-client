@@ -35,11 +35,8 @@ fn test_config_is_root_owned_option() {
     // Regular user-facing options must return false
     assert!(!is_root_owned_option(keys::OPTION_VIEW_STYLE));
     assert!(!is_root_owned_option(keys::OPTION_SCROLL_STYLE));
-    assert!(!is_root_owned_option(keys::OPTION_IMAGE_QUALITY));
-    assert!(!is_root_owned_option(keys::OPTION_CUSTOM_FPS));
     assert!(!is_root_owned_option(keys::OPTION_THEME));
     assert!(!is_root_owned_option(keys::OPTION_LANGUAGE));
-    assert!(!is_root_owned_option("enable-abr"));
 }
 
 #[test]
@@ -119,7 +116,7 @@ fn test_config_sanitize_user_config2_for_root_preserves_root_security_settings()
         .insert(keys::OPTION_THEME.to_string(), "dark".to_string());
     user_cfg2
         .options
-        .insert(keys::OPTION_CUSTOM_FPS.to_string(), "120".to_string());
+        .insert(keys::OPTION_VIEW_STYLE.to_string(), "adaptive".to_string());
 
     let sanitized = sanitize_user_config2_for_root(&user_cfg2, &root_cfg2);
 
@@ -169,8 +166,8 @@ fn test_config_sanitize_user_config2_for_root_preserves_root_security_settings()
     // User-permitted options MUST be accepted
     assert_eq!(sanitized.options.get(keys::OPTION_THEME).unwrap(), "dark");
     assert_eq!(
-        sanitized.options.get(keys::OPTION_CUSTOM_FPS).unwrap(),
-        "120"
+        sanitized.options.get(keys::OPTION_VIEW_STYLE).unwrap(),
+        "adaptive"
     );
 }
 

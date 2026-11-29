@@ -12,122 +12,22 @@ use scrap::record::{Recorder, RecorderApi, RecorderContext, RecorderContext2};
 use std::{
     sync::{Arc, Barrier, Mutex},
     thread,
-    time::{Duration, Instant},
 };
 
 // ============================================================================
-// CONC-006 Tests: AudioBuffer Per-Session Shrink Timer & Silence Gate Atomicity
+// CONC-006 Tests: AudioBuffer Isolation and Silence Gate Atomicity
 // ============================================================================
 
 #[cfg(not(target_os = "linux"))]
 #[test]
-fn test_audio_buffer_per_session_shrink_isolation_conc006() {
-    // Verify each AudioBuffer maintains independent shrink timer without cross-session interference
-    let mut buffer_session1 = AudioBuffer::default();
-    let mut buffer_session2 = AudioBuffer::default();
+fn audio_playback_keeps_a_bounded_backlog_per_session() {
+    let first = AudioBuffer::default();
+    let second = AudioBuffer::default();
+    let pcm = vec![0.1f32; 48_000 * 2];
+    first.append_pcm(&pcm);
 
-    let sample_pcm = vec![0.1f32; 960];
-
-    // Session 1 appends and triggers initial shrink timer
-    buffer_session1.append_pcm(&sample_pcm);
-    assert!(
-        buffer_session1.3.is_some(),
-        "Session 1 must have initialized its last_shrink timer"
-    );
-    assert!(
-        buffer_session2.3.is_none(),
-        "Session 2 must remain unaffected by Session 1"
-    );
-
-    // Session 2 appends later and initializes its own independent timer
-    buffer_session2.append_pcm(&sample_pcm);
-    assert!(
-        buffer_session2.3.is_some(),
-        "Session 2 must have initialized its own last_shrink timer"
-    );
-
-    // 32 concurrent decoders appending and shrinking
-    const NUM_THREADS: usize = 32;
-    let barrier = Arc::new(Barrier::new(NUM_THREADS));
-    let mut handles = Vec::new();
-
-    for t in 0..NUM_THREADS {
-        let b = barrier.clone();
-        handles.push(thread::spawn(move || {
-            let mut buf = AudioBuffer::default();
-            buf.resize(48000, 2);
-            b.wait();
-            for _ in 0..100 {
-                let pcm = vec![0.05f32; 480];
-                buf.append_pcm(&pcm);
-            }
-            assert!(
-                buf.3.is_some(),
-                "Thread {} buffer must have independent timer",
-                t
-            );
-        }));
-    }
-
-    for h in handles {
-        h.join().unwrap();
-    }
-}
-
-/// Standalone harness verifying the shrink timer contract across all platforms
-#[derive(Default)]
-struct AudioShrinkTimerHarness {
-    last_shrink: Option<Instant>,
-    shrink_count: usize,
-}
-
-impl AudioShrinkTimerHarness {
-    fn try_shrink(&mut self) -> bool {
-        let now = Instant::now();
-        match self.last_shrink {
-            None => {
-                self.last_shrink = Some(now);
-                false
-            }
-            Some(last) => {
-                if now.duration_since(last) < Duration::from_millis(12000) {
-                    return false;
-                }
-                self.last_shrink = Some(now);
-                self.shrink_count += 1;
-                true
-            }
-        }
-    }
-}
-
-#[test]
-fn test_audio_shrink_timer_cross_platform_isolation_conc006() {
-    let mut h1 = AudioShrinkTimerHarness::default();
-    let h2 = AudioShrinkTimerHarness::default();
-
-    assert!(!h1.try_shrink());
-    assert!(h1.last_shrink.is_some());
-    assert!(h2.last_shrink.is_none(), "h2 must not share timer with h1");
-
-    // 32 concurrent harnesses
-    const THREADS: usize = 32;
-    let barrier = Arc::new(Barrier::new(THREADS));
-    let mut handles = Vec::new();
-
-    for _ in 0..THREADS {
-        let b = barrier.clone();
-        handles.push(thread::spawn(move || {
-            let mut harness = AudioShrinkTimerHarness::default();
-            b.wait();
-            assert!(!harness.try_shrink());
-            assert!(harness.last_shrink.is_some());
-        }));
-    }
-
-    for h in handles {
-        h.join().unwrap();
-    }
+    assert_eq!(first.buffered_samples(), 48_000 * 2 / 4);
+    assert_eq!(second.buffered_samples(), 0);
 }
 
 #[test]

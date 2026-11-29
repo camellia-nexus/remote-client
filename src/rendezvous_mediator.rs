@@ -39,6 +39,7 @@ fn connection_meta(
     ConnectionMeta {
         control_permissions,
         controlled_context,
+        ..Default::default()
     }
 }
 
@@ -124,18 +125,12 @@ impl RendezvousMediator {
         tokio::spawn(async move {
             direct_server(server_cloned).await;
         });
-        #[cfg(target_os = "android")]
-        let start_lan_listening = true;
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        let start_lan_listening = crate::platform::is_installed();
-        if start_lan_listening {
-            if let Err(error) = crate::threading::spawn_named("lan-discovery", move || {
-                allow_err!(super::lan::start_listening());
-            }) {
-                log::error!(
-                    "event=thread_spawn_failed name=lan-discovery error={error}; capability=disabled"
-                );
-            }
+        if let Err(error) = crate::threading::spawn_named("lan-discovery", move || {
+            allow_err!(super::lan::start_listening());
+        }) {
+            log::error!(
+                "event=thread_spawn_failed name=lan-discovery error={error}; capability=disabled"
+            );
         }
         // It is ok to run xdesktop manager when the headless function is not allowed.
         #[cfg(target_os = "linux")]
@@ -794,18 +789,26 @@ impl RendezvousMediator {
     }
 }
 
-fn get_direct_port() -> i32 {
-    let mut port = Config::get_option("direct-access-port")
-        .parse::<i32>()
-        .unwrap_or(0);
-    if port <= 0 {
-        port = RENDEZVOUS_PORT + 2;
-    }
-    port
+fn get_direct_port() -> u16 {
+    Config::get_option("direct-access-port")
+        .parse::<u16>()
+        .ok()
+        .filter(|port| *port != 0)
+        .unwrap_or((RENDEZVOUS_PORT + 2) as u16)
 }
 
 async fn direct_server(server: ServerPtr) {
+    struct DirectAdvertisement;
+    impl Drop for DirectAdvertisement {
+        fn drop(&mut self) {
+            crate::lan::set_direct_listen_port(0);
+        }
+    }
+    let _advertisement = DirectAdvertisement;
     let mut listener = None;
+    let mut publisher: Option<crate::lan::mdns::Publisher> = None;
+    let mut next_advertise = Instant::now();
+    let mut bind_retry = None;
     let mut port = 0;
     loop {
         if !crate::common::is_server_running() {
@@ -817,10 +820,25 @@ async fn direct_server(server: ServerPtr) {
             &Config::get_option(OPTION_ENABLE_DIRECT_SERVER),
         ) || option2bool("stop-service", &Config::get_option("stop-service"))
             || !crate::hbbs_http::sync::incoming_connections_allowed();
-        if !disabled && listener.is_none() {
-            port = get_direct_port();
-            match camellia_remote_protocol::tcp::listen_any(port as _).await {
+        let requested_port = get_direct_port();
+        if listener.is_some() && (disabled || port != requested_port) {
+            log::info!("Exit direct access listen");
+            listener = None;
+            publisher = None;
+            crate::lan::set_direct_listen_port(0);
+        }
+        if !disabled
+            && listener.is_none()
+            && bind_retry.is_none_or(|(last_port, retry_at)| {
+                last_port != requested_port || Instant::now() >= retry_at
+            })
+        {
+            port = requested_port;
+            match camellia_remote_protocol::tcp::listen_any(port).await {
                 Ok(l) => {
+                    bind_retry = None;
+                    next_advertise = Instant::now();
+                    crate::lan::set_direct_listen_port(port);
                     listener = Some(l);
                     log::info!(
                         "Direct server listening on: {:?}",
@@ -834,20 +852,32 @@ async fn direct_server(server: ServerPtr) {
                         port,
                         err
                     );
-                    loop {
-                        if port != get_direct_port() {
-                            break;
-                        }
-                        sleep(1.).await;
-                    }
+                    bind_retry = Some((port, Instant::now() + Duration::from_secs(5)));
                 }
             }
         }
         if let Some(l) = listener.as_mut() {
-            if disabled || port != get_direct_port() {
-                log::info!("Exit direct access listen");
-                listener = None;
-                continue;
+            if option2bool(
+                "enable-lan-discovery",
+                &Config::get_option("enable-lan-discovery"),
+            ) {
+                let id = Config::get_id();
+                if publisher.as_ref().is_some_and(|service| service.id != id) {
+                    publisher = None;
+                    next_advertise = Instant::now();
+                }
+                if publisher.is_none() && Instant::now() >= next_advertise {
+                    match crate::lan::mdns::Publisher::new(id, port) {
+                        Ok(service) => publisher = Some(service),
+                        Err(error) => {
+                            log::debug!("LAN DNS-SD publication unavailable: {error}");
+                            next_advertise = Instant::now() + Duration::from_secs(30);
+                        }
+                    }
+                }
+            } else {
+                publisher = None;
+                next_advertise = Instant::now();
             }
             if let Ok(Ok((stream, addr))) =
                 camellia_remote_protocol::timeout(1000, l.accept()).await
@@ -858,6 +888,11 @@ async fn direct_server(server: ServerPtr) {
                     .local_addr()
                     .unwrap_or(Config::get_any_listen_addr(true));
                 let server = server.clone();
+                let meta = ConnectionMeta {
+                    lan_video_direct: crate::lan::allow_plaintext_video()
+                        && crate::lan::same_link_media_endpoint(local_addr, addr),
+                    ..Default::default()
+                };
                 tokio::spawn(async move {
                     allow_err!(
                         crate::server::create_tcp_connection(
@@ -865,7 +900,7 @@ async fn direct_server(server: ServerPtr) {
                             camellia_remote_protocol::Stream::from(stream, local_addr),
                             addr,
                             true,
-                            ConnectionMeta::default(), // Direct connections don't have server-side user context.
+                            meta,
                         )
                         .await
                     );

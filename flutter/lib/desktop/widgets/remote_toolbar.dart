@@ -2113,8 +2113,6 @@ class _DisplayMenuState extends State<_DisplayMenu> {
         _screenAdjustor.adjustWindow(context),
         viewStyle(customPercent: _customPercent),
         scrollStyle(state, colorScheme),
-        imageQuality(),
-        codec(),
         if (ffi.connType == ConnType.defaultConn)
           _ResolutionsMenu(
             id: widget.id,
@@ -2310,64 +2308,6 @@ class _DisplayMenuState extends State<_DisplayMenu> {
               Divider(),
             ],
           ),
-        );
-      },
-    );
-  }
-
-  imageQuality() {
-    return futureBuilder(
-      future: toolbarImageQuality(context, widget.id, widget.ffi),
-      hasData: (data) {
-        final v = data as List<TRadioMenu<String>>;
-        return _SubmenuButton(
-          ffi: widget.ffi,
-          child: _menuLabel(
-            context,
-            Icons.high_quality_outlined,
-            translate('Image Quality'),
-          ),
-          menuChildren: v
-              .map(
-                (e) => RdoMenuButton<String>(
-                  value: e.value,
-                  groupValue: e.groupValue,
-                  onChanged: e.onChanged,
-                  child: e.child,
-                  ffi: ffi,
-                ),
-              )
-              .toList(),
-        );
-      },
-    );
-  }
-
-  codec() {
-    return futureBuilder(
-      future: toolbarCodec(context, id, ffi),
-      hasData: (data) {
-        final v = data as List<TRadioMenu<String>>;
-        if (v.isEmpty) return Offstage();
-
-        return _SubmenuButton(
-          ffi: widget.ffi,
-          child: _menuLabel(
-            context,
-            Icons.video_settings_outlined,
-            translate('Codec'),
-          ),
-          menuChildren: v
-              .map(
-                (e) => RdoMenuButton(
-                  value: e.value,
-                  groupValue: e.groupValue,
-                  onChanged: e.onChanged,
-                  child: e.child,
-                  ffi: ffi,
-                ),
-              )
-              .toList(),
         );
       },
     );

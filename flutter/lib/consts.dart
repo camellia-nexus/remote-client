@@ -86,7 +86,6 @@ const String kWindowEventOpenMonitorSession = "open_monitor_session";
 const String kOptionViewStyle = "view_style";
 const String kOptionScrollStyle = "scroll_style";
 const String kOptionEdgeScrollEdgeThickness = "edge-scroll-edge-thickness";
-const String kOptionImageQuality = "image_quality";
 const String kOptionOpenNewConnInTabs = "enable-open-new-connections-in-tabs";
 const String kOptionTextureRender = "use-texture-render";
 const String kOptionD3DRender = "allow-d3d-render";
@@ -96,9 +95,9 @@ const String kOptionForceAlwaysRelay = "force-always-relay";
 const String kOptionViewOnly = "view_only";
 const String kOptionEnableLanDiscovery = "enable-lan-discovery";
 const String kOptionWhitelist = "whitelist";
-const String kOptionEnableAbr = "enable-abr";
 const String kOptionEnableRecordSession = "enable-record-session";
 const String kOptionEnableDirectServer = "enable-direct-server";
+const String kOptionAllowLanVideoPlaintext = 'allow-lan-video-plaintext';
 const String kOptionDirectAccessPort = "direct-access-port";
 const String kOptionAllowAutoDisconnect = "allow-auto-disconnect";
 const String kOptionAutoDisconnectTimeout = "auto-disconnect-timeout";
@@ -144,9 +143,7 @@ const String kOptionDisableClipboard = "disable_clipboard";
 const String kOptionLockAfterSessionEnd = "lock_after_session_end";
 const String kOptionPrivacyMode = "privacy_mode";
 const String kOptionTouchMode = "touch-mode";
-const String kOptionI444 = "i444";
 const String kOptionSwapLeftRightMouse = "swap-left-right-mouse";
-const String kOptionCodecPreference = "codec-preference";
 const String kOptionHideAbTagsPanel = "hideAbTagsPanel";
 const String kOptionPeerSorting = "peer-sorting";
 const String kOptionPeerTabIndex = "peer-tab-index";
@@ -393,18 +390,6 @@ const kScrollModeDefault = 'default';
 
 /// [kScrollModeReverse] Mouse or touchpad, the reverse scroll mode.
 const kScrollModeReverse = 'reverse';
-
-/// [kRemoteImageQualityBest] Best image quality.
-const kRemoteImageQualityBest = 'best';
-
-/// [kRemoteImageQualityBalanced] Balanced image quality, mid performance.
-const kRemoteImageQualityBalanced = 'balanced';
-
-/// [kRemoteImageQualityLow] Low image quality, better performance.
-const kRemoteImageQualityLow = 'low';
-
-/// [kRemoteImageQualityCustom] Custom image quality.
-const kRemoteImageQualityCustom = 'custom';
 
 const kIgnoreDpi = true;
 

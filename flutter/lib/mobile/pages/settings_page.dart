@@ -120,10 +120,10 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
   var _showTerminalExtraKeys = false;
   var _floatingWindowDisabled = false;
   var _keepScreenOn = KeepScreenOn.duringControlled;
-  var _enableAbr = false;
   var _denyLANDiscovery = false;
   var _onlyWhiteList = false;
   var _enableDirectIPAccess = false;
+  var _allowPlaintextLanVideo = false;
   var _enableRecordSession = false;
   var _enableHardwareCodec = false;
   var _allowWebSocket = false;
@@ -149,10 +149,6 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
   var _uploadRecordingsToServer = false;
 
   _SettingsState() {
-    _enableAbr = option2bool(
-      kOptionEnableAbr,
-      bind.mainGetOptionSync(key: kOptionEnableAbr),
-    );
     _denyLANDiscovery = !option2bool(
       kOptionEnableLanDiscovery,
       bind.mainGetOptionSync(key: kOptionEnableLanDiscovery),
@@ -161,6 +157,10 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
     _enableDirectIPAccess = option2bool(
       kOptionEnableDirectServer,
       bind.mainGetOptionSync(key: kOptionEnableDirectServer),
+    );
+    _allowPlaintextLanVideo = option2bool(
+      kOptionAllowLanVideoPlaintext,
+      bind.mainGetOptionSync(key: kOptionAllowLanVideoPlaintext),
     );
     _enableRecordSession = option2bool(
       kOptionEnableRecordSession,
@@ -461,6 +461,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
         onToggle: isOptionFixed(kOptionEnableLanDiscovery)
             ? null
             : (v) async {
+                if (!v && !await ensureLocalNetworkPermission()) return;
                 await bind.mainSetOption(
                   key: kOptionEnableLanDiscovery,
                   value: bool2option(kOptionEnableLanDiscovery, !v),
@@ -501,20 +502,6 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
 
           changeWhiteList(callback: update);
         },
-      ),
-      SettingsTile.switchTile(
-        leading: const Icon(Icons.speed_rounded),
-        title: Text(translate('Adaptive bitrate')),
-        initialValue: _enableAbr,
-        onToggle: isOptionFixed(kOptionEnableAbr)
-            ? null
-            : (v) async {
-                await mainSetBoolOption(kOptionEnableAbr, v);
-                final newValue = await mainGetBoolOption(kOptionEnableAbr);
-                setState(() {
-                  _enableAbr = newValue;
-                });
-              },
       ),
       SettingsTile.switchTile(
         leading: const Icon(CamelliaIcons.record),
@@ -583,6 +570,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
             ? null
             : (_) async {
                 final newValue = !_enableDirectIPAccess;
+                if (newValue && !await ensureLocalNetworkPermission()) return;
                 String value = bool2option(kOptionEnableDirectServer, newValue);
                 await bind.mainSetOption(
                   key: kOptionEnableDirectServer,
@@ -595,6 +583,23 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 }
               },
       ),
+      if (isAndroid)
+        SettingsTile.switchTile(
+          leading: const Icon(Icons.lan_outlined),
+          title: Text(translate('Allow plaintext LAN video')),
+          description: Text(translate('lan_video_plaintext_tip')),
+          initialValue: _allowPlaintextLanVideo,
+          onToggle: isOptionFixed(kOptionAllowLanVideoPlaintext)
+              ? null
+              : (allow) async {
+                  if (allow && !await ensureLocalNetworkPermission()) return;
+                  await mainSetBoolOption(kOptionAllowLanVideoPlaintext, allow);
+                  final value = await mainGetBoolOption(
+                    kOptionAllowLanVideoPlaintext,
+                  );
+                  if (mounted) setState(() => _allowPlaintextLanVideo = value);
+                },
+        ),
       SettingsTile.switchTile(
         leading: const Icon(Icons.timer_off_outlined),
         title: Row(
@@ -1799,19 +1804,6 @@ class __DisplayPageState extends State<_DisplayPage> {
     final tokens =
         Theme.of(context).extension<AppDesignTokens>() ??
         MyTheme.tokens(context);
-    final Map codecsJson = jsonDecode(bind.mainSupportedHwdecodings());
-    final h264 = codecsJson['h264'] ?? false;
-    final h265 = codecsJson['h265'] ?? false;
-    var codecList = [
-      _RadioEntry('Auto', 'auto'),
-      _RadioEntry('VP8', 'vp8'),
-      _RadioEntry('VP9', 'vp9'),
-      _RadioEntry('AV1', 'av1'),
-      if (h264) _RadioEntry('H264', 'h264'),
-      if (h265) _RadioEntry('H265', 'h265'),
-    ];
-    RxBool showCustomImageQuality = false.obs;
-
     return AppAmbientBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -1872,56 +1864,6 @@ class __DisplayPageState extends State<_DisplayPage> {
                       : (value) async {
                           await bind.mainSetUserDefaultOption(
                             key: kOptionViewStyle,
-                            value: value,
-                          );
-                        },
-                ),
-                _getPopupDialogRadioEntry(
-                  title: 'Default Image Quality',
-                  leadingIcon: Icons.high_quality_outlined,
-                  list: [
-                    _RadioEntry('Good image quality', kRemoteImageQualityBest),
-                    _RadioEntry('Balanced', kRemoteImageQualityBalanced),
-                    _RadioEntry(
-                      'Optimize reaction time',
-                      kRemoteImageQualityLow,
-                    ),
-                    _RadioEntry('Custom', kRemoteImageQualityCustom),
-                  ],
-                  getter: () {
-                    final v = bind.mainGetUserDefaultOption(
-                      key: kOptionImageQuality,
-                    );
-                    showCustomImageQuality.value =
-                        v == kRemoteImageQualityCustom;
-                    return v;
-                  },
-                  asyncSetter: isOptionFixed(kOptionImageQuality)
-                      ? null
-                      : (value) async {
-                          await bind.mainSetUserDefaultOption(
-                            key: kOptionImageQuality,
-                            value: value,
-                          );
-                          showCustomImageQuality.value =
-                              value == kRemoteImageQualityCustom;
-                        },
-                  tail: customImageQualitySetting(),
-                  showTail: showCustomImageQuality,
-                  notCloseValue: kRemoteImageQualityCustom,
-                ),
-                _getPopupDialogRadioEntry(
-                  title: 'Default Codec',
-                  leadingIcon: Icons.video_settings_outlined,
-                  list: codecList,
-                  getter: () => bind.mainGetUserDefaultOption(
-                    key: kOptionCodecPreference,
-                  ),
-                  asyncSetter: isOptionFixed(kOptionCodecPreference)
-                      ? null
-                      : (value) async {
-                          await bind.mainSetUserDefaultOption(
-                            key: kOptionCodecPreference,
                             value: value,
                           );
                         },

@@ -116,15 +116,12 @@ class _PeersViewState extends State<_PeersView>
   Object? _matchingKey;
   Peers? _matchingSource;
 
-  _PeersViewState() {
-    _startCheckOnlines();
-  }
-
   @override
   void initState() {
+    super.initState();
     windowManager.addListener(this);
     WidgetsBinding.instance.addObserver(this);
-    super.initState();
+    _startCheckOnlines();
   }
 
   @override
@@ -394,6 +391,7 @@ class _PeersViewState extends State<_PeersView>
   var _queryInterval = const Duration(seconds: 20);
 
   void _startCheckOnlines() {
+    if (widget.peerTabIndex == PeerTabIndex.lan) return;
     () async {
       final p = await bind.mainIsUsingPublicServer();
       if (!p) {
@@ -427,6 +425,7 @@ class _PeersViewState extends State<_PeersView>
   }
 
   void _queryOnlines(bool isLoadEvent) {
+    if (widget.peerTabIndex == PeerTabIndex.lan) return;
     if (_curPeers.isNotEmpty) {
       bind.queryOnlines(ids: _curPeers.toList(growable: false));
       _queryCount = 0;

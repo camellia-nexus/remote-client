@@ -42,6 +42,7 @@ class Peer {
         forceAlwaysRelay = json['forceAlwaysRelay'] == 'true',
         rdpPort = json['rdpPort'] ?? '',
         rdpUsername = json['rdpUsername'] ?? '',
+        online = json['online'] == 'true',
         loginName = json['loginName'] ?? '',
         device_group_name = json['device_group_name'] ?? '',
         note = json['note'] is String ? json['note'] : '',
@@ -221,6 +222,7 @@ typedef GetInitPeers = RxList<Peer> Function();
 class Peers extends ChangeNotifier {
   final String name;
   final String loadEvent;
+  final bool queryOnlineStatus;
   List<Peer> peers = List.empty(growable: true);
   // Part of the peers that are not in the rest peers list.
   // When there're too many peers, we may want to load the front 100 peers first,
@@ -244,12 +246,15 @@ class Peers extends ChangeNotifier {
   Peers(
       {required this.name,
       required this.getInitPeers,
-      required this.loadEvent}) {
+      required this.loadEvent,
+      this.queryOnlineStatus = true}) {
     peers = getInitPeers?.call() ?? [];
     hasLoaded = peers.isNotEmpty;
-    platformFFI.registerEventHandler(_cbQueryOnlines, name, (evt) async {
-      _updateOnlineState(evt);
-    });
+    if (queryOnlineStatus) {
+      platformFFI.registerEventHandler(_cbQueryOnlines, name, (evt) async {
+        _updateOnlineState(evt);
+      });
+    }
     platformFFI.registerEventHandler(loadEvent, name, (evt) async {
       _updatePeers(evt);
     });
@@ -257,7 +262,9 @@ class Peers extends ChangeNotifier {
 
   @override
   void dispose() {
-    platformFFI.unregisterEventHandler(_cbQueryOnlines, name);
+    if (queryOnlineStatus) {
+      platformFFI.unregisterEventHandler(_cbQueryOnlines, name);
+    }
     platformFFI.unregisterEventHandler(loadEvent, name);
     super.dispose();
   }
@@ -277,6 +284,16 @@ class Peers extends ChangeNotifier {
   void beginLoad() {
     if (isLoading) return;
     isLoading = true;
+    notifyListeners();
+  }
+
+  void localDiscoveryUnavailable() {
+    for (final peer in peers) {
+      peer.online = false;
+    }
+    hasLoaded = true;
+    isLoading = false;
+    event = UpdateEvent.load;
     notifyListeners();
   }
 
@@ -311,9 +328,10 @@ class Peers extends ChangeNotifier {
       restPeerIds = (evt['ids'] as String).split(',');
     }
 
-    for (var peer in peers) {
-      final state = onlineStates[peer.id];
-      peer.online = state != null && state != false;
+    if (queryOnlineStatus) {
+      for (final peer in peers) {
+        peer.online = onlineStates[peer.id] ?? false;
+      }
     }
     hasLoaded = true;
     isLoading = false;

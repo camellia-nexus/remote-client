@@ -1506,9 +1506,7 @@ void showOptions(
 
   final viewStyleRadios = await toolbarViewStyle(context, id, gFFI);
   if (!context.mounted) return;
-  final imageQualityRadios = await toolbarImageQuality(context, id, gFFI);
   if (!context.mounted) return;
-  final codecRadios = await toolbarCodec(context, id, gFFI);
   if (!context.mounted) return;
   final cursorToggles = await toolbarCursor(context, id, gFFI);
   if (!context.mounted) return;
@@ -1526,10 +1524,6 @@ void showOptions(
 
   final viewStyle =
       (viewStyleRadios.isNotEmpty ? viewStyleRadios[0].groupValue : '').obs;
-  final imageQuality =
-      (imageQualityRadios.isNotEmpty ? imageQualityRadios[0].groupValue : '')
-          .obs;
-  final codec = (codecRadios.isNotEmpty ? codecRadios[0].groupValue : '').obs;
   final rxCursorToggleValues = cursorToggles.map((e) => e.value.obs).toList();
   final rxToggleValues = displayToggles.map((e) => e.value.obs).toList();
 
@@ -1889,18 +1883,6 @@ void showOptions(
                       )
                     : const SizedBox.shrink(),
               ),
-            ),
-            radioGroupSection(
-              'Image Quality',
-              Icons.high_quality_outlined,
-              imageQualityRadios,
-              imageQuality,
-            ),
-            radioGroupSection(
-              'Codec',
-              Icons.video_settings_outlined,
-              codecRadios,
-              codec,
             ),
             if (subSheetRows.isNotEmpty)
               sectionFrame(

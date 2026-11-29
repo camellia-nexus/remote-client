@@ -54,6 +54,7 @@ pub struct AomEncoder {
     width: usize,
     height: usize,
     i444: bool,
+    force_keyframe: bool,
     yuvfmt: EncodeYuvFormat,
 }
 
@@ -245,6 +246,7 @@ impl EncoderApi for AomEncoder {
                     width: config.width as _,
                     height: config.height as _,
                     i444,
+                    force_keyframe: false,
                     yuvfmt: Self::get_yuvfmt(config.width, config.height, i444),
                 })
             }
@@ -265,6 +267,11 @@ impl EncoderApi for AomEncoder {
         } else {
             Err(anyhow!("no valid frame"))
         }
+    }
+
+    fn request_keyframe(&mut self) -> bool {
+        self.force_keyframe = true;
+        true
     }
 
     fn yuvfmt(&self) -> crate::EncodeYuvFormat {
@@ -334,12 +341,17 @@ impl AomEncoder {
         ));
         let pts = webrtc::kTimeBaseDen / 1000 * ms;
         let duration = webrtc::kTimeBaseDen / 1000;
+        let flags = if std::mem::take(&mut self.force_keyframe) {
+            AOM_EFLAG_FORCE_KF
+        } else {
+            0
+        };
         call_aom!(aom_codec_encode(
             &mut self.ctx,
             &image,
             pts as _,
             duration as _, // Duration
-            0,             // Flags
+            flags as _,    // Flags
         ));
 
         Ok(EncodeFrames {

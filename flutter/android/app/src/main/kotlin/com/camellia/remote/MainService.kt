@@ -114,6 +114,7 @@ class MainService : Service() {
     @Keep
     fun rustSetByName(name: String, arg1: String, arg2: String) {
         when (name) {
+            "lan_multicast" -> lanPublishingLock.setEnabled(arg1 == "on")
             "add_connection" -> {
                 try {
                     val jsonObject = JSONObject(arg1)
@@ -281,8 +282,11 @@ class MainService : Service() {
         createForegroundNotification()
     }
 
+    private val lanPublishingLock by lazy { LanMulticastLock(this, "LanPublishing") }
+
     override fun onDestroy() {
         destroy()
+        lanPublishingLock.setEnabled(false)
         super.onDestroy()
     }
 

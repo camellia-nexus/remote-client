@@ -77,6 +77,7 @@ pub mod portable_service;
 #[cfg(any(windows, test))]
 mod portable_service_sync;
 mod service;
+mod video_outbox;
 mod video_qos;
 pub mod video_service;
 
@@ -89,6 +90,7 @@ type ConnMap = HashMap<i32, ConnInner>;
 pub struct ConnectionMeta {
     pub control_permissions: Option<ControlPermissions>,
     pub controlled_context: Option<ControlledContext>,
+    pub(crate) lan_video_direct: bool,
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -469,6 +471,19 @@ impl Server {
                 v.set_option(opt, value);
             }
         }
+    }
+
+    fn subscribed_displays(&self, conn_id: i32, source: VideoSource) -> Vec<usize> {
+        self.services
+            .iter()
+            .filter_map(|(name, service)| {
+                let display = name
+                    .strip_prefix(source.service_name_prefix())?
+                    .parse()
+                    .ok()?;
+                service.is_subed(conn_id).then_some(display)
+            })
+            .collect()
     }
 
     fn get_subbed_displays_count(&self, conn_id: i32) -> usize {

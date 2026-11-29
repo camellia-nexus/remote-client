@@ -86,11 +86,7 @@ pub fn is_coalesceable_touch(data: &Data) -> bool {
 pub fn is_urgent(data: &Data) -> bool {
     matches!(
         data,
-        Data::Close
-            | Data::Login(_)
-            | Data::NewRDP
-            | Data::ContinueInsecureConnection
-            | Data::RejectInsecureConnection
+        Data::Close | Data::Login(_) | Data::NewRDP | Data::ConfirmPeerFingerprint(_)
     )
 }
 
@@ -503,14 +499,6 @@ impl<T: InvokeUiSession> Session<T> {
         self.lc.read().unwrap().edge_scroll_edge_thickness
     }
 
-    pub fn get_image_quality(&self) -> String {
-        self.lc.read().unwrap().image_quality.clone()
-    }
-
-    pub fn get_custom_image_quality(&self) -> Vec<i32> {
-        self.lc.read().unwrap().custom_image_quality.clone()
-    }
-
     pub fn get_peer_version(&self) -> i64 {
         self.lc.read().unwrap().version.clone()
     }
@@ -709,62 +697,12 @@ impl<T: InvokeUiSession> Session<T> {
         self.lc.read().unwrap().record_state
     }
 
-    pub fn save_custom_image_quality(&self, custom_image_quality: i32) {
-        let msg = self
-            .lc
-            .write()
-            .unwrap()
-            .save_custom_image_quality(custom_image_quality);
-        self.send(Data::Message(msg));
-    }
-
-    pub fn save_image_quality(&self, value: String) {
-        let msg = self.lc.write().unwrap().save_image_quality(value.clone());
-        if let Some(msg) = msg {
-            self.send(Data::Message(msg));
-        }
-        if value != "custom" {
-            let last_auto_fps = self.lc.read().unwrap().last_auto_fps;
-            if last_auto_fps.unwrap_or(usize::MAX) >= 30 {
-                // non custom quality use 30 fps
-                let msg = self.lc.write().unwrap().set_custom_fps(30, false);
-                self.send(Data::Message(msg));
-            }
-        }
-    }
-
     pub fn save_trackpad_speed(&self, trackpad_speed: i32) {
         self.lc.write().unwrap().save_trackpad_speed(trackpad_speed);
     }
 
-    pub fn set_custom_fps(&self, custom_fps: i32) {
-        let msg = self.lc.write().unwrap().set_custom_fps(custom_fps, true);
-        self.send(Data::Message(msg));
-    }
-
     pub fn get_remember(&self) -> bool {
         self.lc.read().unwrap().remember
-    }
-
-    pub fn alternative_codecs(&self) -> (bool, bool, bool, bool) {
-        let luid = self.lc.read().unwrap().adapter_luid;
-        let mark_unsupported = self.lc.read().unwrap().mark_unsupported.clone();
-        let decoder = scrap::codec::Decoder::supported_decodings(
-            None,
-            use_texture_render(),
-            luid,
-            &mark_unsupported,
-        );
-        let mut vp8 = decoder.ability_vp8 > 0;
-        let mut av1 = decoder.ability_av1 > 0;
-        let mut h264 = decoder.ability_h264 > 0;
-        let mut h265 = decoder.ability_h265 > 0;
-        let enc = &self.lc.read().unwrap().supported_encoding;
-        vp8 = vp8 && enc.vp8;
-        av1 = av1 && enc.av1;
-        h264 = h264 && enc.h264;
-        h265 = h265 && enc.h265;
-        (vp8, av1, h264, h265)
     }
 
     pub fn update_supported_decodings(&self) {
@@ -1636,13 +1574,8 @@ impl<T: InvokeUiSession> Session<T> {
         self.send(Data::Close);
     }
 
-    pub fn continue_insecure_connection(&self, continue_insecure: bool) {
-        let data = if continue_insecure {
-            Data::ContinueInsecureConnection
-        } else {
-            Data::RejectInsecureConnection
-        };
-        self.send(data);
+    pub fn confirm_peer_fingerprint(&self, fingerprint: String) {
+        self.send(Data::ConfirmPeerFingerprint(fingerprint));
     }
 
     fn try_auto_start_job_str(is_reconnected: bool, job_str: &str) -> Option<String> {

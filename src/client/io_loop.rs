@@ -152,7 +152,7 @@ pub struct Remote<T: InvokeUiSession> {
     timer: crate::RustDeskInterval,
     last_update_jobs_status: (Instant, HashMap<i32, u64>),
     is_connected: bool,
-    first_frame: bool,
+    video_startup: VideoStartup,
     #[cfg(any(target_os = "windows", feature = "unix-file-copy-paste"))]
     client_conn_id: i32, // used for file clipboard
     data_count: Arc<AtomicUsize>,
@@ -161,10 +161,55 @@ pub struct Remote<T: InvokeUiSession> {
     peer_info: ParsedPeerInfo,
     video_threads: HashMap<usize, VideoThread>,
     allowed_displays: HashSet<usize>,
+    decoder_limit: Option<u32>,
+    decoder_quiet_windows: u8,
     chroma: Arc<RwLock<Option<Chroma>>>,
     last_record_state: bool,
     sent_close_reason: bool,
     pub connection_generation: u64,
+}
+
+#[derive(Clone)]
+struct VideoStartup {
+    started: Instant,
+    verified: Option<Instant>,
+    authorized: Option<Instant>,
+    first_packet: Option<Instant>,
+    submitted: Arc<AtomicBool>,
+    route: &'static str,
+}
+
+impl VideoStartup {
+    fn new() -> Self {
+        Self {
+            started: Instant::now(),
+            verified: None,
+            authorized: None,
+            first_packet: None,
+            submitted: Arc::new(AtomicBool::new(false)),
+            route: "pending",
+        }
+    }
+
+    fn mark_submitted(&self) -> bool {
+        if self.submitted.swap(true, Ordering::Relaxed) {
+            return false;
+        }
+        if let (Some(verified), Some(authorized), Some(packet)) =
+            (self.verified, self.authorized, self.first_packet)
+        {
+            log::info!(
+                "event=remote_video_startup route={} verify_ms={} login_ms={} first_packet_ms={} submit_ms={} total_ms={}",
+                self.route,
+                (verified - self.started).as_millis(),
+                (authorized - verified).as_millis(),
+                (packet - authorized).as_millis(),
+                packet.elapsed().as_millis(),
+                self.started.elapsed().as_millis(),
+            );
+        }
+        true
+    }
 }
 
 #[derive(Default)]
@@ -201,7 +246,7 @@ impl<T: InvokeUiSession> Remote<T> {
             timer: crate::rustdesk_interval(time::interval(SEC30)),
             last_update_jobs_status: (Instant::now(), Default::default()),
             is_connected: false,
-            first_frame: false,
+            video_startup: VideoStartup::new(),
             #[cfg(any(target_os = "windows", feature = "unix-file-copy-paste"))]
             client_conn_id: 0,
             data_count: Arc::new(AtomicUsize::new(0)),
@@ -212,6 +257,8 @@ impl<T: InvokeUiSession> Remote<T> {
             peer_info: Default::default(),
             video_threads: Default::default(),
             allowed_displays: Default::default(),
+            decoder_limit: None,
+            decoder_quiet_windows: 0,
             chroma: Default::default(),
             last_record_state: false,
             sent_close_reason: false,
@@ -220,6 +267,7 @@ impl<T: InvokeUiSession> Remote<T> {
     }
 
     pub async fn io_loop(&mut self, key: &str, token: &str, round: u32) {
+        self.video_startup = VideoStartup::new();
         #[cfg(target_os = "windows")]
         let _file_clip_context_holder = {
             // `is_port_forward()` will not reach here, but we still check it for clarity.
@@ -278,8 +326,30 @@ impl<T: InvokeUiSession> Remote<T> {
 
         match start_res {
             Ok(((mut peer, direct, pk, kcp, stream_type), (feedback, rendezvous_server))) => {
+                self.video_startup.verified = Some(Instant::now());
+                self.video_startup.route = stream_type;
                 // RES-034: Set 10-second send timeout on peer stream
                 peer.set_send_timeout(10_000);
+                if stream_type == "LAN" {
+                    let key = pk.as_ref().and_then(|key| {
+                        camellia_remote_protocol::crypto::sign::PublicKey::from_slice(key)
+                    });
+                    let pinned = self.handler.lc.read().unwrap().peer_identity_key();
+                    if key.is_none()
+                        || (key != pinned
+                            && !client::confirm_lan_peer_fingerprint(
+                                &self.handler,
+                                &mut self.receiver,
+                                &crate::common::pk_to_fingerprint(pk.clone().unwrap_or_default()),
+                            )
+                            .await)
+                    {
+                        self.send_close_reason(&mut peer, ErrorCode::CANCELLED)
+                            .await;
+                        self.handle_disconnected(round);
+                        return;
+                    }
+                }
                 self.handler
                     .connection_round_state
                     .lock()
@@ -288,18 +358,7 @@ impl<T: InvokeUiSession> Remote<T> {
                 let is_secured = peer.is_secured();
                 self.handler
                     .set_connection_type(is_secured, direct, stream_type); // flutter -> connection_ready
-                if !is_secured
-                    && !crate::common::is_direct_ip_access(&self.handler.get_id())
-                    && !client::confirm_insecure_connection(&self.handler, &mut self.receiver).await
-                {
-                    self.send_close_reason(&mut peer, ErrorCode::CANCELLED)
-                        .await;
-                    if kcp.is_some() {
-                        tokio::time::sleep(KCP_CLOSE_REASON_FLUSH_DELAY).await;
-                    }
-                    self.handle_disconnected(round);
-                    return;
-                }
+                self.handler.lc.write().unwrap().verified_peer_key = pk.clone();
                 self.handler.update_direct(Some(direct));
                 if conn_type == ConnType::DEFAULT_CONN || conn_type == ConnType::VIEW_CAMERA {
                     self.handler
@@ -448,7 +507,7 @@ impl<T: InvokeUiSession> Remote<T> {
                             self.video_threads.iter().for_each(|(_, v)| {
                                 *v.frame_count.write().unwrap() = 0;
                             });
-                            self.fps_control(direct, fps.clone());
+                            self.report_decoder_pressure(&fps);
                             let chroma = self.chroma.read().unwrap().clone();
                             let chroma = match chroma {
                                 Some(Chroma::I444) => "4:4:4",
@@ -635,7 +694,7 @@ impl<T: InvokeUiSession> Remote<T> {
                 .set_voice_call_input_device(get_default_sound_input(), Some(conn_id));
             let (tx_audio_data, mut rx_audio_data) =
                 camellia_remote_protocol::tokio::sync::mpsc::unbounded_channel();
-            let client_conn_inner = ConnInner::new(conn_id, Some(tx_audio_data), None);
+            let client_conn_inner = ConnInner::new(conn_id, Some(tx_audio_data));
             CLIENT_SERVER.write().unwrap().subscribe(
                 audio_service::NAME,
                 client_conn_inner.clone(),
@@ -1427,118 +1486,52 @@ impl<T: InvokeUiSession> Remote<T> {
         }
     }
 
-    // Currently, this function only considers decoding speed and queue length, not network delay.
-    // The controlled end can consider auto fps as the maximum decoding fps.
-    #[inline]
-    fn fps_control(&mut self, direct: bool, real_fps_map: HashMap<usize, i32>) {
-        self.video_threads.iter_mut().for_each(|(k, v)| {
-            let real_fps = real_fps_map.get(k).cloned().unwrap_or_default();
-            if real_fps == 0 {
-                v.fps_control.inactive_counter += 1;
-            } else {
-                v.fps_control.inactive_counter = 0;
+    fn report_decoder_pressure(&mut self, rendered_fps: &HashMap<usize, i32>) {
+        const MAX_FPS: u32 = 120;
+        let mut measured_limit = None;
+        for (display, thread) in self.video_threads.iter_mut() {
+            let overloaded = std::mem::take(&mut thread.overloaded) || thread.queue.len() > 1;
+            if !overloaded && rendered_fps.get(display).copied().unwrap_or_default() <= 0 {
+                continue;
             }
-        });
-        let custom_fps = self.handler.lc.read().unwrap().custom_fps.clone();
-        let custom_fps = custom_fps.lock().unwrap().clone();
-        let mut custom_fps = custom_fps.unwrap_or(30);
-        if custom_fps < 5 || custom_fps > 120 {
-            custom_fps = 30;
+            if let Some(capacity) = *thread.decode_fps.read().unwrap() {
+                let headroom = if overloaded { 80 } else { 90 };
+                let limit =
+                    (capacity.saturating_mul(headroom) / 100).clamp(1, MAX_FPS as usize) as u32;
+                measured_limit = Some(measured_limit.map_or(limit, |old: u32| old.min(limit)));
+            }
         }
-        let inactive_threshold = 15;
-        let max_queue_len = self
-            .video_threads
-            .iter()
-            .map(|v| v.1.queue.len())
-            .max()
-            .unwrap_or_default();
-        let min_decode_fps = self
-            .video_threads
-            .iter()
-            .filter(|v| v.1.fps_control.inactive_counter < inactive_threshold)
-            .map(|v| *v.1.decode_fps.read().unwrap())
-            .min()
-            .flatten();
-        let Some(min_decode_fps) = min_decode_fps else {
+
+        let Some(limit) = measured_limit else {
             return;
         };
-        let mut limited_fps = if direct {
-            min_decode_fps * 9 / 10 // 30 got 27
-        } else {
-            min_decode_fps * 4 / 5 // 30 got 24
-        };
-        if limited_fps > custom_fps {
-            limited_fps = custom_fps;
-        }
-        let last_auto_fps = self.handler.lc.read().unwrap().last_auto_fps.clone();
-        let displays = self.video_threads.keys().cloned().collect::<Vec<_>>();
-        let mut fps_trending = |display: usize| {
-            let thread = self.video_threads.get_mut(&display)?;
-            let ctl = &mut thread.fps_control;
-            let len = thread.queue.len();
-            let decode_fps = thread.decode_fps.read().unwrap().clone()?;
-            let last_auto_fps = last_auto_fps.clone().unwrap_or(custom_fps as _);
-            if ctl.inactive_counter > inactive_threshold {
-                return None;
-            }
-            if len > 1 && last_auto_fps > limited_fps || len > std::cmp::max(1, decode_fps / 2) {
-                ctl.idle_counter = 0;
-                return Some(false);
-            }
-            if len <= 1 {
-                ctl.idle_counter += 1;
-                if ctl.idle_counter > 3 && last_auto_fps + 3 <= limited_fps {
-                    return Some(true);
+        let current = self.decoder_limit.unwrap_or(MAX_FPS);
+        if limit < current {
+            self.decoder_limit = Some(limit);
+            self.decoder_quiet_windows = 0;
+        } else if limit > current {
+            self.decoder_quiet_windows = self.decoder_quiet_windows.saturating_add(1);
+            if self.decoder_quiet_windows >= 5 {
+                self.decoder_limit = (limit < MAX_FPS).then_some(limit);
+                self.decoder_quiet_windows = 0;
+                if self.decoder_limit.is_none() {
+                    self.send_decoder_limit(0);
                 }
             }
-            if len > 1 {
-                ctl.idle_counter = 0;
-            }
-            None
-        };
-        let trendings: Vec<_> = displays.iter().map(|k| fps_trending(*k)).collect();
-        let should_decrease = trendings.iter().any(|v| *v == Some(false));
-        let should_increase = !should_decrease && trendings.iter().any(|v| *v == Some(true));
-        if last_auto_fps.is_none() || should_decrease || should_increase {
-            // limited_fps to ensure decoding is faster than encoding
-            let mut auto_fps = limited_fps;
-            if should_decrease && limited_fps < max_queue_len {
-                auto_fps = limited_fps / 2;
-            }
-            if auto_fps < 1 {
-                auto_fps = 1;
-            }
-            if Some(auto_fps) != last_auto_fps {
-                // Report this as the automatic cap, not as a user preference:
-                // custom_fps carries what the user chose, and the peer already
-                // takes the lower of the two. Sending the decode-derived value
-                // through custom_fps would overwrite that choice for the rest of
-                // the session, so a moment of slow decoding would permanently
-                // lower the ceiling the user asked for.
-                let mut misc = Misc::new();
-                misc.set_auto_adjust_fps(auto_fps as _);
-                let mut msg = Message::new();
-                msg.set_misc(misc);
-                self.sender.send(Data::Message(msg)).ok();
-                log::info!("Set auto adjust fps to {}", auto_fps);
-                self.handler.lc.write().unwrap().last_auto_fps = Some(auto_fps);
-            }
+        } else {
+            self.decoder_quiet_windows = 0;
         }
-        // send refresh
-        for (display, thread) in self.video_threads.iter_mut() {
-            let ctl = &mut thread.fps_control;
-            let tolerable = std::cmp::min(min_decode_fps, thread.queue.capacity() / 2);
-            if ctl.refresh_times < 20 // enough
-                    && (thread.queue.len() > tolerable
-                            && (ctl.refresh_times == 0 || ctl.last_refresh_instant.map(|t|t.elapsed().as_secs() > 10).unwrap_or(false)))
-            {
-                // Refresh causes client set_display, left frames cause flickering.
-                self.handler.refresh_video(*display as _);
-                log::info!("Refresh display {} to reduce delay", display);
-                ctl.refresh_times += 1;
-                ctl.last_refresh_instant = Some(Instant::now());
-            }
+        if let Some(limit) = self.decoder_limit {
+            self.send_decoder_limit(limit);
         }
+    }
+
+    fn send_decoder_limit(&self, fps: u32) {
+        let mut misc = Misc::new();
+        misc.set_auto_adjust_fps(fps);
+        let mut msg = Message::new();
+        msg.set_misc(misc);
+        self.sender.send(Data::Message(msg)).ok();
     }
 
     fn check_view_camera_support(&self, peer_version: &str, peer_platform: &str) -> bool {
@@ -1607,12 +1600,9 @@ impl<T: InvokeUiSession> Remote<T> {
                         return true;
                     }
 
-                    if !self.first_frame {
-                        self.first_frame = true;
-                        self.handler.close_success();
-                        self.handler.adapt_size();
-                        self.send_toggle_virtual_display_msg(peer).await;
-                        self.send_toggle_privacy_mode_msg(peer).await;
+                    let first_packet = self.video_startup.first_packet.is_none();
+                    if first_packet {
+                        self.video_startup.first_packet = Some(Instant::now());
                     }
                     self.video_format = CodecFormat::from(&vf);
 
@@ -1626,9 +1616,14 @@ impl<T: InvokeUiSession> Remote<T> {
                     let is_key = Self::contains_key_frame(&vf);
                     match thread.queue.push_frame(Box::new(vf), is_key) {
                         VideoQueuePushResult::DroppedOverloadNeedRefresh => {
+                            thread.overloaded = true;
                             self.handler.refresh_video(display as _);
                         }
                         _ => {}
+                    }
+                    if first_packet {
+                        self.send_toggle_virtual_display_msg(peer).await;
+                        self.send_toggle_privacy_mode_msg(peer).await;
                     }
                 }
                 Some(message::Union::Hash(hash)) => {
@@ -1655,6 +1650,23 @@ impl<T: InvokeUiSession> Remote<T> {
                         return false;
                     }
                     Some(login_response::Union::PeerInfo(pi)) => {
+                        self.video_startup
+                            .authorized
+                            .get_or_insert_with(Instant::now);
+                        if lr.lan_video_plaintext {
+                            let offered = self.handler.lc.read().unwrap().offer_plaintext_lan_video;
+                            if !offered || !self.handler.is_default() {
+                                self.handler.on_error("Unexpected LAN video negotiation");
+                                return false;
+                            }
+                            if let Err(error) = peer.enable_lan_video_plaintext() {
+                                self.handler.on_error(&error.to_string());
+                                return false;
+                            }
+                            self.handler
+                                .set_connection_type(true, true, "LAN video plaintext");
+                            self.video_startup.route = "LAN-video-plaintext";
+                        }
                         let peer_version = pi.version.clone();
                         let peer_platform = pi.platform.clone();
                         self.set_peer_info(&pi);
@@ -2939,6 +2951,7 @@ impl<T: InvokeUiSession> Remote<T> {
         let cancel_token = Arc::new(AtomicBool::new(false));
         let handler = self.handler.ui_handler.clone();
         let fc = frame_count.clone();
+        let startup = self.video_startup.clone();
 
         let handle = crate::client::start_video_thread(
             self.handler.clone(),
@@ -2958,6 +2971,10 @@ impl<T: InvokeUiSession> Remote<T> {
                     #[cfg(all(feature = "vram", feature = "flutter"))]
                     handler.on_texture(display, _texture);
                 }
+                if startup.mark_submitted() {
+                    handler.close_success();
+                    handler.adapt_size();
+                }
             },
         );
 
@@ -2967,7 +2984,7 @@ impl<T: InvokeUiSession> Remote<T> {
             frame_count,
             cancel_token,
             join_handle: Some(handle),
-            fps_control: Default::default(),
+            overloaded: false,
         };
 
         self.video_threads.insert(display, video_thread);
@@ -3082,21 +3099,13 @@ impl RemoveJob {
     }
 }
 
-#[derive(Debug, Default)]
-pub struct FpsControl {
-    pub refresh_times: usize,
-    pub last_refresh_instant: Option<Instant>,
-    pub idle_counter: usize,
-    pub inactive_counter: usize,
-}
-
 pub struct VideoThread {
     pub queue: Arc<VideoQueue>,
     pub decode_fps: Arc<RwLock<Option<usize>>>,
     pub frame_count: Arc<RwLock<usize>>,
     pub cancel_token: Arc<AtomicBool>,
     pub join_handle: Option<std::thread::JoinHandle<()>>,
-    pub fps_control: FpsControl,
+    overloaded: bool,
 }
 
 impl VideoThread {
@@ -3144,6 +3153,45 @@ impl Drop for VideoThread {
 mod tests {
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn test_video_thread_teardown_deadline_res_015() {
+        let video_queue = Arc::new(VideoQueue::new());
+        let cancel_token = Arc::new(AtomicBool::new(false));
+        let q = video_queue.clone();
+        let cancel = cancel_token.clone();
+
+        let handle = std::thread::Builder::new()
+            .name("test_video_thread".to_string())
+            .spawn(move || {
+                while !cancel.load(Ordering::Relaxed) {
+                    if let Some(_cmd) = q.pop_timeout(Duration::from_millis(50)) {
+                        // simulate decode
+                    }
+                }
+            })
+            .unwrap();
+
+        let mut thread = VideoThread {
+            queue: video_queue,
+            decode_fps: Arc::new(RwLock::new(None)),
+            frame_count: Arc::new(RwLock::new(0)),
+            cancel_token,
+            join_handle: Some(handle),
+            overloaded: false,
+        };
+
+        let start = Instant::now();
+        thread.stop();
+        let elapsed = start.elapsed();
+
+        assert!(
+            elapsed < Duration::from_millis(300),
+            "VideoThread stop took {:?}, exceeding deadline < 300ms",
+            elapsed
+        );
+        assert!(thread.join_handle.is_none());
+    }
 
     #[test]
     fn local_recursive_directory_removal_preserves_failure_result() {

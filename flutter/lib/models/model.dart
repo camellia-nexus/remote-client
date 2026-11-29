@@ -4449,6 +4449,7 @@ class FFI {
         name: PeersModelName.lan,
         loadEvent: LoadEvent.lan,
         getInitPeers: null,
+        queryOnlineStatus: false,
       );
     }
   }

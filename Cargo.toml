@@ -62,6 +62,8 @@ zeroize = { version = "1.8", features = ["zeroize_derive"] }
 num_cpus = "1.15"
 bytes = { version = "1.4", features = ["serde"] }
 default-net = "0.14"
+if-addrs = "0.15"
+mdns-sd = { version = "0.22", default-features = false, features = ["logging"] }
 wol-rs = "~1.0.1"
 flutter_rust_bridge = { version = "=2.13.0", features = ["uuid"] }
 errno = "0.3"

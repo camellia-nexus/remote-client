@@ -28,11 +28,11 @@ use camellia_remote_protocol::config::option2bool;
 use camellia_remote_protocol::{
     anyhow::anyhow,
     bail,
-    config::{Config, PeerConfig},
+    config::Config,
     lazy_static, log,
     message_proto::{
-        supported_decoding::PreferCodec, video_frame, Chroma, CodecAbility, EncodedVideoFrames,
-        SupportedDecoding, SupportedEncoding, VideoFrame,
+        video_frame, Chroma, CodecAbility, EncodedVideoFrames, SupportedDecoding,
+        SupportedEncoding, VideoFrame,
     },
     sysinfo::System,
     ResultType,
@@ -63,6 +63,10 @@ pub trait EncoderApi {
         Self: Sized;
 
     fn encode_to_message(&mut self, frame: EncodeInput, ms: i64) -> ResultType<VideoFrame>;
+
+    fn request_keyframe(&mut self) -> bool {
+        false
+    }
 
     fn yuvfmt(&self) -> EncodeYuvFormat;
 
@@ -235,17 +239,6 @@ impl Encoder {
         let h265_useable =
             _all_support_h265_decoding && (h265vram_encoding || h265hw_encoding.is_some());
         let mut format = ENCODE_CODEC_FORMAT.lock().unwrap();
-        let preferences: Vec<_> = decodings
-            .iter()
-            .filter(|(_, s)| {
-                s.prefer == PreferCodec::VP9.into()
-                    || s.prefer == PreferCodec::VP8.into() && vp8_useable
-                    || s.prefer == PreferCodec::AV1.into() && av1_useable
-                    || s.prefer == PreferCodec::H264.into() && h264_useable
-                    || s.prefer == PreferCodec::H265.into() && h265_useable
-            })
-            .map(|(_, s)| s.prefer)
-            .collect();
         *USABLE_ENCODING.lock().unwrap() = Some(SupportedEncoding {
             vp8: vp8_useable,
             av1: av1_useable,
@@ -253,21 +246,6 @@ impl Encoder {
             h265: h265_useable,
             ..Default::default()
         });
-        // find the most frequent preference
-        let mut counts = Vec::new();
-        for pref in &preferences {
-            match counts.iter_mut().find(|(p, _)| p == pref) {
-                Some((_, count)) => *count += 1,
-                None => counts.push((pref.clone(), 1)),
-            }
-        }
-        let max_count = counts.iter().map(|(_, count)| *count).max().unwrap_or(0);
-        let (most_frequent, _) = counts
-            .into_iter()
-            .find(|(_, count)| *count == max_count)
-            .unwrap_or((PreferCodec::Auto.into(), 0));
-        let preference = most_frequent.enum_value_or(PreferCodec::Auto);
-
         // auto: h265 > h264 > av1/vp9/vp8
         let av1_test =
             Config::get_option(camellia_remote_protocol::config::keys::OPTION_AV1_TEST) != "N";
@@ -291,34 +269,14 @@ impl Encoder {
             }
         }
 
-        *format = match preference {
-            PreferCodec::VP8 => CodecFormat::VP8,
-            PreferCodec::VP9 => CodecFormat::VP9,
-            PreferCodec::AV1 => CodecFormat::AV1,
-            PreferCodec::H264 => {
-                if h264vram_encoding || h264hw_encoding.is_some() {
-                    CodecFormat::H264
-                } else {
-                    auto_codec
-                }
-            }
-            PreferCodec::H265 => {
-                if h265vram_encoding || h265hw_encoding.is_some() {
-                    CodecFormat::H265
-                } else {
-                    auto_codec
-                }
-            }
-            PreferCodec::Auto => auto_codec,
-        };
+        *format = auto_codec;
         if decodings.len() > 0 {
             log::info!(
                 "usable: vp8={vp8_useable}, av1={av1_useable}, h264={h264_useable}, h265={h265_useable}",
             );
             log::info!(
-                "connection count: {}, used preference: {:?}, encoder: {:?}",
+                "connection count: {}, automatic encoder: {:?}",
                 decodings.len(),
-                preference,
                 *format
             )
         }
@@ -400,36 +358,14 @@ impl Encoder {
             *ENCODE_CODEC_FORMAT.lock().unwrap() = format;
         }
     }
-
-    pub fn use_i444(config: &EncoderCfg) -> bool {
-        let decodings = PEER_DECODINGS.lock().unwrap().clone();
-        let prefer_i444 = decodings
-            .iter()
-            .all(|d| d.1.prefer_chroma == Chroma::I444.into());
-        let i444_useable = match config {
-            EncoderCfg::VPX(vpx) => match vpx.codec {
-                VpxVideoCodecId::VP8 => false,
-                VpxVideoCodecId::VP9 => decodings.iter().all(|d| d.1.i444.vp9),
-            },
-            EncoderCfg::AOM(_) => decodings.iter().all(|d| d.1.i444.av1),
-            #[cfg(feature = "hwcodec")]
-            EncoderCfg::HWRAM(_) => false,
-            #[cfg(feature = "vram")]
-            EncoderCfg::VRAM(_) => false,
-        };
-        prefer_i444 && i444_useable && !decodings.is_empty()
-    }
 }
 
 impl Decoder {
     pub fn supported_decodings(
-        id_for_perfer: Option<&str>,
         _use_texture_render: bool,
         _luid: Option<i64>,
         mark_unsupported: &Vec<CodecFormat>,
     ) -> SupportedDecoding {
-        let (prefer, prefer_chroma) = Self::preference(id_for_perfer);
-
         #[allow(unused_mut)]
         let mut decoding = SupportedDecoding {
             ability_vp8: 1,
@@ -441,8 +377,6 @@ impl Decoder {
                 ..Default::default()
             })
             .into(),
-            prefer: prefer.into(),
-            prefer_chroma: prefer_chroma.into(),
             ..Default::default()
         };
         #[cfg(feature = "hwcodec")]
@@ -807,36 +741,6 @@ impl Decoder {
             return decoder.decode(&h264.data, rgb);
         }
         return Ok(false);
-    }
-
-    fn preference(id: Option<&str>) -> (PreferCodec, Chroma) {
-        let id = id.unwrap_or_default();
-        if id.is_empty() {
-            return (PreferCodec::Auto, Chroma::I420);
-        }
-        let options = PeerConfig::load(id).options;
-        let codec = options
-            .get("codec-preference")
-            .map_or("".to_owned(), |c| c.to_owned());
-        let codec = if codec == "vp8" {
-            PreferCodec::VP8
-        } else if codec == "vp9" {
-            PreferCodec::VP9
-        } else if codec == "av1" {
-            PreferCodec::AV1
-        } else if codec == "h264" {
-            PreferCodec::H264
-        } else if codec == "h265" {
-            PreferCodec::H265
-        } else {
-            PreferCodec::Auto
-        };
-        let chroma = if options.get("i444") == Some(&"Y".to_string()) {
-            Chroma::I444
-        } else {
-            Chroma::I420
-        };
-        (codec, chroma)
     }
 }
 

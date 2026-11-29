@@ -29,39 +29,11 @@ import {
 export * from './session_constants.ts';
 
 
-import {
-  type RenderQualityPreference,
-  VideoPipeline,
-  detectDecodingSupport
-} from './video.ts';
+import { VideoPipeline, detectDecodingSupport } from './video.ts';
 import { MACOS_ISO_SWAP, USB_HID_TARGET_KEYCODES } from './keycode_maps.ts';
 
-type CodecProbe = {
-  supported: boolean;
-  smooth: boolean;
-  powerEfficient: boolean;
-  hardwareLikely: boolean;
-};
-type DecodingAbility = {
-  vp8: boolean;
-  vp9: boolean;
-  av1: boolean;
-  h264: boolean;
-  h265: boolean;
-  autoPrefer: SupportedDecodingPreferCodec;
-  probes: {
-    vp9: CodecProbe;
-    av1: CodecProbe;
-    h264: CodecProbe;
-    h265: CodecProbe;
-  };
-};
-type PeerEncoding = {
-  vp8?: boolean;
-  av1?: boolean;
-  h264?: boolean;
-  h265?: boolean;
-};
+type DecodingAbility = Awaited<ReturnType<typeof detectDecodingSupport>>;
+
 type NormalizedDisplay = {
   x: number;
   y: number;
@@ -135,17 +107,6 @@ type DownloadJob = {
   createdUrls: string[];
 };
 
-const SupportedDecodingPreferCodec = {
-  Auto: 0,
-  VP9: 1,
-  H264: 2,
-  H265: 3,
-  VP8: 4,
-  AV1: 5
-} as const;
-type SupportedDecodingPreferCodec =
-  (typeof SupportedDecodingPreferCodec)[keyof typeof SupportedDecodingPreferCodec];
-
 const BackNotificationState = {
   BlkStateUnknown: 0,
   BlkOnSucceeded: 2,
@@ -178,20 +139,6 @@ const BoolOption = {
   Yes: 2
 } as const;
 type BoolOption = (typeof BoolOption)[keyof typeof BoolOption];
-
-const ImageQuality = {
-  NotSet: 0,
-  Low: 2,
-  Balanced: 3,
-  Best: 4
-} as const;
-type ImageQuality = (typeof ImageQuality)[keyof typeof ImageQuality];
-
-const Chroma = {
-  I420: 0,
-  I444: 1
-} as const;
-type Chroma = (typeof Chroma)[keyof typeof Chroma];
 
 const BUTTON_MASK: Record<string, number> = {
   left: 1,
@@ -227,7 +174,6 @@ export class WebSession {
     remember: boolean;
   };
   private decoding?: DecodingAbility;
-  private peerEncoding: PeerEncoding = {};
   private peerVersionNumber = 0;
   private supportsMultiUi = false;
   private isSecure = false;
@@ -249,6 +195,8 @@ export class WebSession {
     fileTransferProtocolVersion: 0
   };
   private qualityTickTs = Date.now();
+  private decoderLimit = 0;
+  private decoderQuietWindows = 0;
   private displayIds: number[] = [0];
   private currentDisplay = 0;
   private requestedDisplays: number[] = [];
@@ -261,6 +209,13 @@ export class WebSession {
   private initialVideoRefreshDisplay: number | null = null;
   private initialVideoRefreshAttempts = 0;
   private firstDecodedVideoFrameSeen = false;
+  private videoStartup: {
+    started: number;
+    verified?: number;
+    authorized?: number;
+    firstPacket?: number;
+    route?: 'direct' | 'relay';
+  } = { started: 0 };
   private reconnectTimer?: number;
   private reconnectAttempts = 0;
   private closeNotified = false;
@@ -289,9 +244,11 @@ export class WebSession {
         }
       },
       (display, _width, _height) => {
-        if (this.shouldRenderDisplay(display) && !this.firstDecodedVideoFrameSeen) {
+        if (this.shouldRenderDisplay(display) && !this.firstDecodedVideoFrameSeen &&
+          this.videoStartup.firstPacket !== undefined) {
           this.firstDecodedVideoFrameSeen = true;
           this.stopInitialVideoRefreshLoop();
+          this.recordFirstVideoSubmission();
         }
       },
       (display) => {
@@ -405,6 +362,13 @@ export class WebSession {
     this.closeNotified = false;
     this.peerInfoSnapshot.fileTransferProtocolVersion = 0;
     this.firstDecodedVideoFrameSeen = false;
+    this.videoStartup = { started: performance.now() };
+    if (reconnecting) {
+      this.video.resetStream(this.displayIds);
+      this.qualityStats.clear();
+      this.decoderLimit = 0;
+      this.decoderQuietWindows = 0;
+    }
     this.initialVideoRefreshAttempts = 0;
     this.stopInitialVideoRefreshLoop();
     if (!reconnecting) {
@@ -420,9 +384,6 @@ export class WebSession {
       // COMPAT-002: Web client explicitly declares audio unsupported upon initial connect
       this.context.policy.disableAudio = true;
     }
-    this.video.setRenderQualityPreference(
-      normalizeRenderQualityPreference(context.imageQuality)
-    );
     this.state = 'connecting';
     this.events.emit({ name: 'conn_status', status: 'connecting' });
     try {
@@ -481,6 +442,8 @@ export class WebSession {
         throw new Error('Session is closed');
       }
       const isDirect = routeResult === 'direct';
+      this.videoStartup.verified = performance.now();
+      this.videoStartup.route = routeResult;
 
       this.state = 'connected';
       this.events.emit({ name: 'conn_status', status: 'connected' });
@@ -998,75 +961,6 @@ export class WebSession {
     this.sendMessage({ misc: { option: optionPayload } });
   }
 
-  setImageQuality(value: string, customQuality?: number, customFps?: number): void {
-    const renderQuality = normalizeRenderQualityPreference(value);
-    this.video.setCustomQualityTuning(customQuality, customFps);
-    this.video.setRenderQualityPreference(renderQuality);
-    if (!this.proto) {
-      return;
-    }
-    const option: Record<string, unknown> = {};
-    const quality = parseImageQuality(renderQuality);
-    if (quality !== null) {
-      option.imageQuality = quality;
-    }
-    if (renderQuality === 'custom' && typeof customQuality === 'number') {
-      option.customImageQuality = customQuality << 8;
-      if (typeof customFps === 'number') {
-        option.customFps = customFps;
-      }
-    } else if (renderQuality !== 'custom') {
-      // Keep behavior aligned with native client:
-      // switching out of custom quality restores non-custom FPS ceiling.
-      option.customFps = 30;
-    }
-    if (Object.keys(option).length > 0) {
-      this.sendOption(option);
-    }
-  }
-
-  setCustomImageQuality(value: number, customFps?: number): void {
-    this.video.setCustomQualityTuning(value, customFps);
-    if (!this.proto) {
-      return;
-    }
-    const option: Record<string, unknown> = {
-      customImageQuality: value << 8
-    };
-    if (typeof customFps === 'number') {
-      option.customFps = customFps;
-    }
-    this.sendOption(option);
-  }
-
-  setCustomFps(fps: number): void {
-    this.video.setCustomQualityTuning(undefined, fps);
-    if (!this.proto) {
-      return;
-    }
-    this.sendOption({ customFps: fps });
-  }
-
-  async changePreferCodec(preference: string, preferI444 = false): Promise<void> {
-    if (!this.proto) {
-      return;
-    }
-    const decoding = await this.ensureDecoding();
-    const prefer = normalizePreferCodec(preference, decoding);
-    this.sendOption({
-      supportedDecoding: {
-        abilityVp9: decoding.vp9 ? 1 : 0,
-        abilityH264: decoding.h264 ? 1 : 0,
-        abilityAv1: decoding.av1 ? 1 : 0,
-        abilityVp8: decoding.vp8 ? 1 : 0,
-        abilityH265: decoding.h265 ? 1 : 0,
-        prefer,
-        preferChroma: preferI444 ? Chroma.I444 : Chroma.I420
-      }
-    });
-    this.refreshVideo(this.currentDisplay);
-  }
-
   togglePrivacyMode(implKey: string, on: boolean): void {
     if (!this.proto) {
       return;
@@ -1449,20 +1343,12 @@ export class WebSession {
     }
   }
 
-  getPeerEncoding(): PeerEncoding {
-    return { ...this.peerEncoding };
-  }
-
   getPeerVersionNumber(): number {
     return this.peerVersionNumber;
   }
 
   supportsMultiUiSession(): boolean {
     return this.supportsMultiUi;
-  }
-
-  getDecoding(): DecodingAbility | undefined {
-    return this.decoding;
   }
 
   readRemoteDir(path: string, includeHidden: boolean): void {
@@ -1695,40 +1581,15 @@ export class WebSession {
   private async buildOptionMessage(): Promise<Record<string, unknown>> {
     const decoding = await this.ensureDecoding();
     const context = this.context;
-    const prefer = normalizePreferCodec(
-      context?.codecPreference ?? 'auto',
-      decoding
-    );
-    const preferChroma = context?.preferI444 === true ? Chroma.I444 : Chroma.I420;
     const option: Record<string, unknown> = {
       supportedDecoding: {
         abilityVp9: decoding.vp9 ? 1 : 0,
         abilityH264: decoding.h264 ? 1 : 0,
         abilityAv1: decoding.av1 ? 1 : 0,
         abilityVp8: decoding.vp8 ? 1 : 0,
-        abilityH265: decoding.h265 ? 1 : 0,
-        prefer,
-        preferChroma
+        abilityH265: decoding.h265 ? 1 : 0
       }
     };
-    const qualityName = normalizeRenderQualityPreference(context?.imageQuality ?? 'balanced');
-    const quality = parseImageQuality(qualityName);
-    if (quality !== null) {
-      option.imageQuality = quality;
-    }
-    if (qualityName === 'custom') {
-      const customFps =
-        Number.isFinite(context?.customFps) && Number(context?.customFps) > 0
-          ? Math.round(Number(context?.customFps))
-          : 60;
-      option.customFps = customFps;
-      const customQuality =
-        Number.isFinite(context?.customImageQuality) &&
-        Number(context?.customImageQuality) > 0
-          ? Math.round(Number(context?.customImageQuality))
-          : 100;
-      option.customImageQuality = customQuality << 8;
-    }
     const policy = context?.policy;
     if (policy) {
       option.disableKeyboard = boolOption(policy.disableKeyboard);
@@ -1747,7 +1608,7 @@ export class WebSession {
 
   private async ensureDecoding(): Promise<DecodingAbility> {
     if (!this.decoding) {
-      this.decoding = await detectDecoding();
+      this.decoding = await detectDecodingSupport();
     }
     return this.decoding;
   }
@@ -1770,6 +1631,7 @@ export class WebSession {
       return;
     }
     if (resp.peerInfo) {
+      this.videoStartup.authorized ??= performance.now();
       this.emitPeerInfo(resp.peerInfo as Record<string, unknown>);
     }
     if (resp.enableTrustedDevices !== undefined) {
@@ -1789,9 +1651,6 @@ export class WebSession {
     const version = this.peerInfoSnapshot.version;
     this.peerVersionNumber = getVersionNumber(version);
     this.supportsMultiUi = this.peerVersionNumber >= getVersionNumber('1.2.4');
-    if (pi.encoding !== undefined) {
-      this.peerEncoding = parsePeerEncoding(pi.encoding);
-    }
     if (Array.isArray(pi.displays)) {
       const parsedDisplays: NormalizedDisplay[] = pi.displays.map((d: any) => ({
           x: Number(d.x ?? 0),
@@ -1936,11 +1795,37 @@ export class WebSession {
     }
   }
 
+  private recordFirstVideoSubmission(): void {
+    const { started, verified, authorized, firstPacket, route } = this.videoStartup;
+    if (verified === undefined || authorized === undefined || firstPacket === undefined) {
+      return;
+    }
+    const end = performance.now();
+    const name = 'camellia.remote.video.startup';
+    if (performance.getEntriesByName(name, 'measure').length >= 64) {
+      performance.clearMeasures(name);
+    }
+    performance.measure(name, {
+      start: started,
+      end,
+      detail: {
+        route,
+        verifyMs: verified - started,
+        loginMs: authorized - verified,
+        firstPacketMs: firstPacket - authorized,
+        submitMs: end - firstPacket
+      }
+    });
+  }
+
   private handleVideoFrame(frame: Record<string, unknown>): void {
     const f = frame as any;
     const display = Number(f.display ?? 0);
     if (!this.shouldRenderDisplay(display)) {
       return;
+    }
+    if (this.videoStartup.authorized !== undefined) {
+      this.videoStartup.firstPacket ??= performance.now();
     }
     if (f.vp8s) {
       const frames = (f.vp8s as any).frames as Array<Record<string, unknown>>;
@@ -2949,9 +2834,6 @@ export class WebSession {
         start: payload.clientRecordStatus ? 'true' : 'false'
       });
     }
-    if (payload.supportedEncoding) {
-      this.peerEncoding = parsePeerEncoding(payload.supportedEncoding);
-    }
     if (payload.closeReason) {
       this.events.emit({
         name: 'msgbox',
@@ -3003,6 +2885,36 @@ export class WebSession {
     });
   }
 
+  private reportDecodePressure(fpsByDisplay: Record<string, number>): void {
+    if (!this.isVideoSession() || this.state !== 'connected') {
+      return;
+    }
+    let capacity: number | undefined;
+    for (const display of this.video.takeDecoderOverload()) {
+      const fps = fpsByDisplay[String(display)] ?? 0;
+      if (fps >= 4) {
+        const pacedFps = Math.min(120, Math.floor(fps * 0.8));
+        capacity = Math.min(capacity ?? pacedFps, pacedFps);
+      }
+    }
+    if (capacity !== undefined) {
+      this.decoderLimit = Math.min(this.decoderLimit || capacity, capacity);
+      this.decoderQuietWindows = 0;
+    } else if (this.decoderLimit > 0 && ++this.decoderQuietWindows >= 8) {
+      this.decoderQuietWindows = 0;
+      const nextLimit = Math.ceil(this.decoderLimit * 1.15);
+      if (nextLimit >= 120) {
+        this.decoderLimit = 0;
+        this.sendMessage({ misc: { autoAdjustFps: 0 } });
+      } else {
+        this.decoderLimit = nextLimit;
+      }
+    }
+    if (this.decoderLimit > 0) {
+      this.sendMessage({ misc: { autoAdjustFps: this.decoderLimit } });
+    }
+  }
+
   private updateQualityStats(
     display: number,
     codec: 'vp8' | 'vp9' | 'av1' | 'h264' | 'h265',
@@ -3021,6 +2933,10 @@ export class WebSession {
       return;
     }
     this.qualityTickTs = now;
+    if (elapsedMs > 5000) {
+      this.decoderLimit = 0;
+      this.decoderQuietWindows = 0;
+    }
 
     const fpsByDisplay: Record<string, number> = {};
     for (const id of this.displayIds) {
@@ -3043,6 +2959,7 @@ export class WebSession {
       fpsByDisplay['0'] = 0;
     }
 
+    this.reportDecodePressure(fpsByDisplay);
     const speed = `${((totalBytes * 1000) / elapsedMs / 1024).toFixed(2)}kB/s`;
     const event: any = {
       name: 'update_quality_status',
@@ -3492,195 +3409,6 @@ export class WebSession {
   }
 }
 
-const CODEC_CANDIDATES = {
-  vp9: ['vp09.00.10.08', 'vp09.01.10.08'],
-  av1: ['av01.0.08M.08', 'av01.0.04M.08'],
-  h264: ['avc1.42E01E', 'avc1.4D401E', 'avc1.64001F'],
-  h265: ['hvc1.1.6.L93.B0', 'hvc1.1.6.L120.B0', 'hev1.1.6.L93.B0', 'hev1.1.6.L120.B0']
-} as const;
-
-const CODEC_MEDIA_TYPES = {
-  vp9: ['video/webm; codecs="vp09.00.10.08"', 'video/webm; codecs="vp09.01.10.08"'],
-  av1: ['video/mp4; codecs="av01.0.08M.08"', 'video/webm; codecs="av01.0.08M.08"'],
-  h264: [
-    'video/mp4; codecs="avc1.42E01E"',
-    'video/mp4; codecs="avc1.4D401E"',
-    'video/mp4; codecs="avc1.64001F"'
-  ],
-  h265: ['video/mp4; codecs="hvc1.1.6.L93.B0"', 'video/mp4; codecs="hev1.1.6.L93.B0"']
-} as const;
-
-function emptyCodecProbe(): CodecProbe {
-  return {
-    supported: false,
-    smooth: false,
-    powerEfficient: false,
-    hardwareLikely: false
-  };
-}
-
-async function detectCodecSupport(
-  candidates: readonly string[]
-): Promise<{ supported: boolean; hardwareLikely: boolean }> {
-  if (typeof VideoDecoder === 'undefined') {
-    return { supported: false, hardwareLikely: false };
-  }
-  for (const codec of candidates) {
-    try {
-      const preferHardware = await VideoDecoder.isConfigSupported({
-        codec,
-        optimizeForLatency: true,
-        hardwareAcceleration: 'prefer-hardware'
-      });
-      if (preferHardware.supported) {
-        return { supported: true, hardwareLikely: true };
-      }
-    } catch {
-      // ignore and fallback
-    }
-    try {
-      const supported = await VideoDecoder.isConfigSupported({
-        codec,
-        optimizeForLatency: true
-      });
-      if (supported.supported) {
-        return { supported: true, hardwareLikely: false };
-      }
-    } catch {
-      // ignore
-    }
-  }
-  return { supported: false, hardwareLikely: false };
-}
-
-async function detectMediaDecodingInfo(mediaTypes: readonly string[]): Promise<{
-  smooth: boolean;
-  powerEfficient: boolean;
-}> {
-  const mediaCapabilities =
-    typeof navigator !== 'undefined' && 'mediaCapabilities' in navigator
-      ? navigator.mediaCapabilities
-      : undefined;
-  if (!mediaCapabilities || typeof mediaCapabilities.decodingInfo !== 'function') {
-    return { smooth: false, powerEfficient: false };
-  }
-  let smooth = false;
-  let powerEfficient = false;
-  for (const contentType of mediaTypes) {
-    try {
-      const info = await mediaCapabilities.decodingInfo({
-        type: 'file',
-        video: {
-          contentType,
-          width: 1920,
-          height: 1080,
-          bitrate: 4_000_000,
-          framerate: 30
-        }
-      });
-      if (!info.supported) {
-        continue;
-      }
-      smooth = smooth || Boolean(info.smooth);
-      powerEfficient = powerEfficient || Boolean(info.powerEfficient);
-      if (smooth && powerEfficient) {
-        break;
-      }
-    } catch {
-      // ignore
-    }
-  }
-  return { smooth, powerEfficient };
-}
-
-async function detectCodecProbe(
-  candidates: readonly string[],
-  mediaTypes: readonly string[]
-): Promise<CodecProbe> {
-  const support = await detectCodecSupport(candidates);
-  if (!support.supported) {
-    return emptyCodecProbe();
-  }
-  const mediaInfo = await detectMediaDecodingInfo(mediaTypes);
-  return {
-    supported: true,
-    smooth: mediaInfo.smooth,
-    powerEfficient: mediaInfo.powerEfficient,
-    hardwareLikely: support.hardwareLikely
-  };
-}
-
-function pickAutoPreferCodec(
-  probes: DecodingAbility['probes']
-): SupportedDecodingPreferCodec {
-  const h265 = probes.h265;
-  if (h265.supported && (h265.hardwareLikely || h265.smooth || h265.powerEfficient)) {
-    return SupportedDecodingPreferCodec.H265;
-  }
-  const h264 = probes.h264;
-  if (h264.supported && (h264.hardwareLikely || h264.smooth || h264.powerEfficient)) {
-    return SupportedDecodingPreferCodec.H264;
-  }
-  const vp9 = probes.vp9;
-  if (vp9.supported && (vp9.hardwareLikely || vp9.smooth || vp9.powerEfficient)) {
-    return SupportedDecodingPreferCodec.VP9;
-  }
-  const av1 = probes.av1;
-  if (av1.supported && (av1.hardwareLikely || av1.powerEfficient)) {
-    return SupportedDecodingPreferCodec.AV1;
-  }
-  if (h265.supported) {
-    return SupportedDecodingPreferCodec.H265;
-  }
-  if (h264.supported) {
-    return SupportedDecodingPreferCodec.H264;
-  }
-  if (vp9.supported) {
-    return SupportedDecodingPreferCodec.VP9;
-  }
-  if (av1.supported) {
-    return SupportedDecodingPreferCodec.AV1;
-  }
-  return SupportedDecodingPreferCodec.Auto;
-}
-
-async function detectDecoding(): Promise<DecodingAbility> {
-  const base = await detectDecodingSupport();
-  if (typeof VideoDecoder === 'undefined') {
-    const probes = {
-      vp9: emptyCodecProbe(),
-      av1: emptyCodecProbe(),
-      h264: emptyCodecProbe(),
-      h265: emptyCodecProbe()
-    };
-    return {
-      vp8: base.vp8,
-      vp9: base.vp9,
-      av1: base.av1,
-      h264: base.h264,
-      h265: base.h265,
-      autoPrefer: SupportedDecodingPreferCodec.Auto,
-      probes
-    };
-  }
-  const [vp9, av1, h264, h265] = await Promise.all([
-    detectCodecProbe(CODEC_CANDIDATES.vp9, CODEC_MEDIA_TYPES.vp9),
-    detectCodecProbe(CODEC_CANDIDATES.av1, CODEC_MEDIA_TYPES.av1),
-    detectCodecProbe(CODEC_CANDIDATES.h264, CODEC_MEDIA_TYPES.h264),
-    detectCodecProbe(CODEC_CANDIDATES.h265, CODEC_MEDIA_TYPES.h265)
-  ]);
-  const probes = { vp9, av1, h264, h265 };
-  return {
-    vp8: base.vp8,
-    vp9: base.vp9 || vp9.supported,
-    av1: base.av1 || av1.supported,
-    h264: base.h264 || h264.supported,
-    h265: base.h265 || h265.supported,
-    autoPrefer: pickAutoPreferCodec(probes),
-    probes
-  };
-}
-
 const ControlKey = {
   Alt: 1,
   Backspace: 2,
@@ -3877,68 +3605,6 @@ function normalizeButtons(value: unknown): number {
     }
   }
   return 0;
-}
-
-function parseImageQuality(value: string): ImageQuality | null {
-  switch (value) {
-    case 'low':
-      return ImageQuality.Low;
-    case 'balanced':
-      return ImageQuality.Balanced;
-    case 'best':
-      return ImageQuality.Best;
-    default:
-      return null;
-  }
-}
-
-function normalizeRenderQualityPreference(value: unknown): RenderQualityPreference {
-  switch (String(value ?? '').trim().toLowerCase()) {
-    case 'low':
-      return 'low';
-    case 'best':
-      return 'best';
-    case 'custom':
-      return 'custom';
-    default:
-      return 'balanced';
-  }
-}
-
-function normalizePreferCodec(
-  value: string,
-  decoding: DecodingAbility
-): SupportedDecodingPreferCodec {
-  const normalized = value.trim().toLowerCase();
-  switch (normalized) {
-    case 'auto':
-      return decoding.autoPrefer;
-    case 'vp9':
-      return decoding.vp9 ? SupportedDecodingPreferCodec.VP9 : SupportedDecodingPreferCodec.Auto;
-    case 'h264':
-      return decoding.h264 ? SupportedDecodingPreferCodec.H264 : SupportedDecodingPreferCodec.Auto;
-    case 'av1':
-      return decoding.av1 ? SupportedDecodingPreferCodec.AV1 : SupportedDecodingPreferCodec.Auto;
-    case 'vp8':
-      return decoding.vp8 ? SupportedDecodingPreferCodec.VP8 : SupportedDecodingPreferCodec.Auto;
-    case 'h265':
-      return decoding.h265 ? SupportedDecodingPreferCodec.H265 : SupportedDecodingPreferCodec.Auto;
-    default:
-      return SupportedDecodingPreferCodec.Auto;
-  }
-}
-
-function parsePeerEncoding(value: unknown): PeerEncoding {
-  if (!value || typeof value !== 'object') {
-    return {};
-  }
-  const enc = value as Record<string, unknown>;
-  return {
-    vp8: Boolean(enc.vp8),
-    av1: Boolean(enc.av1),
-    h264: Boolean(enc.h264),
-    h265: Boolean(enc.h265)
-  };
 }
 
 function permissionName(value: unknown): string | null {

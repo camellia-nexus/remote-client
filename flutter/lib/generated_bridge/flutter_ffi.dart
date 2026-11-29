@@ -310,19 +310,6 @@ Future<void> sessionSetEdgeScrollEdgeThickness({
   value: value,
 );
 
-Future<String?> sessionGetImageQuality({required UuidValue sessionId}) =>
-    RustLib.instance.api.crateFlutterFfiSessionGetImageQuality(
-      sessionId: sessionId,
-    );
-
-Future<void> sessionSetImageQuality({
-  required UuidValue sessionId,
-  required String value,
-}) => RustLib.instance.api.crateFlutterFfiSessionSetImageQuality(
-  sessionId: sessionId,
-  value: value,
-);
-
 Future<String?> sessionGetKeyboardMode({required UuidValue sessionId}) =>
     RustLib.instance.api.crateFlutterFfiSessionGetKeyboardMode(
       sessionId: sessionId,
@@ -378,34 +365,12 @@ Future<void> sessionSetUseAllMyDisplaysForTheRemoteSession({
       value: value,
     );
 
-Future<Int32List?> sessionGetCustomImageQuality({
-  required UuidValue sessionId,
-}) => RustLib.instance.api.crateFlutterFfiSessionGetCustomImageQuality(
-  sessionId: sessionId,
-);
-
 bool sessionIsKeyboardModeSupported({
   required UuidValue sessionId,
   required String mode,
 }) => RustLib.instance.api.crateFlutterFfiSessionIsKeyboardModeSupported(
   sessionId: sessionId,
   mode: mode,
-);
-
-Future<void> sessionSetCustomImageQuality({
-  required UuidValue sessionId,
-  required int value,
-}) => RustLib.instance.api.crateFlutterFfiSessionSetCustomImageQuality(
-  sessionId: sessionId,
-  value: value,
-);
-
-Future<void> sessionSetCustomFps({
-  required UuidValue sessionId,
-  required int fps,
-}) => RustLib.instance.api.crateFlutterFfiSessionSetCustomFps(
-  sessionId: sessionId,
-  fps: fps,
 );
 
 Future<int?> sessionGetTrackpadSpeed({required UuidValue sessionId}) => RustLib
@@ -1414,16 +1379,6 @@ String sessionGetConnSessionId({required UuidValue sessionId}) => RustLib
     .instance
     .api
     .crateFlutterFfiSessionGetConnSessionId(sessionId: sessionId);
-
-Future<String> sessionAlternativeCodecs({required UuidValue sessionId}) =>
-    RustLib.instance.api.crateFlutterFfiSessionAlternativeCodecs(
-      sessionId: sessionId,
-    );
-
-Future<void> sessionChangePreferCodec({required UuidValue sessionId}) => RustLib
-    .instance
-    .api
-    .crateFlutterFfiSessionChangePreferCodec(sessionId: sessionId);
 
 Future<void> sessionOnWaitingForImageDialogShow({
   required UuidValue sessionId,

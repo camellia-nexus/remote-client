@@ -404,23 +404,6 @@ class RustdeskImpl {
     );
   }
 
-  Future<String?> sessionGetImageQuality({
-    required UuidValue sessionId,
-    dynamic hint,
-  }) {
-    return Future(() => js.context.callMethod('getByName', ['image_quality']));
-  }
-
-  Future<void> sessionSetImageQuality({
-    required UuidValue sessionId,
-    required String value,
-    dynamic hint,
-  }) {
-    return Future(
-      () => js.context.callMethod('setByName', ['image_quality', value]),
-    );
-  }
-
   Future<String?> sessionGetKeyboardMode({
     required UuidValue sessionId,
     dynamic hint,
@@ -517,26 +500,6 @@ class RustdeskImpl {
     );
   }
 
-  Future<Int32List?> sessionGetCustomImageQuality({
-    required UuidValue sessionId,
-    dynamic hint,
-  }) {
-    try {
-      return Future(
-        () => Int32List.fromList([
-          int.parse(
-            js.context.callMethod('getByName', [
-              'option:session',
-              'custom_image_quality',
-            ]),
-          ),
-        ]),
-      );
-    } catch (e) {
-      return Future.value(null);
-    }
-  }
-
   bool sessionIsKeyboardModeSupported({
     required UuidValue sessionId,
     required String mode,
@@ -551,26 +514,6 @@ class RustdeskImpl {
 
   bool sessionIsMultiUiSession({required UuidValue sessionId, dynamic hint}) {
     return false;
-  }
-
-  Future<void> sessionSetCustomImageQuality({
-    required UuidValue sessionId,
-    required int value,
-    dynamic hint,
-  }) {
-    return Future(
-      () => js.context.callMethod('setByName', ['custom_image_quality', value]),
-    );
-  }
-
-  Future<void> sessionSetCustomFps({
-    required UuidValue sessionId,
-    required int fps,
-    dynamic hint,
-  }) {
-    return Future(
-      () => js.context.callMethod('setByName', ['custom-fps', fps]),
-    );
   }
 
   Future<void> sessionLockScreen({required UuidValue sessionId, dynamic hint}) {
@@ -1689,24 +1632,6 @@ class RustdeskImpl {
   }) {
     return Future(
       () => js.context.callMethod('setByName', ['send_note', note]),
-    );
-  }
-
-  Future<String> sessionAlternativeCodecs({
-    required UuidValue sessionId,
-    dynamic hint,
-  }) {
-    return Future(
-      () => js.context.callMethod('getByName', ['alternative_codecs']),
-    );
-  }
-
-  Future<void> sessionChangePreferCodec({
-    required UuidValue sessionId,
-    dynamic hint,
-  }) {
-    return Future(
-      () => js.context.callMethod('setByName', ['change_prefer_codec']),
     );
   }
 

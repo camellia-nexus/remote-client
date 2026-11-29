@@ -3,8 +3,8 @@ use camellia_remote_protocol::whoami;
 use camellia_remote_protocol::{
     allow_err,
     anyhow::bail,
-    config::Config,
-    config::{self, RENDEZVOUS_PORT},
+    config::{self, Config, RENDEZVOUS_PORT},
+    crypto::sign,
     log,
     protobuf::Message as _,
     rendezvous_proto::*,
@@ -16,11 +16,16 @@ use camellia_remote_protocol::{
 };
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs, UdpSocket},
-    sync::Arc,
-    time::Instant,
+    sync::{
+        atomic::{AtomicU16, Ordering},
+        Arc,
+    },
+    time::{Duration, Instant},
 };
+
+pub(super) mod mdns;
 
 type Message = RendezvousMessage;
 
@@ -38,6 +43,129 @@ pub const MAX_PLATFORM_LEN: usize = 32;
 lazy_static::lazy_static! {
     static ref DISCOVERY_MANAGER: std::sync::Mutex<Option<Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>>> =
         std::sync::Mutex::new(None);
+}
+
+const ENDPOINT_TTL: Duration = Duration::from_secs(120);
+const MAX_ENDPOINTS_PER_PEER: usize = 4;
+const DISCOVERY_NONCE_LEN: usize = 16;
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct LanEndpoint {
+    pub addr: SocketAddr,
+    pub key: sign::PublicKey,
+}
+
+struct PeerDiscoveryResult {
+    peer: config::DiscoveryPeer,
+    endpoint: Option<LanEndpoint>,
+}
+
+type DiscoveredEndpoints = HashMap<String, Vec<LanEndpoint>>;
+
+static DIRECT_LISTEN_PORT: AtomicU16 = AtomicU16::new(0);
+static LAN_ENDPOINTS: std::sync::Mutex<Option<(Instant, DiscoveredEndpoints)>> =
+    std::sync::Mutex::new(None);
+
+pub(crate) fn set_direct_listen_port(port: u16) {
+    DIRECT_LISTEN_PORT.store(port, Ordering::Relaxed);
+}
+
+#[cfg(not(target_os = "ios"))]
+fn direct_advertisement() -> String {
+    let port = DIRECT_LISTEN_PORT.load(Ordering::Relaxed);
+    if port == 0 || !crate::hbbs_http::sync::incoming_connections_allowed() {
+        return String::new();
+    }
+    let (_, key) = Config::get_key_pair();
+    if key.len() != sign::PUBLICKEYBYTES {
+        return String::new();
+    }
+    format!("direct:{port}:{}", crate::encode64(key))
+}
+
+fn parse_direct_advertisement(meta: &str, source: SocketAddr) -> Option<LanEndpoint> {
+    let (port, key) = meta.strip_prefix("direct:")?.split_once(':')?;
+    let port: u16 = port.parse().ok()?;
+    if port == 0
+        || key.len() != 44
+        || source.ip().is_unspecified()
+        || source.ip().is_multicast()
+        || source.ip().is_loopback()
+    {
+        return None;
+    }
+    let key = sign::PublicKey::from_slice(&crate::decode64(key).ok()?)?;
+    Some(LanEndpoint {
+        addr: SocketAddr::new(source.ip(), port),
+        key,
+    })
+}
+
+pub(crate) fn endpoints_for(id: &str) -> Vec<LanEndpoint> {
+    let state = LAN_ENDPOINTS.lock().unwrap();
+    state
+        .as_ref()
+        .filter(|(observed_at, _)| observed_at.elapsed() <= ENDPOINT_TTL)
+        .and_then(|(_, endpoints)| endpoints.get(id))
+        .cloned()
+        .unwrap_or_default()
+}
+
+pub(crate) fn endpoint_for_address(address: SocketAddr) -> Option<(String, LanEndpoint)> {
+    let state = LAN_ENDPOINTS.lock().unwrap();
+    let (_, endpoints) = state
+        .as_ref()
+        .filter(|(observed_at, _)| observed_at.elapsed() <= ENDPOINT_TTL)?;
+    let mut matches = endpoints.iter().flat_map(|(id, endpoints)| {
+        endpoints
+            .iter()
+            .filter(move |endpoint| endpoint.addr == address)
+            .map(move |endpoint| (id, endpoint))
+    });
+    let (id, endpoint) = matches.next()?;
+    matches
+        .next()
+        .is_none()
+        .then(|| (id.clone(), endpoint.clone()))
+}
+
+pub(crate) fn allow_plaintext_video() -> bool {
+    let key = config::keys::OPTION_ALLOW_LAN_VIDEO_PLAINTEXT;
+    Config::get_option(key) == "Y"
+}
+
+#[cfg(target_os = "ios")]
+pub(crate) fn same_link_media_endpoint(_local: SocketAddr, _peer: SocketAddr) -> bool {
+    false
+}
+
+#[cfg(not(target_os = "ios"))]
+pub(crate) fn same_link_media_endpoint(local: SocketAddr, peer: SocketAddr) -> bool {
+    use default_net::interface::InterfaceType;
+    let (IpAddr::V4(local), IpAddr::V4(peer)) =
+        (local.ip().to_canonical(), peer.ip().to_canonical())
+    else {
+        return false;
+    };
+    let local_address = |ip: Ipv4Addr| ip.is_private() || ip.is_link_local();
+    if local == peer || !local_address(local) || !local_address(peer) || Config::is_proxy() {
+        return false;
+    }
+    default_net::get_interfaces().iter().any(|interface| {
+        matches!(
+            interface.if_type,
+            InterfaceType::Ethernet
+                | InterfaceType::GigabitEthernet
+                | InterfaceType::FastEthernetT
+                | InterfaceType::FastEthernetFx
+                | InterfaceType::Wireless80211
+        ) && interface.ipv4.iter().any(|subnet| {
+            let mask = u32::from(subnet.netmask);
+            subnet.addr == local
+                && subnet.prefix_len > 0
+                && u32::from(local) & mask == u32::from(peer) & mask
+        })
+    })
 }
 
 pub fn is_discovering() -> bool {
@@ -69,6 +197,13 @@ pub(super) fn start_listening() -> ResultType<()> {
                 match msg_in.union {
                     Some(rendezvous_message::Union::PeerDiscovery(p)) => {
                         if p.cmd == "ping"
+                            && p.misc.len() == 24
+                            && crate::decode64(&p.misc)
+                                .is_ok_and(|value| value.len() == DISCOVERY_NONCE_LEN)
+                            && !config::option2bool(
+                                "stop-service",
+                                &Config::get_option("stop-service"),
+                            )
                             && config::option2bool(
                                 "enable-lan-discovery",
                                 &Config::get_option("enable-lan-discovery"),
@@ -92,6 +227,7 @@ pub(super) fn start_listening() -> ResultType<()> {
                                     hostname,
                                     username: crate::platform::get_active_username(),
                                     platform: whoami::platform().to_string(),
+                                    misc: format!("{}|{}", p.misc, direct_advertisement()),
                                     ..Default::default()
                                 };
                                 msg_out.set_peer_discovery(peer);
@@ -152,15 +288,8 @@ pub fn discover() -> ResultType<()> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn discover_impl() -> ResultType<()> {
-    let sockets = match send_query() {
-        Ok(s) => s,
-        Err(e) => {
-            log::warn!("LAN discovery query failed: {}", e);
-            return Ok(());
-        }
-    };
     let deadline = Instant::now() + DISCOVERY_DEADLINE;
-    let (rx, worker_handles) = spawn_wait_responses(sockets, deadline);
+    let (rx, worker_handles) = spawn_wait_responses(send_query(), deadline);
 
     // Drain and process responses directly on current thread to prevent bounded channel deadlock
     if let Err(e) = handle_received_peers(rx).await {
@@ -296,7 +425,7 @@ fn create_broadcast_sockets() -> Vec<UdpSocket> {
     sockets
 }
 
-fn send_query() -> ResultType<Vec<UdpSocket>> {
+fn send_query() -> ResultType<(Vec<UdpSocket>, String)> {
     let sockets = create_broadcast_sockets();
     if sockets.is_empty() {
         log::warn!("Found no bindable ipv4 addresses for LAN discovery");
@@ -315,9 +444,13 @@ fn send_query() -> ResultType<Vec<UdpSocket>> {
     // We can use the mac address to identify the device.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let id = "".to_owned();
+    let nonce = crate::encode64(camellia_remote_protocol::rand::random::<
+        [u8; DISCOVERY_NONCE_LEN],
+    >());
     let peer = PeerDiscovery {
         cmd: "ping".to_owned(),
         id,
+        misc: nonce.clone(),
         ..Default::default()
     };
     msg_out.set_peer_discovery(peer);
@@ -329,13 +462,14 @@ fn send_query() -> ResultType<Vec<UdpSocket>> {
         }
     }
     log::info!("discover ping sent");
-    Ok(sockets)
+    Ok((sockets, nonce))
 }
 
 fn wait_response(
     socket: UdpSocket,
     deadline: Instant,
-    tx: Sender<config::DiscoveryPeer>,
+    nonce: &str,
+    tx: Sender<PeerDiscoveryResult>,
 ) -> ResultType<()> {
     let local_addr = socket.local_addr();
     let try_get_ip_by_peer = match local_addr.as_ref() {
@@ -369,6 +503,12 @@ fn wait_response(
                 match msg_in.union {
                     Some(rendezvous_message::Union::PeerDiscovery(p)) => {
                         if p.cmd == "pong" {
+                            let Some((reply_nonce, advertisement)) = p.misc.split_once('|') else {
+                                continue;
+                            };
+                            if reply_nonce != nonce {
+                                continue;
+                            }
                             if !crate::common::is_valid_untrusted_peer_id(&p.id)
                                 || p.id.len() > MAX_PEER_ID_LEN
                             {
@@ -414,13 +554,21 @@ fn wait_response(
                             {
                                 let discovery_peer = config::DiscoveryPeer {
                                     id: p.id,
-                                    ip_mac: HashMap::from([(addr.ip().to_string(), peer_mac)]),
+                                    ip_mac: if peer_mac.is_empty() {
+                                        HashMap::new()
+                                    } else {
+                                        HashMap::from([(addr.ip().to_string(), peer_mac)])
+                                    },
                                     username,
                                     hostname,
                                     platform,
                                     online: true,
                                 };
-                                let _ = tx.blocking_send(discovery_peer);
+                                let endpoint = parse_direct_advertisement(advertisement, addr);
+                                let _ = tx.blocking_send(PeerDiscoveryResult {
+                                    peer: discovery_peer,
+                                    endpoint,
+                                });
                             }
                         }
                     }
@@ -433,18 +581,35 @@ fn wait_response(
 }
 
 fn spawn_wait_responses(
-    sockets: Vec<UdpSocket>,
+    query: ResultType<(Vec<UdpSocket>, String)>,
     deadline: Instant,
 ) -> (
-    Receiver<config::DiscoveryPeer>,
+    Receiver<PeerDiscoveryResult>,
     Vec<std::thread::JoinHandle<()>>,
 ) {
-    let (tx, rx) = channel::<config::DiscoveryPeer>(DISCOVERY_CHANNEL_CAPACITY);
-    let mut handles = Vec::with_capacity(sockets.len());
+    let (tx, rx) = channel::<PeerDiscoveryResult>(DISCOVERY_CHANNEL_CAPACITY);
+    let mut handles = Vec::new();
+    let tx_mdns = tx.clone();
+    match crate::threading::spawn_named("lan-discover-mdns", move || {
+        if let Err(error) = mdns::browse(deadline, tx_mdns) {
+            log::debug!("LAN DNS-SD browse unavailable: {error}");
+        }
+    }) {
+        Ok(handle) => handles.push(handle),
+        Err(error) => log::warn!("Could not start LAN DNS-SD browse: {error}"),
+    }
+    let (sockets, nonce) = match query {
+        Ok(query) => query,
+        Err(error) => {
+            log::debug!("LAN broadcast query unavailable: {error}");
+            return (rx, handles);
+        }
+    };
     for socket in sockets {
         let tx_clone = tx.clone();
+        let nonce = nonce.clone();
         match crate::threading::spawn_named("lan-discover-response", move || {
-            allow_err!(wait_response(socket, deadline, tx_clone));
+            allow_err!(wait_response(socket, deadline, &nonce, tx_clone));
         }) {
             Ok(handle) => handles.push(handle),
             Err(error) => {
@@ -458,7 +623,7 @@ fn spawn_wait_responses(
     (rx, handles)
 }
 
-async fn handle_received_peers(mut rx: Receiver<config::DiscoveryPeer>) -> ResultType<()> {
+async fn handle_received_peers(mut rx: Receiver<PeerDiscoveryResult>) -> ResultType<()> {
     let mut peer_map: HashMap<String, config::DiscoveryPeer> =
         HashMap::with_capacity(MAX_DISCOVERED_PEERS);
 
@@ -467,7 +632,9 @@ async fn handle_received_peers(mut rx: Receiver<config::DiscoveryPeer>) -> Resul
         peer_map.insert(peer.id.clone(), peer);
     }
 
-    while let Some(peer) = rx.recv().await {
+    let mut endpoints = DiscoveredEndpoints::new();
+    let mut peers_with_mac = HashSet::new();
+    while let Some(PeerDiscoveryResult { peer, endpoint }) = rx.recv().await {
         if peer_map.len() >= MAX_DISCOVERED_PEERS && !peer_map.contains_key(&peer.id) {
             // Evict an offline peer first to allow newly discovered online peers
             if let Some(offline_id) =
@@ -486,9 +653,24 @@ async fn handle_received_peers(mut rx: Receiver<config::DiscoveryPeer>) -> Resul
             }
         }
 
+        if let Some(endpoint) = endpoint {
+            let entries = endpoints.entry(peer.id.clone()).or_default();
+            let family_count = entries
+                .iter()
+                .filter(|other| other.addr.is_ipv4() == endpoint.addr.is_ipv4())
+                .count();
+            if family_count < MAX_ENDPOINTS_PER_PEER / 2 && !entries.contains(&endpoint) {
+                entries.push(endpoint);
+            }
+        }
         match peer_map.get_mut(&peer.id) {
             Some(existing) => {
-                existing.ip_mac.extend(peer.ip_mac);
+                if !peer.ip_mac.is_empty() {
+                    if peers_with_mac.insert(peer.id) {
+                        existing.ip_mac.clear();
+                    }
+                    existing.ip_mac.extend(peer.ip_mac);
+                }
                 existing.online = true;
                 if !peer.username.is_empty() {
                     existing.username = peer.username;
@@ -501,11 +683,15 @@ async fn handle_received_peers(mut rx: Receiver<config::DiscoveryPeer>) -> Resul
                 }
             }
             None => {
+                if !peer.ip_mac.is_empty() {
+                    peers_with_mac.insert(peer.id.clone());
+                }
                 peer_map.insert(peer.id.clone(), peer);
             }
         }
     }
 
+    *LAN_ENDPOINTS.lock().unwrap() = Some((Instant::now(), endpoints));
     let mut peers: Vec<config::DiscoveryPeer> = peer_map.into_values().collect();
     peers.sort_by(|a, b| b.online.cmp(&a.online));
     config::LanPeers::store(&peers);

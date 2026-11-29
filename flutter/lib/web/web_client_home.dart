@@ -9,7 +9,6 @@ import 'package:camellia_remote_app/common/widgets/autocomplete.dart';
 import 'package:camellia_remote_app/common/widgets/brand_shell.dart';
 import 'package:camellia_remote_app/common/widgets/login.dart';
 import 'package:camellia_remote_app/common/widgets/peer_tab_page.dart';
-import 'package:camellia_remote_app/consts.dart';
 import 'package:camellia_remote_app/models/peer_model.dart';
 import 'package:camellia_remote_app/models/state_model.dart';
 import 'package:camellia_remote_app/ui/camellia_design.dart';
@@ -304,35 +303,11 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
   }
 
   Future<void> _openBrowserCapabilitiesSheet() {
-    var codecPref = bind.mainGetUserDefaultOption(key: kOptionCodecPreference);
-    if (!const {
-      'auto',
-      'vp8',
-      'vp9',
-      'av1',
-      'h264',
-      'h265',
-    }.contains(codecPref)) {
-      codecPref = 'auto';
-    }
-    var qualityPref = bind.mainGetUserDefaultOption(key: kOptionImageQuality);
-    if (!const {
-      kRemoteImageQualityBest,
-      kRemoteImageQualityBalanced,
-      kRemoteImageQualityLow,
-    }.contains(qualityPref)) {
-      qualityPref = kRemoteImageQualityBalanced;
-    }
-
     return showGlassBottomSheet<void>(
       context: context,
       title: translate('Browser Session Controls'),
       builder: (_) => StatefulBuilder(
         builder: (sheetCtx, setSheetState) {
-          final theme = Theme.of(sheetCtx);
-          final tokens =
-              theme.extension<AppDesignTokens>() ?? MyTheme.tokens(sheetCtx);
-
           return ConstrainedBox(
             constraints: BoxConstraints(
               maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.78,
@@ -361,96 +336,6 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
                             : translate('Windowed session mode'),
                       );
                     },
-                  ),
-                ),
-                const SizedBox(height: 10),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: tokens.surfaceContainer.withValues(alpha: 0.72),
-                    borderRadius: BorderRadius.circular(CamelliaRadius.control),
-                    border: Border.all(
-                      color: tokens.border.withValues(alpha: 0.85),
-                      width: 0.85,
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          translate('Default Image Quality'),
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        GlassSegmentedControl<String>(
-                          compact: true,
-                          expand: true,
-                          selected: qualityPref,
-                          items: [
-                            GlassSegmentItem(
-                              value: kRemoteImageQualityBest,
-                              label: translate('Good image quality'),
-                            ),
-                            GlassSegmentItem(
-                              value: kRemoteImageQualityBalanced,
-                              label: translate('Balanced'),
-                            ),
-                            GlassSegmentItem(
-                              value: kRemoteImageQualityLow,
-                              label: translate('Optimize reaction time'),
-                            ),
-                          ],
-                          onChanged: (next) async {
-                            setSheetState(() => qualityPref = next);
-                            await bind.mainSetUserDefaultOption(
-                              key: kOptionImageQuality,
-                              value: next,
-                            );
-                            if (mounted) setState(() {});
-                          },
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          translate('Default Codec'),
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        GlassSegmentedControl<String>(
-                          compact: true,
-                          expand: true,
-                          selected: codecPref,
-                          items: [
-                            GlassSegmentItem(
-                              value: 'auto',
-                              label: translate('Auto'),
-                            ),
-                            const GlassSegmentItem(value: 'vp9', label: 'VP9'),
-                            const GlassSegmentItem(value: 'av1', label: 'AV1'),
-                            const GlassSegmentItem(
-                              value: 'h264',
-                              label: 'H264',
-                            ),
-                            const GlassSegmentItem(
-                              value: 'h265',
-                              label: 'H265',
-                            ),
-                          ],
-                          onChanged: (next) async {
-                            setSheetState(() => codecPref = next);
-                            await bind.mainSetUserDefaultOption(
-                              key: kOptionCodecPreference,
-                              value: next,
-                            );
-                            if (mounted) setState(() {});
-                          },
-                        ),
-                      ],
-                    ),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -1334,11 +1219,6 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
     final tokens =
         theme.extension<AppDesignTokens>() ?? MyTheme.tokens(context);
     final idDisplay = _myId.isEmpty ? '—' : _myId;
-    final codecRaw = bind.mainGetUserDefaultOption(key: kOptionCodecPreference);
-    final codecLabel = codecRaw.isEmpty || codecRaw == 'auto'
-        ? translate('Auto')
-        : codecRaw.toUpperCase();
-
     return GlassCard(
       title: translate('Session status'),
       subtitle: translate('Encrypted browser control node'),
@@ -1432,14 +1312,6 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
                 tone: _fullscreenPreferred
                     ? GlassBadgeTone.brand
                     : GlassBadgeTone.neutral,
-                compact: true,
-                onTap: _openBrowserCapabilitiesSheet,
-              ),
-              GlassBadge(
-                label: '${translate('Codec')}: $codecLabel',
-                icon: Icons.video_settings_outlined,
-                tone: GlassBadgeTone.neutral,
-                tabularNums: true,
                 compact: true,
                 onTap: _openBrowserCapabilitiesSheet,
               ),

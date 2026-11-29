@@ -2536,12 +2536,12 @@ void msgBox(
   int? submitTimeout,
 }) {
   dialogManager.dismissAll();
-  if (type.contains('insecure-connection')) {
+  if (type == 'verify-lan-fingerprint') {
     Future<void> closeSession() async {
       await bind.sessionSetCommon(
         sessionId: sessionId,
-        key: 'continue-insecure-connection',
-        value: 'N',
+        key: 'confirm-lan-peer-fingerprint',
+        value: '',
       );
       dialogManager.dismissAll();
       closeConnection();
@@ -2551,8 +2551,8 @@ void msgBox(
       unawaited(
         bind.sessionSetCommon(
           sessionId: sessionId,
-          key: 'continue-insecure-connection',
-          value: 'Y',
+          key: 'confirm-lan-peer-fingerprint',
+          value: text,
         ),
       );
       dialogManager.dismissAll();
@@ -2561,13 +2561,26 @@ void msgBox(
     dialogManager.show(
       (setState, close, context) => CustomAlertDialog(
         title: ModernDialogHeader.warning(
-          title: translate(title.isNotEmpty ? title : 'Security Warning'),
+          title: translate(title),
           onClose: closeSession,
         ),
-        content: SelectionArea(child: msgboxContent(type, '', text)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(translate('lan_fingerprint_verification_tip')),
+            const SizedBox(height: 12),
+            SelectableText(
+              text,
+              style: CamelliaTypography.tabular(
+                Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+          ],
+        ),
         actions: [
-          dialogButton('Continue', onPressed: continueSession, isOutline: true),
-          dialogButton('Disconnect', onPressed: closeSession),
+          dialogButton('Disconnect', onPressed: closeSession, isOutline: true),
+          dialogButton('Fingerprint matches', onPressed: continueSession),
         ],
         onSubmit: closeSession,
         onCancel: closeSession,
@@ -3120,6 +3133,20 @@ class AccessibilityListener extends StatelessWidget {
       child: child,
     );
   }
+}
+
+Future<bool> ensureLocalNetworkPermission() async {
+  if (!isAndroid) return true;
+  try {
+    final granted = await const MethodChannel('mChannel').invokeMethod<bool>(
+      'request_local_network_permission',
+    );
+    if (granted == true) return true;
+  } on PlatformException catch (error) {
+    debugPrint('Local network permission request failed: ${error.code}');
+  }
+  showToast(translate('local_network_access_tip'));
+  return false;
 }
 
 class AndroidPermissionManager {
@@ -6115,6 +6142,9 @@ String get appName {
 }
 
 String getConnectionText(bool secure, bool direct, String streamType) {
+  if (streamType == 'LAN video plaintext') {
+    return translate('LAN video plaintext');
+  }
   String connectionText;
   if (secure && direct) {
     connectionText = translate("Direct and encrypted connection");

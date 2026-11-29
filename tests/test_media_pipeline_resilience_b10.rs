@@ -1,7 +1,6 @@
 use camellia_remote::{
     client::io_loop::{
-        FpsControl, VideoThread, VoiceCallWorker, MAX_VOICE_OUTBOUND_QUEUE_BYTES,
-        MAX_VOICE_OUTBOUND_QUEUE_FRAMES,
+        VoiceCallWorker, MAX_VOICE_OUTBOUND_QUEUE_BYTES, MAX_VOICE_OUTBOUND_QUEUE_FRAMES,
     },
     client::{
         is_supported_audio_channel_count, is_supported_audio_sample_rate, AudioCommand, AudioQueue,
@@ -19,7 +18,7 @@ use std::{
     collections::{HashSet, VecDeque},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, RwLock,
+        Arc,
     },
     time::{Duration, Instant},
 };
@@ -161,6 +160,13 @@ fn test_audio_format_generation_barrier_res_013() {
     assert_eq!(queue.len(), 1);
     assert_eq!(queue.total_bytes(), 0);
 
+    // A burst must not evict the decoder configuration for the new generation.
+    for _ in 0..MAX_AUDIO_QUEUE_FRAMES {
+        let mut frame = AudioFrame::new();
+        frame.data = Bytes::from_static(&[1]);
+        queue.push_frame(Box::new(frame));
+    }
+
     // Pop the barrier command
     let cmd = queue
         .pop_timeout(Duration::from_millis(50))
@@ -278,7 +284,7 @@ fn test_voice_call_worker_lifecycle_and_teardown_res_014() {
 
     let mut worker = VoiceCallWorker {
         #[cfg(not(any(target_os = "ios")))]
-        conn_inner: ConnInner::new(999, None, None),
+        conn_inner: ConnInner::new(999, None),
         cancel_token,
         join_handle: Some(handle),
     };
@@ -451,43 +457,4 @@ fn test_video_queue_request_refresh_res_015() {
     delta.display = 0;
     let res = queue.push_frame(Box::new(delta), false);
     assert_eq!(res, VideoQueuePushResult::DroppedWaitingForKeyframe);
-}
-
-#[test]
-fn test_video_thread_teardown_deadline_res_015() {
-    let video_queue = Arc::new(VideoQueue::new());
-    let cancel_token = Arc::new(AtomicBool::new(false));
-    let q = video_queue.clone();
-    let cancel = cancel_token.clone();
-
-    let handle = std::thread::Builder::new()
-        .name("test_video_thread".to_string())
-        .spawn(move || {
-            while !cancel.load(Ordering::Relaxed) {
-                if let Some(_cmd) = q.pop_timeout(Duration::from_millis(50)) {
-                    // simulate decode
-                }
-            }
-        })
-        .unwrap();
-
-    let mut thread = VideoThread {
-        queue: video_queue,
-        decode_fps: Arc::new(RwLock::new(None)),
-        frame_count: Arc::new(RwLock::new(0)),
-        cancel_token,
-        join_handle: Some(handle),
-        fps_control: FpsControl::default(),
-    };
-
-    let start = Instant::now();
-    thread.stop();
-    let elapsed = start.elapsed();
-
-    assert!(
-        elapsed < Duration::from_millis(300),
-        "VideoThread stop took {:?}, exceeding deadline < 300ms",
-        elapsed
-    );
-    assert!(thread.join_handle.is_none());
 }

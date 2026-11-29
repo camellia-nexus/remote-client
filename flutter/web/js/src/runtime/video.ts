@@ -1,7 +1,6 @@
 import { Logger } from '../core/logger.ts';
 
 export type CodecType = 'vp8' | 'vp9' | 'av1' | 'h264' | 'h265';
-export type RenderQualityPreference = 'low' | 'balanced' | 'best' | 'custom';
 export type DecodingSupport = {
   vp8: boolean;
   vp9: boolean;
@@ -186,73 +185,20 @@ const SOFTWARE_DECODER_AVAILABILITY = new Map<CodecType, Promise<boolean>>();
 const SOFTWARE_DECODER_SCRIPT_QUEUES = new Map<CodecType, Promise<void>>();
 const SOFTWARE_DECODER_LOAD_TIMEOUT_MS = 15_000;
 
-const RENDER_QUALITY_PROFILES: Record<RenderQualityPreference, RenderQualityProfile> = {
-  low: {
-    dprCapDefault: 1.08,
-    dprCapFullHd: 0.95,
-    dprCapQhd: 0.85,
-    dprCapMediumLoad: 0.88,
-    dprCapHeavyLoad: 0.76,
-    pixelBudgetDefault: 1408 * 792,
-    pixelBudgetQhd: 1184 * 666
-  },
-  balanced: {
-    dprCapDefault: 2.05,
-    dprCapFullHd: 1.75,
-    dprCapQhd: 1.4,
-    dprCapMediumLoad: 1.55,
-    dprCapHeavyLoad: 1.25,
-    pixelBudgetDefault: 2880 * 1620,
-    pixelBudgetQhd: 2560 * 1440
-  },
-  best: {
-    dprCapDefault: 2.35,
-    dprCapFullHd: 2.0,
-    dprCapQhd: 1.6,
-    dprCapMediumLoad: 1.75,
-    dprCapHeavyLoad: 1.35,
-    pixelBudgetDefault: 3456 * 1944,
-    pixelBudgetQhd: 3072 * 1728
-  },
-  // Custom is computed dynamically from user quality/fps in getActiveRenderProfile().
-  custom: {
-    dprCapDefault: 2.35,
-    dprCapFullHd: 2.0,
-    dprCapQhd: 1.6,
-    dprCapMediumLoad: 1.75,
-    dprCapHeavyLoad: 1.35,
-    pixelBudgetDefault: 3456 * 1944,
-    pixelBudgetQhd: 3072 * 1728
-  }
+const RENDER_PROFILE: RenderQualityProfile = {
+  dprCapDefault: 2.05,
+  dprCapFullHd: 1.75,
+  dprCapQhd: 1.4,
+  dprCapMediumLoad: 1.55,
+  dprCapHeavyLoad: 1.25,
+  pixelBudgetDefault: 2880 * 1620,
+  pixelBudgetQhd: 2560 * 1440
 };
-const ADAPTIVE_RENDER_SCALE_BOUNDS: Record<
-  RenderQualityPreference,
-  AdaptiveRenderScaleBounds
-> = {
-  low: {
-    minBudgetScale: 0.72,
-    maxBudgetScale: 1.0,
-    minDprScale: 0.84,
-    maxDprScale: 1.0
-  },
-  balanced: {
-    minBudgetScale: 0.94,
-    maxBudgetScale: 1.45,
-    minDprScale: 0.97,
-    maxDprScale: 1.28
-  },
-  best: {
-    minBudgetScale: 0.97,
-    maxBudgetScale: 1.68,
-    minDprScale: 1.0,
-    maxDprScale: 1.42
-  },
-  custom: {
-    minBudgetScale: 0.98,
-    maxBudgetScale: 1.8,
-    minDprScale: 1.0,
-    maxDprScale: 1.5
-  }
+const ADAPTIVE_RENDER_SCALE_BOUNDS: AdaptiveRenderScaleBounds = {
+  minBudgetScale: 0.62,
+  maxBudgetScale: 1.45,
+  minDprScale: 0.75,
+  maxDprScale: 1.28
 };
 const ADAPTIVE_RENDER_STARTUP_GRACE_MS = 3600;
 const ADAPTIVE_EVAL_MIN_INTERVAL_MS = 1100;
@@ -260,8 +206,6 @@ const ADAPTIVE_DECREASE_COOLDOWN_MS = 1600;
 const ADAPTIVE_INCREASE_COOLDOWN_MS = 5200;
 const ADAPTIVE_RECOVERY_COOLDOWN_MS = 8600;
 const ADAPTIVE_DECREASE_CONFIRMATION_COUNT = 2;
-const BACKPRESSURE_KEYFRAME_TRIGGER_OVERFLOWS = 2;
-const BACKPRESSURE_OVERFLOW_WINDOW_MS = 1800;
 
 export const MAX_WORKER_IN_FLIGHT_FRAMES = 8;
 export const MAX_WORKER_IN_FLIGHT_BYTES = 4 * 1024 * 1024;
@@ -275,6 +219,7 @@ export const MAX_PENDING_WEBCODECS_BYTES = 4 * 1024 * 1024;
 export class VideoPipeline {
   private readonly logger = new Logger('video');
   private generation = 0;
+  private decoderOverloaded = new Set<number>();
   private isClosed = false;
   private workerInFlightFrames = 0;
   private workerInFlightBytes = 0;
@@ -289,10 +234,6 @@ export class VideoPipeline {
   private readonly softwarePumps = new Map<string, Promise<void>>();
   private readonly decoderNeedsKeyFrame = new Map<string, boolean>();
   private readonly decoderLastPts = new Map<string, number>();
-  private readonly decoderBackpressureOverflowState = new Map<
-    string,
-    { count: number; at: number }
-  >();
   private readonly needRefreshLastSentAt = new Map<string, number>();
   private readonly canvases = new Map<number, OffscreenCanvas | HTMLCanvasElement>();
   private readonly contexts = new Map<number, Canvas2dContext>();
@@ -336,9 +277,6 @@ export class VideoPipeline {
   private directSurfaceHardRecoveryTimer: number | undefined;
   private directSurfaceRecoveryDisplay: number | null = null;
   private directSurfaceRecoveryRequestedAt = 0;
-  private renderQualityPreference: RenderQualityPreference = 'balanced';
-  private customImageQuality = 100;
-  private customFps = 60;
   private readonly workerSupported: boolean;
   private worker: Worker | null = null;
   private workerReady = false;
@@ -384,43 +322,10 @@ export class VideoPipeline {
     this.directSurfaceElementId = '';
   }
 
-  setRenderQualityPreference(value: string): void {
-    const next = normalizeRenderQualityPreference(value);
-    if (next === this.renderQualityPreference) {
-      return;
-    }
-    this.renderQualityPreference = next;
-    this.adaptiveRenderState.clear();
-    this.adaptiveStartupUntil.clear();
-    this.measureDirectSurfaceHost(true);
-    this.refreshDirectSurfaceSizing(true);
-    this.syncWorkerRenderPolicy();
-  }
-
-  setCustomQualityTuning(customQuality?: number, customFps?: number): void {
-    let changed = false;
-    if (Number.isFinite(customQuality) && Number(customQuality) > 0) {
-      const normalized = Math.round(clamp(Number(customQuality), 10, 2000));
-      if (normalized !== this.customImageQuality) {
-        this.customImageQuality = normalized;
-        changed = true;
-      }
-    }
-    if (Number.isFinite(customFps) && Number(customFps) > 0) {
-      const normalized = Math.round(clamp(Number(customFps), 5, 120));
-      if (normalized !== this.customFps) {
-        this.customFps = normalized;
-        changed = true;
-      }
-    }
-    if (!changed) {
-      return;
-    }
-    if (this.renderQualityPreference === 'custom') {
-      this.measureDirectSurfaceHost(true);
-      this.refreshDirectSurfaceSizing(true);
-    }
-    this.syncWorkerRenderPolicy();
+  takeDecoderOverload(): ReadonlySet<number> {
+    const overloaded = this.decoderOverloaded;
+    this.decoderOverloaded = new Set();
+    return overloaded;
   }
 
   getGeneration(): number {
@@ -483,19 +388,9 @@ export class VideoPipeline {
       return;
     }
     const currentGen = this.generation;
-    const booting = this.ensureDecoder(input.codec, input.display)
+    const booting = this.ensureDecoder(input.codec, input.display, currentGen)
       .then((ready) => {
         if (this.generation !== currentGen || this.isClosed) {
-          if (ready) {
-            try {
-              ready.close();
-            } catch {
-              // ignore
-            }
-          }
-          this.decoders.delete(key);
-          this.pendingDecodeInputs.delete(key);
-          this.pendingDecodeBytes.delete(key);
           return;
         }
         const buffered = this.pendingDecodeInputs.get(key) ?? [];
@@ -521,12 +416,17 @@ export class VideoPipeline {
         }
       })
       .catch((err) => {
+        if (this.generation !== currentGen || this.isClosed) {
+          return;
+        }
         this.logger.error('Decoder bootstrap failed', err);
         this.pendingDecodeInputs.delete(key);
         this.pendingDecodeBytes.delete(key);
       })
       .finally(() => {
-        this.decoderBooting.delete(key);
+        if (this.decoderBooting.get(key) === booting) {
+          this.decoderBooting.delete(key);
+        }
       });
     this.decoderBooting.set(key, booting);
   }
@@ -560,7 +460,6 @@ export class VideoPipeline {
     this.softwarePumps.clear();
     this.decoderNeedsKeyFrame.clear();
     this.decoderLastPts.clear();
-    this.decoderBackpressureOverflowState.clear();
     this.needRefreshLastSentAt.clear();
     this.decoderConfigCache.clear();
     this.softwareDecoders.clear();
@@ -570,6 +469,7 @@ export class VideoPipeline {
     this.pendingFrames.clear();
     this.renderScheduled.clear();
     this.displayPerf.clear();
+    this.decoderOverloaded.clear();
     this.adaptiveRenderState.clear();
     this.adaptiveStartupUntil.clear();
     this.displayGeometries.clear();
@@ -635,7 +535,15 @@ export class VideoPipeline {
     this.syncWorkerActiveDisplay(true);
   }
 
-  private async ensureDecoder(codec: CodecType, display: number): Promise<VideoDecoder | null> {
+  resetStream(displays: readonly number[]): void {
+    this.generation++;
+    for (const display of displays) {
+      this.resetDisplayState(display);
+    }
+    this.shutdownWorker();
+  }
+
+  private async ensureDecoder(codec: CodecType, display: number, generation: number): Promise<VideoDecoder | null> {
     const key = this.decoderKey(display, codec);
     const existing = this.decoders.get(key);
     if (existing) {
@@ -643,7 +551,7 @@ export class VideoPipeline {
     }
     this.clearDisplayCodecState(display, codec);
     const config = await this.pickConfig(codec);
-    if (!config) {
+    if (!config || generation !== this.generation || this.isClosed) {
       return null;
     }
     const decoder = new VideoDecoder({
@@ -774,11 +682,6 @@ export class VideoPipeline {
       try {
         const softwareDecoder = await this.ensureSoftwareDecoder(codec, display);
         if (this.generation !== pumpGen || this.isClosed) {
-          if (softwareDecoder) {
-            softwareDecoder.close();
-          }
-          this.pendingSoftwareInputs.delete(key);
-          this.pendingSoftwareBytes.delete(key);
           return;
         }
         if (!softwareDecoder) {
@@ -1539,7 +1442,7 @@ export class VideoPipeline {
     }
     const logicalSize = this.getDirectSurfaceLogicalSize();
     const sourcePixels = logicalSize.width * logicalSize.height;
-    const profile = this.getActiveRenderProfile();
+    const profile = RENDER_PROFILE;
     const adaptive = this.getAdaptiveRenderState(this.directSurfaceActiveDisplay);
     let dprCap = profile.dprCapDefault;
     if (sourcePixels >= 2560 * 1440) {
@@ -1565,23 +1468,9 @@ export class VideoPipeline {
             logicalSize.height / this.directSurfaceCssHeight
           )
         : 1;
-    let dprFloor = 0.75;
-    if (this.renderQualityPreference === 'balanced') {
-      if (adaptive.stressEma < 1.15) {
-        dprFloor = Math.min(nativeDpr, Math.max(0.84, sourceFitDpr * 0.96));
-      } else {
-        dprFloor = 0.8;
-      }
-    } else if (
-      this.renderQualityPreference === 'best' ||
-      this.renderQualityPreference === 'custom'
-    ) {
-      if (adaptive.stressEma < 1.2) {
-        dprFloor = Math.min(nativeDpr, Math.max(0.9, sourceFitDpr));
-      } else {
-        dprFloor = Math.min(nativeDpr, Math.max(0.82, sourceFitDpr * 0.9));
-      }
-    }
+    const dprFloor = adaptive.stressEma < 1.15
+      ? Math.max(0.84, sourceFitDpr * 0.96)
+      : 0.8;
     this.directSurfaceDpr = Math.min(nativeDpr, Math.max(dprFloor, dprCap));
   }
 
@@ -1673,157 +1562,39 @@ export class VideoPipeline {
     };
   }
 
-  private getActiveRenderProfile(): RenderQualityProfile {
-    if (this.renderQualityPreference !== 'custom') {
-      return RENDER_QUALITY_PROFILES[this.renderQualityPreference];
-    }
-    const best = RENDER_QUALITY_PROFILES.best;
-    // Keep custom mode slightly above "best" by default.
-    const qualityScale = this.getCustomQualityScale() * 1.05;
-    const budgetScale = qualityScale * qualityScale;
-    return {
-      dprCapDefault: clamp(
-        best.dprCapDefault * qualityScale,
-        1.0,
-        2.8
-      ),
-      dprCapFullHd: clamp(
-        best.dprCapFullHd * qualityScale,
-        0.95,
-        2.35
-      ),
-      dprCapQhd: clamp(
-        best.dprCapQhd * qualityScale,
-        0.85,
-        1.95
-      ),
-      dprCapMediumLoad: clamp(
-        best.dprCapMediumLoad * qualityScale,
-        0.82,
-        1.85
-      ),
-      dprCapHeavyLoad: clamp(
-        best.dprCapHeavyLoad * qualityScale,
-        0.78,
-        1.45
-      ),
-      pixelBudgetDefault: Math.round(
-        clamp(
-          best.pixelBudgetDefault * budgetScale,
-          1280 * 720,
-          3840 * 2160
-        )
-      ),
-      pixelBudgetQhd: Math.round(
-        clamp(
-          best.pixelBudgetQhd * budgetScale,
-          1280 * 720,
-          3840 * 2160
-        )
-      )
-    };
-  }
-
-  private getAdaptiveBounds(): AdaptiveRenderScaleBounds {
-    if (this.renderQualityPreference !== 'custom') {
-      return ADAPTIVE_RENDER_SCALE_BOUNDS[this.renderQualityPreference];
-    }
-    const customScale = this.getCustomQualityScale() * 1.05;
-    return {
-      minBudgetScale: clamp(0.99 + (customScale - 1) * 0.08, 0.92, 1.15),
-      maxBudgetScale: clamp(1.7 + (customScale - 1) * 0.5, 1.4, 2.2),
-      minDprScale: clamp(1.0 + (customScale - 1) * 0.05, 0.94, 1.15),
-      maxDprScale: clamp(1.3 + (customScale - 1) * 0.24, 1.12, 1.58)
-    };
-  }
-
-  private getCustomQualityScale(): number {
-    const qualityRatio = Math.max(this.customImageQuality, 10) / 100;
-    const qualityScale = Math.pow(qualityRatio, 0.35);
-    const fpsScale = Math.pow(60 / Math.max(this.customFps, 5), 0.2);
-    return clamp(qualityScale * fpsScale, 0.72, 1.6);
-  }
-
   private getDirectSurfacePixelBudget(): number {
     const sourcePixels = this.directSurfaceSourceWidth * this.directSurfaceSourceHeight;
-    const profile = this.getActiveRenderProfile();
+    const profile = RENDER_PROFILE;
     const adaptive = this.getAdaptiveRenderState(this.directSurfaceActiveDisplay);
     let budget = profile.pixelBudgetDefault;
     if (sourcePixels >= 2560 * 1440) {
       budget = profile.pixelBudgetQhd;
     }
-    if (sourcePixels > 0) {
-      if (this.renderQualityPreference === 'balanced') {
-        budget = Math.max(budget, Math.floor(sourcePixels * 0.98));
-      } else if (
-        this.renderQualityPreference === 'best' ||
-        this.renderQualityPreference === 'custom'
-      ) {
-        budget = Math.max(budget, sourcePixels);
-      }
-    }
+    budget = Math.max(budget, sourcePixels);
     budget = Math.max(640 * 360, Math.floor(budget * adaptive.budgetScale));
     const perf = this.displayPerf.get(this.directSurfaceActiveDisplay);
     if (!perf) {
       return budget;
     }
-    let mediumFactor = 0.72;
-    let heavyFactor = 0.55;
-    let heavyStressThreshold = 1.1;
-    let mediumStressThreshold = 0.7;
-    let hardSlowThreshold = 8;
-    let heavyRenderMsThreshold = 28;
-    if (this.renderQualityPreference === 'balanced') {
-      mediumFactor = 0.84;
-      heavyFactor = 0.72;
-      heavyStressThreshold = 1.28;
-      mediumStressThreshold = 0.92;
-      hardSlowThreshold = 10;
-      heavyRenderMsThreshold = 31;
-    } else if (
-      this.renderQualityPreference === 'best' ||
-      this.renderQualityPreference === 'custom'
-    ) {
-      mediumFactor = 0.9;
-      heavyFactor = 0.78;
-      heavyStressThreshold = 1.38;
-      mediumStressThreshold = 1.0;
-      hardSlowThreshold = 10;
-      heavyRenderMsThreshold = 34;
-    } else if (this.renderQualityPreference === 'low') {
-      mediumFactor = 0.66;
-      heavyFactor = 0.48;
-      heavyStressThreshold = 1.08;
-      mediumStressThreshold = 0.65;
-      hardSlowThreshold = 7;
-      heavyRenderMsThreshold = 26;
-    }
     const loadBaseBudget = Math.max(profile.pixelBudgetDefault, budget);
-    let mediumLoadBudget = Math.max(
+    const mediumLoadBudget = Math.max(
       960 * 540,
-      Math.floor(loadBaseBudget * mediumFactor)
+      Math.floor(loadBaseBudget * 0.84)
     );
-    let heavyLoadBudget = Math.max(
+    const heavyLoadBudget = Math.max(
       640 * 360,
-      Math.floor(loadBaseBudget * heavyFactor)
+      Math.floor(loadBaseBudget * 0.72)
     );
     if (
-      sourcePixels > 0 &&
-      this.renderQualityPreference !== 'low'
-    ) {
-      mediumLoadBudget = Math.max(mediumLoadBudget, Math.floor(sourcePixels * 0.88));
-      heavyLoadBudget = Math.max(heavyLoadBudget, Math.floor(sourcePixels * 0.78));
-    }
-    if (
-      perf.consecutiveSlowRenders >= hardSlowThreshold ||
-      perf.avgRenderMs >= heavyRenderMsThreshold
+      perf.consecutiveSlowRenders >= 10 ||
+      perf.avgRenderMs >= 31
     ) {
       return Math.min(budget, heavyLoadBudget);
     }
-    if (adaptive.stressEma >= heavyStressThreshold) {
+    if (adaptive.stressEma >= 1.28) {
       return Math.min(budget, heavyLoadBudget);
     }
-    if (adaptive.stressEma >= mediumStressThreshold) {
+    if (adaptive.stressEma >= 0.92) {
       return Math.min(budget, mediumLoadBudget);
     }
     return budget;
@@ -1922,7 +1693,9 @@ export class VideoPipeline {
       this.logger.info(`Starting video worker (${mode})`);
       this.armWorkerInitTimeout(mode);
       worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
-        this.handleWorkerMessage(event.data);
+        if (this.worker === worker) {
+          this.handleWorkerMessage(event.data);
+        }
       };
       worker.onmessageerror = () => {
         this.logger.warn(`Video worker messageerror (${mode})`);
@@ -2009,7 +1782,6 @@ export class VideoPipeline {
         },
         [offscreen]
       );
-      this.syncWorkerRenderPolicy();
       this.workerSurfaceAttached = true;
       this.directSurfaceUseWorker = true;
       this.directSurfaceContext = null;
@@ -2116,7 +1888,6 @@ export class VideoPipeline {
       this.workerDecodeFailureWindowStart = 0;
       this.workerDecodeFailureCount = 0;
       this.logger.info(`Video worker ready (${this.workerMode ?? 'unknown'})`);
-      this.syncWorkerRenderPolicy();
       this.syncWorkerActiveDisplay(false);
       this.tryUpgradeDirectSurfaceToWorker();
       return;
@@ -2203,7 +1974,6 @@ export class VideoPipeline {
       this.pendingDecodeInputs.delete(key);
       this.decoderNeedsKeyFrame.delete(key);
       this.decoderLastPts.delete(key);
-      this.decoderBackpressureOverflowState.delete(key);
       this.needRefreshLastSentAt.delete(key);
     }
     for (const [key, decoder] of this.softwareDecoders.entries()) {
@@ -2254,11 +2024,6 @@ export class VideoPipeline {
     for (const key of [...this.decoderLastPts.keys()]) {
       if (key.startsWith(prefix) && key !== keepKey) {
         this.decoderLastPts.delete(key);
-      }
-    }
-    for (const key of [...this.decoderBackpressureOverflowState.keys()]) {
-      if (key.startsWith(prefix) && key !== keepKey) {
-        this.decoderBackpressureOverflowState.delete(key);
       }
     }
     for (const key of [...this.needRefreshLastSentAt.keys()]) {
@@ -2351,7 +2116,6 @@ export class VideoPipeline {
       return true;
     }
     this.decoderNeedsKeyFrame.set(decoderKey, false);
-    this.decoderBackpressureOverflowState.delete(decoderKey);
     this.needRefreshLastSentAt.delete(decoderKey);
     return false;
   }
@@ -2377,27 +2141,14 @@ export class VideoPipeline {
     decoderKey: string
   ): boolean {
     if (input.key) {
-      this.decoderBackpressureOverflowState.delete(decoderKey);
       return false;
     }
     const queueSize = decoder.decodeQueueSize;
-    const dropThreshold = this.getDecodeQueueDropThreshold();
+    const dropThreshold = 16;
     if (queueSize <= dropThreshold) {
-      this.coolDownBackpressureState(decoderKey);
       return false;
     }
     const now = Date.now();
-    const prev = this.decoderBackpressureOverflowState.get(decoderKey);
-    const overflowCount =
-      prev && now - prev.at < BACKPRESSURE_OVERFLOW_WINDOW_MS ? prev.count + 1 : 1;
-    this.decoderBackpressureOverflowState.set(decoderKey, {
-      count: overflowCount,
-      at: now
-    });
-    if (overflowCount < BACKPRESSURE_KEYFRAME_TRIGGER_OVERFLOWS) {
-      return true;
-    }
-    this.decoderBackpressureOverflowState.delete(decoderKey);
     this.decoderNeedsKeyFrame.set(decoderKey, true);
     this.needRefreshLastSentAt.delete(decoderKey);
     this.requestRefresh(input.display, decoderKey);
@@ -2408,41 +2159,6 @@ export class VideoPipeline {
       );
     }
     return true;
-  }
-
-  private coolDownBackpressureState(decoderKey: string): void {
-    const state = this.decoderBackpressureOverflowState.get(decoderKey);
-    if (!state) {
-      return;
-    }
-    if (state.count <= 1) {
-      this.decoderBackpressureOverflowState.delete(decoderKey);
-      return;
-    }
-    this.decoderBackpressureOverflowState.set(decoderKey, {
-      count: state.count - 1,
-      at: Date.now()
-    });
-  }
-
-  private getDecodeQueueDropThreshold(): number {
-    switch (this.renderQualityPreference) {
-      case 'low':
-        return 13;
-      case 'best':
-        return 20;
-      case 'custom': {
-        const qualityAdj = clamp(
-          Math.round((this.customImageQuality - 100) / 100),
-          -3,
-          6
-        );
-        const fpsAdj = clamp(Math.round((60 - this.customFps) / 30), -2, 2);
-        return Math.round(clamp(22 + qualityAdj + fpsAdj, 15, 30));
-      }
-      default:
-        return 16;
-    }
   }
 
   private getDisplayPerf(display: number): DisplayPerf {
@@ -2461,6 +2177,7 @@ export class VideoPipeline {
   }
 
   private markDisplayBackpressureDrop(display: number): void {
+    this.decoderOverloaded.add(display);
     const perf = this.getDisplayPerf(display);
     perf.droppedBackpressure += 1;
     this.maybeAdjustAdaptiveRenderScale(display);
@@ -2506,10 +2223,10 @@ export class VideoPipeline {
     }
     const droppedBackpressure = Number(message.droppedBackpressure);
     if (Number.isFinite(droppedBackpressure) && droppedBackpressure >= 0) {
-      perf.droppedBackpressure = Math.max(
-        perf.droppedBackpressure,
-        Math.floor(droppedBackpressure)
-      );
+      if (droppedBackpressure > perf.droppedBackpressure) {
+        this.decoderOverloaded.add(message.display);
+        perf.droppedBackpressure = Math.floor(droppedBackpressure);
+      }
     }
     const droppedStale = Number(message.droppedStale);
     if (Number.isFinite(droppedStale) && droppedStale >= 0) {
@@ -2574,33 +2291,30 @@ export class VideoPipeline {
     const newStaleDrops = Math.max(0, perf.droppedStale - state.lastStaleDrops);
     const stalePerSec = newStaleDrops / dtSec;
 
-    const quality = this.renderQualityPreference;
-    const isLow = quality === 'low';
-    const isHigh = quality === 'best' || quality === 'custom';
-    const avgHeavyMs = isLow ? 26 : isHigh ? 32 : 29;
-    const avgMediumMs = isLow ? 21 : isHigh ? 26 : 24;
-    const avgLightMs = isLow ? 17 : isHigh ? 22 : 20;
-    const avgGoodMs = isHigh ? 12 : 11;
-    const slowHardThreshold = isLow ? 6 : isHigh ? 9 : 8;
-    const slowMediumThreshold = isLow ? 3 : isHigh ? 5 : 4;
-    const slowLightThreshold = isLow ? 1 : isHigh ? 2 : 2;
-    const dropWeight = isLow ? 0.35 : isHigh ? 0.25 : 0.3;
-    const staleWeight = isLow ? 0.045 : isHigh ? 0.03 : 0.038;
-    const hardBadBackpressure = isLow ? 2 : 3;
-    const hardBadAvgMs = isLow ? 24 : isHigh ? 30 : 27;
-    const stressBadThreshold = isLow ? 0.95 : isHigh ? 1.2 : 1.05;
-    const stressGoodThreshold = isLow ? 0.3 : isHigh ? 0.26 : 0.28;
-    const staleGoodThreshold = isLow ? 1.2 : isHigh ? 1.0 : 1.05;
-    const badWindowsTrigger = isLow ? 2 : 3;
-    const goodWindowsTrigger = isLow ? 6 : isHigh ? 8 : 7;
-    const budgetDownHard = isLow ? 0.12 : isHigh ? 0.07 : 0.09;
-    const budgetDownSoft = isLow ? 0.08 : isHigh ? 0.05 : 0.07;
-    const dprDownHard = isLow ? 0.1 : isHigh ? 0.06 : 0.08;
-    const dprDownSoft = isLow ? 0.07 : isHigh ? 0.04 : 0.06;
-    const budgetUp = isLow ? 0.05 : isHigh ? 0.03 : 0.04;
-    const dprUp = isLow ? 0.04 : isHigh ? 0.02 : 0.03;
-    const budgetRecovery = isLow ? 0.03 : isHigh ? 0.02 : 0.025;
-    const dprRecovery = isLow ? 0.02 : isHigh ? 0.015 : 0.018;
+    const avgHeavyMs = 29;
+    const avgMediumMs = 24;
+    const avgLightMs = 20;
+    const avgGoodMs = 11;
+    const slowHardThreshold = 8;
+    const slowMediumThreshold = 4;
+    const slowLightThreshold = 2;
+    const dropWeight = 0.3;
+    const staleWeight = 0.038;
+    const hardBadBackpressure = 3;
+    const hardBadAvgMs = 27;
+    const stressBadThreshold = 1.05;
+    const stressGoodThreshold = 0.28;
+    const staleGoodThreshold = 1.05;
+    const badWindowsTrigger = 3;
+    const goodWindowsTrigger = 7;
+    const budgetDownHard = 0.09;
+    const budgetDownSoft = 0.07;
+    const dprDownHard = 0.08;
+    const dprDownSoft = 0.06;
+    const budgetUp = 0.04;
+    const dprUp = 0.03;
+    const budgetRecovery = 0.025;
+    const dprRecovery = 0.018;
 
     let stressScore = 0;
     if (perf.avgRenderMs >= avgHeavyMs) {
@@ -2623,7 +2337,7 @@ export class VideoPipeline {
       0.95,
       newBackpressureDrops * dropWeight + stalePerSec * staleWeight
     );
-    const emaKeep = isHigh ? 0.88 : 0.84;
+    const emaKeep = 0.84;
     const emaNew = 1 - emaKeep;
     state.stressEma =
       state.stressEma === 0 ? stressScore : state.stressEma * emaKeep + stressScore * emaNew;
@@ -2660,7 +2374,7 @@ export class VideoPipeline {
       }
     }
 
-    const bounds = this.getAdaptiveBounds();
+    const bounds = ADAPTIVE_RENDER_SCALE_BOUNDS;
     const canDecrease = now - state.lastAdjustMs >= ADAPTIVE_DECREASE_COOLDOWN_MS;
     const canIncrease = now - state.lastAdjustMs >= ADAPTIVE_INCREASE_COOLDOWN_MS;
     const prevBudgetScale = state.budgetScale;
@@ -2722,18 +2436,6 @@ export class VideoPipeline {
       this.measureDirectSurfaceHost(true);
       this.refreshDirectSurfaceSizing(true);
     }
-  }
-
-  private syncWorkerRenderPolicy(): void {
-    if (!this.worker || !this.workerReady) {
-      return;
-    }
-    this.worker.postMessage({
-      type: 'set_policy',
-      renderQuality: this.renderQualityPreference,
-      customQuality: this.customImageQuality,
-      customFps: this.customFps
-    });
   }
 
   private normalizeDisplay(display: number | null | undefined): number | null {
@@ -2839,7 +2541,6 @@ export class VideoPipeline {
       this.pendingDecodeInputs.delete(key);
       this.decoderNeedsKeyFrame.delete(key);
       this.decoderLastPts.delete(key);
-      this.decoderBackpressureOverflowState.delete(key);
       this.needRefreshLastSentAt.delete(key);
     }
     for (const [key, decoder] of this.softwareDecoders.entries()) {
@@ -2890,11 +2591,6 @@ export class VideoPipeline {
     for (const key of [...this.decoderLastPts.keys()]) {
       if (!key.startsWith(prefix)) {
         this.decoderLastPts.delete(key);
-      }
-    }
-    for (const key of [...this.decoderBackpressureOverflowState.keys()]) {
-      if (!key.startsWith(prefix)) {
-        this.decoderBackpressureOverflowState.delete(key);
       }
     }
     for (const key of [...this.needRefreshLastSentAt.keys()]) {
@@ -3173,19 +2869,6 @@ export async function detectDecodingSupport(): Promise<DecodingSupport> {
     h264: h264Web,
     h265: h265Web
   };
-}
-
-function normalizeRenderQualityPreference(value: string): RenderQualityPreference {
-  switch (String(value ?? '').trim().toLowerCase()) {
-    case 'low':
-      return 'low';
-    case 'best':
-      return 'best';
-    case 'custom':
-      return 'custom';
-    default:
-      return 'balanced';
-  }
 }
 
 async function hasSoftwareDecoder(codec: CodecType): Promise<boolean> {

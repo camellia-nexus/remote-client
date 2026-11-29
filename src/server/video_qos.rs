@@ -1,607 +1,434 @@
-use super::*;
-use scrap::codec::{fps_bitrate_scale, Quality, BR_BALANCED, BR_BEST, BR_SPEED};
+use super::video_service::VideoSource;
+use scrap::codec::{fps_bitrate_scale, BR_BALANCED, BR_BEST};
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     time::{Duration, Instant},
 };
 
-/*
-FPS adjust:
-a. new user connected =>set to INIT_FPS
-b. TestDelay receive => update user's fps according to network delay
-    When network delay < DELAY_THRESHOLD_150MS, set minimum fps according to image quality, and increase fps;
-    When network delay >= DELAY_THRESHOLD_150MS, set minimum fps according to image quality, and decrease fps;
-c. second timeout / TestDelay receive => update real fps to the minimum fps from all users
-
-ratio adjust:
-a. user set image quality => update to the maximum ratio of the latest quality
-b. 3 seconds timeout => update ratio according to network delay
-    When network delay < DELAY_THRESHOLD_150MS, increase ratio, max 150kbps;
-    When network delay >= DELAY_THRESHOLD_150MS, decrease ratio;
-
-adjust between FPS and ratio:
-    When network delay < DELAY_THRESHOLD_150MS, fps is always higher than the minimum fps, and ratio is increasing;
-    When network delay >= DELAY_THRESHOLD_150MS, fps is always lower than the minimum fps, and ratio is decreasing;
-
-delay:
-    use delay minus RTT as the actual network delay
-*/
-
-// Constants
-pub const FPS: u32 = 30;
 pub const MIN_FPS: u32 = 1;
 pub const MAX_FPS: u32 = 120;
-pub const INIT_FPS: u32 = 15;
+const FIRST_FPS: u32 = 24;
+const UPDATE_INTERVAL: Duration = Duration::from_millis(250);
+const RECOVERY_WINDOW: Duration = Duration::from_secs(2);
+const QUALITY_STEP_INTERVAL: Duration = Duration::from_secs(1);
+const FPS_STEP_INTERVAL: Duration = Duration::from_secs(2);
+const RTT_HISTORY: Duration = Duration::from_secs(30);
+const FEEDBACK_AGE: Duration = Duration::from_secs(3);
+const DECODER_CAP_AGE: Duration = Duration::from_secs(5);
+const MAX_RTT_SAMPLES: usize = 32;
+const MIN_RATIO: f32 = 0.12;
+const ACTIVE_FPS: [u32; 11] = [1, 4, 8, 12, 15, 24, 30, 45, 60, 90, 120];
 
-// Bitrate ratio constants for different quality levels
-const BR_MAX: f32 = 40.0; // 2000 * 2 / 100
-const BR_MIN: f32 = 0.2;
-const BR_MIN_HIGH_RESOLUTION: f32 = 0.1; // For high resolution, BR_MIN is still too high, so we set a lower limit
-const MAX_BR_MULTIPLE: f32 = 1.0;
-
-const HISTORY_DELAY_LEN: usize = 2;
-const ADJUST_RATIO_INTERVAL: usize = 3; // Adjust quality ratio every 3 seconds
-const DYNAMIC_SCREEN_THRESHOLD: usize = 2; // Allow increase quality ratio if encode more than 2 times in one second
-const DELAY_THRESHOLD_150MS: u32 = 150; // 150ms is the threshold for good network condition
-
-#[derive(Default, Debug, Clone)]
-struct UserDelay {
-    response_delayed: bool,
-    delay_history: VecDeque<u32>,
-    fps: Option<u32>,
-    rtt_calculator: RttCalculator,
-    quick_increase_fps_count: usize,
-    increase_fps_count: usize,
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Pressure {
+    #[default]
+    Unknown,
+    Healthy,
+    Moderate,
+    Severe,
 }
 
-impl UserDelay {
-    fn add_delay(&mut self, delay: u32) {
-        self.rtt_calculator.update(delay);
-        if self.delay_history.len() > HISTORY_DELAY_LEN {
-            self.delay_history.pop_front();
+#[derive(Default)]
+struct LinkFeedback {
+    replies: VecDeque<(Instant, Duration)>,
+    stalled: bool,
+}
+
+impl LinkFeedback {
+    fn reply(&mut self, now: Instant, rtt: Duration) {
+        self.stalled = false;
+        while self
+            .replies
+            .front()
+            .is_some_and(|(at, _)| now.duration_since(*at) > RTT_HISTORY)
+        {
+            self.replies.pop_front();
         }
-        self.delay_history.push_back(delay);
+        if self.replies.len() == MAX_RTT_SAMPLES {
+            self.replies.pop_front();
+        }
+        self.replies.push_back((now, rtt));
     }
 
-    // Average delay minus RTT
-    fn avg_delay(&self) -> u32 {
-        let len = self.delay_history.len();
-        if len > 0 {
-            let avg_delay = self.delay_history.iter().sum::<u32>() / len as u32;
-
-            // If RTT is available, subtract it from average delay to get actual network latency
-            if let Some(rtt) = self.rtt_calculator.get_rtt() {
-                if avg_delay > rtt {
-                    avg_delay - rtt
-                } else {
-                    avg_delay
-                }
-            } else {
-                avg_delay
-            }
+    fn pressure(&self, now: Instant) -> Pressure {
+        if self.stalled {
+            return Pressure::Severe;
+        }
+        let Some((at, latest)) = self.replies.back() else {
+            return Pressure::Unknown;
+        };
+        if now.duration_since(*at) > FEEDBACK_AGE || self.replies.len() < 2 {
+            return Pressure::Unknown;
+        }
+        let baseline = self
+            .replies
+            .iter()
+            .filter(|(at, _)| now.duration_since(*at) <= RTT_HISTORY)
+            .map(|(_, rtt)| *rtt)
+            .min()
+            .unwrap_or(*latest);
+        let excess = latest.saturating_sub(baseline);
+        let previous = self.replies[self.replies.len() - 2].1;
+        let previous_excess = previous.saturating_sub(baseline);
+        // One delayed reply can be an encoder, OS, or network scheduling spike.
+        // Use two independently completed probes unless the outstanding probe stalls.
+        if excess >= Duration::from_millis(180) && previous_excess >= Duration::from_millis(80) {
+            Pressure::Severe
+        } else if excess >= Duration::from_millis(45)
+            && previous_excess >= Duration::from_millis(35)
+        {
+            Pressure::Moderate
+        } else if excess <= Duration::from_millis(20) {
+            Pressure::Healthy
         } else {
-            DELAY_THRESHOLD_150MS
+            Pressure::Unknown
         }
     }
 }
 
-// User session data structure
-#[derive(Default, Debug, Clone)]
-struct UserData {
-    /// Cap the viewer derived from how fast it can actually decode. Kept apart
-    /// from `custom_fps` so a slow moment never rewrites the user's own choice;
-    /// the effective rate is the lower of the two.
-    auto_adjust_fps: Option<u32>,
-    /// Frame rate the user asked for.
-    custom_fps: Option<u32>,
-    quality: Option<(i64, Quality)>, // (time, quality)
-    delay: UserDelay,
+#[derive(Default)]
+struct Viewer {
+    link: LinkFeedback,
+    decoder_cap: Option<(Instant, u32)>,
+    send_queue: HashMap<(VideoSource, usize), (Instant, Duration)>,
     record: bool,
 }
 
-#[derive(Default, Debug, Clone)]
-struct DisplayData {
-    send_counter: usize, // Number of times encode during period
-    support_changing_quality: bool,
-}
-
-// Main QoS controller structure
+#[derive(Default)]
 pub struct VideoQoS {
-    fps: u32,
-    ratio: f32,
-    users: HashMap<i32, UserData>,
-    displays: HashMap<String, DisplayData>,
-    bitrate_store: u32,
-    adjust_ratio_instant: Instant,
-    abr_config: bool,
-    new_user_instant: Instant,
+    viewers: HashMap<i32, Viewer>,
+    targets: HashMap<(VideoSource, usize), u32>,
 }
 
-impl Default for VideoQoS {
-    fn default() -> Self {
-        VideoQoS {
-            fps: FPS,
-            ratio: BR_BALANCED,
-            users: Default::default(),
-            displays: Default::default(),
-            bitrate_store: 0,
-            adjust_ratio_instant: Instant::now(),
-            abr_config: true,
-            new_user_instant: Instant::now(),
-        }
-    }
+#[derive(Clone, Copy)]
+pub struct Feedback {
+    link: Pressure,
+    decoder_cap: u32,
 }
 
-// Basic functionality
 impl VideoQoS {
-    // Calculate seconds per frame based on current FPS
-    pub fn spf(&self) -> Duration {
-        Duration::from_secs_f32(1. / (self.fps() as f32))
-    }
-
-    // Get current FPS within valid range
-    pub fn fps(&self) -> u32 {
-        let fps = self.fps;
-        if fps >= MIN_FPS && fps <= MAX_FPS {
-            fps
-        } else {
-            FPS
-        }
-    }
-
-    // Store bitrate for later use
-    pub fn store_bitrate(&mut self, bitrate: u32) {
-        self.bitrate_store = bitrate;
-    }
-
-    // Get stored bitrate
-    pub fn bitrate(&self) -> u32 {
-        self.bitrate_store
-    }
-
-    // Get current bitrate ratio with bounds checking
-    pub fn ratio(&mut self) -> f32 {
-        if self.ratio < BR_MIN_HIGH_RESOLUTION || self.ratio > BR_MAX {
-            self.ratio = BR_BALANCED;
-        }
-        // The control loop above reasons in quality space, independent of frame
-        // rate. Detail per frame is what the viewer actually sees, so the target
-        // handed to the encoder has to follow the frame rate as well; otherwise
-        // raising fps quietly divides the same bitrate across more frames.
-        self.ratio * fps_bitrate_scale(self.fps)
-    }
-
-    // Check if any user is in recording mode
-    pub fn record(&self) -> bool {
-        self.users.iter().any(|u| u.1.record)
-    }
-
-    pub fn set_support_changing_quality(&mut self, video_service_name: &str, support: bool) {
-        if let Some(display) = self.displays.get_mut(video_service_name) {
-            display.support_changing_quality = support;
-        }
-    }
-
-    // Check if variable bitrate encoding is supported and enabled
-    pub fn in_vbr_state(&self) -> bool {
-        self.abr_config && self.displays.iter().all(|e| e.1.support_changing_quality)
-    }
-}
-
-// User session management
-impl VideoQoS {
-    // Initialize new user session
     pub fn on_connection_open(&mut self, id: i32) {
-        self.users.insert(id, UserData::default());
-        self.abr_config = Config::get_option("enable-abr") != "N";
-        self.new_user_instant = Instant::now();
+        self.viewers.insert(id, Viewer::default());
     }
 
-    // Clean up user session
     pub fn on_connection_close(&mut self, id: i32) {
-        self.users.remove(&id);
-        if self.users.is_empty() {
-            *self = Default::default();
+        self.viewers.remove(&id);
+    }
+
+    pub fn user_record(&mut self, id: i32, record: bool) {
+        if let Some(viewer) = self.viewers.get_mut(&id) {
+            viewer.record = record;
         }
     }
 
-    pub fn user_custom_fps(&mut self, id: i32, fps: u32) {
-        if fps < MIN_FPS || fps > MAX_FPS {
-            return;
-        }
-        if let Some(user) = self.users.get_mut(&id) {
-            user.custom_fps = Some(fps);
-        }
+    pub fn record(&self, subscribers: &[i32]) -> bool {
+        subscribers
+            .iter()
+            .any(|id| self.viewers.get(id).is_some_and(|viewer| viewer.record))
     }
 
     pub fn user_auto_adjust_fps(&mut self, id: i32, fps: u32) {
-        if fps < MIN_FPS || fps > MAX_FPS {
-            return;
-        }
-        if let Some(user) = self.users.get_mut(&id) {
-            user.auto_adjust_fps = Some(fps);
-        }
-    }
-
-    pub fn user_image_quality(&mut self, id: i32, image_quality: i32) {
-        let convert_quality = |q: i32| -> Quality {
-            if q == ImageQuality::Balanced.value() {
-                Quality::Balanced
-            } else if q == ImageQuality::Low.value() {
-                Quality::Low
-            } else if q == ImageQuality::Best.value() {
-                Quality::Best
-            } else {
-                let b = ((q >> 8 & 0xFFF) * 2) as f32 / 100.0;
-                Quality::Custom(b.clamp(BR_MIN, BR_MAX))
+        if let Some(viewer) = self.viewers.get_mut(&id) {
+            if fps == 0 {
+                viewer.decoder_cap = None;
+            } else if fps <= MAX_FPS {
+                viewer.decoder_cap = Some((Instant::now(), fps));
             }
-        };
-
-        let quality = Some((
-            camellia_remote_protocol::get_time(),
-            convert_quality(image_quality),
-        ));
-        if let Some(user) = self.users.get_mut(&id) {
-            user.quality = quality;
-            // update ratio directly
-            self.ratio = self.latest_quality().ratio();
         }
     }
 
-    pub fn user_record(&mut self, id: i32, v: bool) {
-        if let Some(user) = self.users.get_mut(&id) {
-            user.record = v;
+    pub fn probe_reply(&mut self, id: i32, now: Instant, rtt: Duration) {
+        if let Some(viewer) = self.viewers.get_mut(&id) {
+            viewer.link.reply(now, rtt);
         }
     }
 
-    pub fn user_network_delay(&mut self, id: i32, delay: u32) {
-        let highest_fps = self.highest_fps();
-        let target_ratio = self.latest_quality().ratio();
+    pub fn probe_stalled(&mut self, id: i32) {
+        if let Some(viewer) = self.viewers.get_mut(&id) {
+            viewer.link.stalled = true;
+        }
+    }
 
-        // For bad network, small fps means quick reaction and high quality
-        let (min_fps, normal_fps) = if target_ratio >= BR_BEST {
-            (8, 16)
-        } else if target_ratio >= BR_BALANCED {
-            (10, 20)
-        } else {
-            (12, 24)
-        };
+    pub fn observe_send_queue(&mut self, id: i32, source: (VideoSource, usize), queued: Duration) {
+        if let Some(viewer) = self.viewers.get_mut(&id) {
+            viewer.send_queue.insert(source, (Instant::now(), queued));
+        }
+    }
 
-        // Calculate minimum acceptable delay-fps product
-        let dividend_ms = DELAY_THRESHOLD_150MS * min_fps;
-
-        let mut adjust_ratio = false;
-        if let Some(user) = self.users.get_mut(&id) {
-            let delay = delay.max(10);
-            let old_avg_delay = user.delay.avg_delay();
-            user.delay.add_delay(delay);
-            let mut avg_delay = user.delay.avg_delay();
-            avg_delay = avg_delay.max(10);
-            let mut fps = self.fps;
-
-            // Adaptive FPS adjustment based on network delay:
-            if avg_delay < 50 {
-                user.delay.quick_increase_fps_count += 1;
-                let mut step = if fps < normal_fps { 1 } else { 0 };
-                if user.delay.quick_increase_fps_count >= 3 {
-                    // After 3 consecutive good samples, increase more aggressively
-                    user.delay.quick_increase_fps_count = 0;
-                    step = 5;
-                }
-                fps = min_fps.max(fps + step);
-            } else if avg_delay < 100 {
-                let step = if avg_delay < old_avg_delay {
-                    if fps < normal_fps {
-                        1
-                    } else {
-                        0
+    pub fn feedback(
+        &self,
+        now: Instant,
+        source: (VideoSource, usize),
+        subscribers: impl IntoIterator<Item = i32>,
+    ) -> Feedback {
+        let mut link = None;
+        let mut decoder_cap = MAX_FPS;
+        for id in subscribers {
+            let Some(viewer) = self.viewers.get(&id) else {
+                continue;
+            };
+            let mut pressure = viewer.link.pressure(now);
+            if let Some((at, age)) = viewer.send_queue.get(&source) {
+                if now.duration_since(*at) <= FEEDBACK_AGE {
+                    if *age >= Duration::from_millis(120) {
+                        pressure = Pressure::Severe;
+                    } else if *age >= Duration::from_millis(45) {
+                        pressure = pressure.max(Pressure::Moderate);
                     }
-                } else {
-                    0
-                };
-                fps = min_fps.max(fps + step);
-            } else if avg_delay < DELAY_THRESHOLD_150MS {
-                fps = min_fps.max(fps);
-            } else {
-                let devide_fps = ((fps as f32) / (avg_delay as f32 / DELAY_THRESHOLD_150MS as f32))
-                    .ceil() as u32;
-                if avg_delay < 200 {
-                    fps = min_fps.max(devide_fps);
-                } else if avg_delay < 300 {
-                    fps = min_fps.min(devide_fps);
-                } else if avg_delay < 600 {
-                    fps = dividend_ms / avg_delay;
-                } else {
-                    fps = (dividend_ms / avg_delay).min(devide_fps);
                 }
             }
-
-            if avg_delay < DELAY_THRESHOLD_150MS {
-                user.delay.increase_fps_count += 1;
-            } else {
-                user.delay.increase_fps_count = 0;
+            // Missing feedback from a participant must prevent an upgrade.
+            link = Some(match (link, pressure) {
+                (Some(Pressure::Healthy), Pressure::Unknown)
+                | (Some(Pressure::Unknown), Pressure::Healthy) => Pressure::Unknown,
+                (Some(current), sample) => current.max(sample),
+                (None, sample) => sample,
+            });
+            if let Some((at, fps)) = viewer.decoder_cap {
+                if now.duration_since(at) <= DECODER_CAP_AGE {
+                    decoder_cap = decoder_cap.min(fps);
+                }
             }
-            if user.delay.increase_fps_count >= 3 {
-                // After 3 stable samples, try increasing FPS
-                user.delay.increase_fps_count = 0;
-                fps += 1;
-            }
-
-            // Reset quick increase counter if network condition worsens
-            if avg_delay > 50 {
-                user.delay.quick_increase_fps_count = 0;
-            }
-
-            fps = fps.clamp(MIN_FPS, highest_fps);
-            // first network delay message
-            adjust_ratio = user.delay.fps.is_none();
-            user.delay.fps = Some(fps);
         }
-        self.adjust_fps();
-        if adjust_ratio && !cfg!(target_os = "linux") {
-            //Reduce the possibility of vaapi being created twice
-            self.adjust_ratio(false);
+        Feedback {
+            link: link.unwrap_or_default(),
+            decoder_cap,
         }
     }
 
-    pub fn user_delay_response_elapsed(&mut self, id: i32, elapsed: u128) {
-        if let Some(user) = self.users.get_mut(&id) {
-            user.delay.response_delayed = elapsed > 2000;
-            if user.delay.response_delayed {
-                user.delay.add_delay(elapsed as u32);
-                self.adjust_fps();
-            }
+    pub fn store_target(&mut self, source: (VideoSource, usize), bitrate_kbps: u32) {
+        self.targets.insert(source, bitrate_kbps);
+    }
+
+    pub fn remove_source(&mut self, source: (VideoSource, usize)) {
+        self.targets.remove(&source);
+        for viewer in self.viewers.values_mut() {
+            viewer.send_queue.remove(&source);
         }
+    }
+
+    pub fn target_kbps(&self, source: VideoSource, displays: &[usize]) -> u32 {
+        displays
+            .iter()
+            .filter_map(|&display| self.targets.get(&(source, display)))
+            .copied()
+            .fold(0, u32::saturating_add)
     }
 }
 
-// Common adjust functions
-impl VideoQoS {
-    pub fn new_display(&mut self, video_service_name: String) {
-        self.displays
-            .insert(video_service_name, DisplayData::default());
+#[derive(Clone, Copy, Debug)]
+pub struct VideoTarget {
+    pub fps: u32,
+    quality: f32,
+}
+
+impl VideoTarget {
+    pub fn frame_period(self) -> Duration {
+        Duration::from_secs_f32(1.0 / self.fps as f32)
     }
 
-    pub fn remove_display(&mut self, video_service_name: &str) {
-        self.displays.remove(video_service_name);
+    pub fn encoder_ratio(self) -> f32 {
+        self.quality * fps_bitrate_scale(self.fps)
     }
+}
 
-    pub fn update_display_data(&mut self, video_service_name: &str, send_counter: usize) {
-        if let Some(display) = self.displays.get_mut(video_service_name) {
-            display.send_counter += send_counter;
+/// A display owns its tuning state. The registry above only shares observations.
+pub struct VideoController {
+    target: VideoTarget,
+    next_update: Instant,
+    last_quality_change: Instant,
+    last_fps_change: Instant,
+    healthy_since: Option<Instant>,
+    pressure_windows: u8,
+    moving_windows: u8,
+    quiet_windows: u8,
+    motion: bool,
+    encode_count: u32,
+    encode_time: Duration,
+    smoothed_encode_time: Duration,
+    motion_samples: u32,
+    recovery_peak: f32,
+    last_keyframe_recovery: Option<Instant>,
+}
+
+impl VideoController {
+    pub fn new(now: Instant) -> Self {
+        Self {
+            target: VideoTarget {
+                fps: FIRST_FPS,
+                quality: BR_BALANCED,
+            },
+            next_update: now + UPDATE_INTERVAL,
+            last_quality_change: now,
+            last_fps_change: now,
+            healthy_since: None,
+            pressure_windows: 0,
+            moving_windows: 0,
+            quiet_windows: 0,
+            motion: false,
+            encode_count: 0,
+            encode_time: Duration::ZERO,
+            smoothed_encode_time: Duration::ZERO,
+            motion_samples: 0,
+            recovery_peak: BR_BALANCED,
+            last_keyframe_recovery: None,
         }
-        self.adjust_fps();
-        let abr_enabled = self.in_vbr_state();
-        if abr_enabled {
-            if self.adjust_ratio_instant.elapsed().as_secs() >= ADJUST_RATIO_INTERVAL as u64 {
-                let dynamic_screen = self
-                    .displays
-                    .iter()
-                    .any(|d| d.1.send_counter >= ADJUST_RATIO_INTERVAL * DYNAMIC_SCREEN_THRESHOLD);
-                self.displays.iter_mut().for_each(|d| {
-                    d.1.send_counter = 0;
-                });
-                self.adjust_ratio(dynamic_screen);
+    }
+
+    pub fn start_keyframe_recovery(&mut self, now: Instant) -> bool {
+        if self
+            .last_keyframe_recovery
+            .is_some_and(|last| now.duration_since(last) < Duration::from_secs(2))
+        {
+            return false;
+        }
+        self.last_keyframe_recovery = Some(now);
+        true
+    }
+
+    pub fn resume(&mut self, now: Instant) {
+        if now.saturating_duration_since(self.next_update) > Duration::from_secs(10) {
+            *self = Self::new(now);
+        }
+    }
+
+    pub fn target(&self) -> VideoTarget {
+        self.target
+    }
+
+    pub fn ready(&self, now: Instant) -> bool {
+        now >= self.next_update
+    }
+
+    pub fn observe_encode(&mut self, elapsed: Duration, changed: bool) {
+        self.encode_count += 1;
+        self.encode_time += elapsed;
+        self.motion_samples += u32::from(changed);
+    }
+
+    pub fn can_refine_still(&self) -> bool {
+        self.healthy_since.is_some()
+    }
+
+    pub fn update(&mut self, now: Instant, feedback: Feedback) -> VideoTarget {
+        if !self.ready(now) {
+            return self.target;
+        }
+        self.next_update = now + UPDATE_INTERVAL;
+        if std::mem::take(&mut self.motion_samples) >= 2 {
+            self.moving_windows = self.moving_windows.saturating_add(1);
+            self.quiet_windows = 0;
+            if self.moving_windows >= 2 {
+                self.motion = true;
             }
         } else {
-            self.ratio = self.latest_quality().ratio();
-        }
-    }
-
-    #[inline]
-    fn highest_fps(&self) -> u32 {
-        let user_fps = |u: &UserData| {
-            let mut fps = u.custom_fps.unwrap_or(FPS);
-            if let Some(auto_adjust_fps) = u.auto_adjust_fps {
-                if fps == 0 || auto_adjust_fps < fps {
-                    fps = auto_adjust_fps;
-                }
+            self.moving_windows = 0;
+            self.quiet_windows = self.quiet_windows.saturating_add(1);
+            if self.quiet_windows >= 4 {
+                self.motion = false;
             }
-            fps
-        };
-
-        let fps = self
-            .users
-            .iter()
-            .map(|(_, u)| user_fps(u))
-            .filter(|u| *u >= MIN_FPS)
-            .min()
-            .unwrap_or(FPS);
-
-        fps.clamp(MIN_FPS, MAX_FPS)
-    }
-
-    // Get latest quality settings from all users
-    pub fn latest_quality(&self) -> Quality {
-        self.users
-            .iter()
-            .map(|(_, u)| u.quality)
-            .filter(|q| *q != None)
-            .max_by(|a, b| a.unwrap_or_default().0.cmp(&b.unwrap_or_default().0))
-            .flatten()
-            .unwrap_or((0, Quality::Balanced))
-            .1
-    }
-
-    // Adjust quality ratio based on network delay and screen changes
-    fn adjust_ratio(&mut self, dynamic_screen: bool) {
-        if !self.in_vbr_state() {
-            return;
-        }
-        // Get maximum delay from all users
-        let max_delay = self.users.iter().map(|u| u.1.delay.avg_delay()).max();
-        let Some(max_delay) = max_delay else {
-            return;
-        };
-
-        let target_quality = self.latest_quality();
-        let target_ratio = self.latest_quality().ratio();
-        let current_ratio = self.ratio;
-        let current_bitrate = self.bitrate();
-
-        // Calculate minimum ratio for high resolution (1Mbps baseline)
-        let ratio_1mbps = if current_bitrate > 0 {
-            Some((current_ratio * 1000.0 / current_bitrate as f32).max(BR_MIN_HIGH_RESOLUTION))
-        } else {
-            None
-        };
-
-        // Calculate ratio for adding 150kbps bandwidth
-        let ratio_add_150kbps = if current_bitrate > 0 {
-            Some((current_bitrate + 150) as f32 * current_ratio / current_bitrate as f32)
-        } else {
-            None
-        };
-
-        // Set minimum ratio based on quality mode
-        let min = match target_quality {
-            Quality::Best => {
-                // For Best quality, ensure minimum 1Mbps for high resolution
-                let mut min = BR_BEST / 2.5;
-                if let Some(ratio_1mbps) = ratio_1mbps {
-                    if min > ratio_1mbps {
-                        min = ratio_1mbps;
-                    }
-                }
-                min.max(BR_MIN)
-            }
-            Quality::Balanced => {
-                let mut min = (BR_BALANCED / 2.0).min(0.4);
-                if let Some(ratio_1mbps) = ratio_1mbps {
-                    if min > ratio_1mbps {
-                        min = ratio_1mbps;
-                    }
-                }
-                min.max(BR_MIN_HIGH_RESOLUTION)
-            }
-            Quality::Low => BR_MIN_HIGH_RESOLUTION,
-            Quality::Custom(_) => BR_MIN_HIGH_RESOLUTION,
-        };
-        let max = target_ratio * MAX_BR_MULTIPLE;
-
-        let mut v = current_ratio;
-
-        // Adjust ratio based on network delay thresholds
-        if max_delay < 50 {
-            if dynamic_screen {
-                v = current_ratio * 1.15;
-            }
-        } else if max_delay < 100 {
-            if dynamic_screen {
-                v = current_ratio * 1.1;
-            }
-        } else if max_delay < DELAY_THRESHOLD_150MS {
-            if dynamic_screen {
-                v = current_ratio * 1.05;
-            }
-        } else if max_delay < 200 {
-            v = current_ratio * 0.95;
-        } else if max_delay < 300 {
-            v = current_ratio * 0.9;
-        } else if max_delay < 500 {
-            v = current_ratio * 0.85;
-        } else {
-            v = current_ratio * 0.8;
         }
 
-        // Limit quality increase rate for better stability
-        if let Some(ratio_add_150kbps) = ratio_add_150kbps {
-            if v > ratio_add_150kbps
-                && ratio_add_150kbps > current_ratio
-                && current_ratio >= BR_SPEED
+        let encode_count = std::mem::take(&mut self.encode_count);
+        let mean_encode = std::mem::take(&mut self.encode_time)
+            .checked_div(encode_count)
+            .unwrap_or_default();
+        if !mean_encode.is_zero() {
+            self.smoothed_encode_time = if self.smoothed_encode_time.is_zero() {
+                mean_encode
+            } else {
+                self.smoothed_encode_time.mul_f64(0.65) + mean_encode.mul_f64(0.35)
+            };
+        }
+        let encode_cap = if self.smoothed_encode_time.is_zero() {
+            MAX_FPS
+        } else {
+            (0.8 / self.smoothed_encode_time.as_secs_f64()) as u32
+        };
+        let maximum_fps = feedback.decoder_cap.min(encode_cap).clamp(MIN_FPS, MAX_FPS);
+        let limited = self.target.fps > maximum_fps;
+        let overloaded = feedback.link >= Pressure::Moderate || limited;
+        if overloaded {
+            self.healthy_since = None;
+            self.pressure_windows = self.pressure_windows.saturating_add(1);
+        } else {
+            self.pressure_windows = 0;
+            if feedback.link == Pressure::Healthy {
+                self.healthy_since.get_or_insert(now);
+            } else {
+                self.healthy_since = None;
+            }
+        }
+
+        let can_change_quality =
+            now.duration_since(self.last_quality_change) >= QUALITY_STEP_INTERVAL;
+        let severe = feedback.link == Pressure::Severe;
+        if severe || self.pressure_windows >= 2 {
+            // Device pressure primarily needs fewer frames. Network pressure
+            // first reduces bytes and only then lowers the capture cadence.
+            if feedback.link >= Pressure::Moderate && can_change_quality {
+                let factor = if severe { 0.72 } else { 0.88 };
+                self.recovery_peak = self.recovery_peak.max(self.target.quality);
+                self.target.quality = (self.target.quality * factor).max(MIN_RATIO);
+                self.last_quality_change = now;
+            }
+            if (limited || severe || self.target.quality <= 0.30)
+                && now.duration_since(self.last_fps_change) >= UPDATE_INTERVAL * 2
             {
-                v = ratio_add_150kbps;
+                let next_lower = ACTIVE_FPS
+                    .iter()
+                    .copied()
+                    .rfind(|&fps| fps < self.target.fps && fps <= maximum_fps)
+                    .unwrap_or(MIN_FPS);
+                if next_lower < self.target.fps {
+                    self.target.fps = next_lower;
+                    self.last_fps_change = now;
+                }
+            }
+            return self.target;
+        }
+        if self
+            .healthy_since
+            .is_none_or(|since| now.duration_since(since) < RECOVERY_WINDOW)
+        {
+            return self.target;
+        }
+
+        // Recover within the last sustainable range before exploring a higher
+        // setting. Increase one dimension per decision to avoid coupled probes.
+        let quality_limit = if self.motion { BR_BALANCED } else { BR_BEST };
+        let demand_fps = if self.motion { MAX_FPS } else { 30 };
+        let fps_cap = maximum_fps.min(demand_fps);
+        let can_change_fps = now.duration_since(self.last_fps_change) >= FPS_STEP_INTERVAL;
+        if can_change_fps && self.quiet_windows >= 8 && self.target.fps > fps_cap {
+            self.target.fps = fps_cap;
+            self.last_fps_change = now;
+            self.healthy_since = Some(now);
+            return self.target;
+        }
+        if can_change_fps && (self.motion || self.target.quality >= BR_BALANCED) {
+            if let Some(next_fps) = ACTIVE_FPS
+                .iter()
+                .copied()
+                .find(|&fps| fps > self.target.fps && fps <= fps_cap)
+            {
+                self.target.fps = next_fps;
+                self.last_fps_change = now;
+                self.healthy_since = Some(now);
+                return self.target;
             }
         }
-
-        self.ratio = v.clamp(min, max);
-        self.adjust_ratio_instant = Instant::now();
-    }
-
-    // Adjust fps based on network delay and user response time
-    fn adjust_fps(&mut self) {
-        let highest_fps = self.highest_fps();
-        // Get minimum fps from all users
-        let mut fps = self
-            .users
-            .iter()
-            .map(|u| u.1.delay.fps.unwrap_or(INIT_FPS))
-            .min()
-            .unwrap_or(INIT_FPS);
-
-        if self.users.iter().any(|u| u.1.delay.response_delayed) {
-            if fps > MIN_FPS + 1 {
-                fps = MIN_FPS + 1;
-            }
+        if can_change_quality && self.target.quality < quality_limit && encode_count > 0 {
+            let step = if self.target.quality < self.recovery_peak {
+                0.10
+            } else {
+                0.05
+            };
+            self.target.quality = (self.target.quality * (1.0 + step)).min(quality_limit);
+            self.last_quality_change = now;
+            self.healthy_since = Some(now);
         }
-
-        // For new connections (within 1 second), cap fps to INIT_FPS to ensure stability
-        if self.new_user_instant.elapsed().as_secs() < 1 {
-            if fps > INIT_FPS {
-                fps = INIT_FPS;
-            }
-        }
-
-        // Ensure fps stays within valid range
-        self.fps = fps.clamp(MIN_FPS, highest_fps);
-    }
-}
-
-#[derive(Default, Debug, Clone)]
-struct RttCalculator {
-    min_rtt: Option<u32>,        // Historical minimum RTT ever observed
-    window_min_rtt: Option<u32>, // Minimum RTT within last 60 samples
-    smoothed_rtt: Option<u32>,   // Smoothed RTT estimation
-    samples: VecDeque<u32>,      // Last 60 RTT samples
-}
-
-impl RttCalculator {
-    const WINDOW_SAMPLES: usize = 60; // Keep last 60 samples
-    const MIN_SAMPLES: usize = 10; // Require at least 10 samples
-    const ALPHA: f32 = 0.5; // Smoothing factor for weighted average
-
-    /// Update RTT estimates with a new sample
-    pub fn update(&mut self, delay: u32) {
-        // 1. Update historical minimum RTT
-        match self.min_rtt {
-            Some(min_rtt) if delay < min_rtt => self.min_rtt = Some(delay),
-            None => self.min_rtt = Some(delay),
-            _ => {}
-        }
-
-        // 2. Update sample window
-        if self.samples.len() >= Self::WINDOW_SAMPLES {
-            self.samples.pop_front();
-        }
-        self.samples.push_back(delay);
-
-        // 3. Calculate minimum RTT within the window
-        self.window_min_rtt = self.samples.iter().min().copied();
-
-        // 4. Calculate smoothed RTT
-        // Use weighted average if we have enough samples
-        if self.samples.len() >= Self::WINDOW_SAMPLES {
-            if let (Some(min), Some(window_min)) = (self.min_rtt, self.window_min_rtt) {
-                // Weighted average of historical minimum and window minimum
-                let new_srtt =
-                    ((1.0 - Self::ALPHA) * min as f32 + Self::ALPHA * window_min as f32) as u32;
-                self.smoothed_rtt = Some(new_srtt);
-            }
-        }
-    }
-
-    /// Get current RTT estimate
-    /// Returns None if no valid estimation is available
-    pub fn get_rtt(&self) -> Option<u32> {
-        if let Some(rtt) = self.smoothed_rtt {
-            return Some(rtt);
-        }
-        if self.samples.len() >= Self::MIN_SAMPLES {
-            if let Some(rtt) = self.min_rtt {
-                return Some(rtt);
-            }
-        }
-        None
+        self.target
     }
 }
 
@@ -609,60 +436,72 @@ impl RttCalculator {
 mod tests {
     use super::*;
 
-    fn qos_with_user(id: i32) -> VideoQoS {
-        let mut qos = VideoQoS::default();
-        qos.on_connection_open(id);
-        qos
+    #[test]
+    fn stable_long_path_and_an_isolated_spike_do_not_reduce_quality() {
+        let start = Instant::now();
+        let mut link = LinkFeedback::default();
+        link.reply(start, Duration::from_millis(180));
+        link.reply(start + Duration::from_secs(1), Duration::from_millis(180));
+        assert_eq!(
+            link.pressure(start + Duration::from_secs(1)),
+            Pressure::Healthy
+        );
+        link.reply(start + Duration::from_secs(2), Duration::from_millis(600));
+        assert_eq!(
+            link.pressure(start + Duration::from_secs(2)),
+            Pressure::Unknown
+        );
+        link.stalled = true;
+        assert_eq!(
+            link.pressure(start + Duration::from_secs(3)),
+            Pressure::Severe
+        );
+        link.reply(start + Duration::from_secs(4), Duration::from_millis(180));
+        assert_eq!(
+            link.pressure(start + Duration::from_secs(4)),
+            Pressure::Healthy
+        );
     }
 
     #[test]
-    fn automatic_cap_does_not_overwrite_the_user_choice() {
-        let mut qos = qos_with_user(1);
-        qos.user_custom_fps(1, 90);
-        assert_eq!(qos.highest_fps(), 90);
-
-        // A slow decoder reports a lower ceiling ...
-        qos.user_auto_adjust_fps(1, 24);
-        assert_eq!(qos.highest_fps(), 24);
-
-        // ... and once it recovers, the user's own setting is still there.
-        qos.user_auto_adjust_fps(1, 120);
-        assert_eq!(qos.highest_fps(), 90);
+    fn overload_cuts_bitrate_then_recovery_waits_for_stable_feedback() {
+        let start = Instant::now();
+        let mut controller = VideoController::new(start);
+        let pressure = Feedback {
+            link: Pressure::Severe,
+            decoder_cap: MAX_FPS,
+        };
+        let healthy = Feedback {
+            link: Pressure::Healthy,
+            decoder_cap: MAX_FPS,
+        };
+        let cut = controller.update(start + Duration::from_secs(1), pressure);
+        assert!(cut.quality < BR_BALANCED);
+        for tick in 5..13 {
+            controller.observe_encode(Duration::from_millis(2), true);
+            let target = controller.update(start + UPDATE_INTERVAL * tick, healthy);
+            assert_eq!(target.quality, cut.quality);
+            assert_eq!(target.fps, cut.fps);
+        }
+        controller.observe_encode(Duration::from_millis(2), true);
+        let recovered = controller.update(start + UPDATE_INTERVAL * 13, healthy);
+        assert!(recovered.quality > cut.quality || recovered.fps > cut.fps);
     }
 
     #[test]
-    fn the_slowest_viewer_sets_the_pace() {
-        let mut qos = qos_with_user(1);
-        qos.on_connection_open(2);
-        qos.user_custom_fps(1, 60);
-        qos.user_custom_fps(2, 30);
-        assert_eq!(qos.highest_fps(), 30);
+    fn a_slow_decoder_reduces_cadence_without_reducing_detail_target() {
+        let start = Instant::now();
+        let mut controller = VideoController::new(start);
+        let feedback = Feedback {
+            link: Pressure::Healthy,
+            decoder_cap: 8,
+        };
+        assert_eq!(
+            controller.update(start + UPDATE_INTERVAL, feedback).fps,
+            FIRST_FPS
+        );
+        let target = controller.update(start + UPDATE_INTERVAL * 2, feedback);
+        assert_eq!(target.fps, 8);
+        assert_eq!(target.quality, BR_BALANCED);
     }
-
-    #[test]
-    fn out_of_range_frame_rates_are_ignored() {
-        let mut qos = qos_with_user(1);
-        qos.user_custom_fps(1, 60);
-        qos.user_custom_fps(1, MAX_FPS + 1);
-        qos.user_custom_fps(1, 0);
-        assert_eq!(qos.highest_fps(), 60);
-    }
-
-    #[test]
-    fn bitrate_ratio_follows_the_frame_rate() {
-        let mut qos = qos_with_user(1);
-        qos.ratio = BR_BALANCED;
-
-        qos.fps = REFERENCE_FPS_FOR_TEST;
-        let at_reference = qos.ratio();
-        qos.fps = REFERENCE_FPS_FOR_TEST * 4;
-        let at_quadruple = qos.ratio();
-
-        // More frames must buy more bandwidth, or per-frame detail collapses ...
-        assert!(at_quadruple > at_reference);
-        // ... but not proportionally, since neighbouring frames are similar.
-        assert!(at_quadruple < at_reference * 4.0);
-    }
-
-    const REFERENCE_FPS_FOR_TEST: u32 = 30;
 }

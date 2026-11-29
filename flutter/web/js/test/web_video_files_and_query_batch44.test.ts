@@ -714,7 +714,6 @@ test('COMPAT-002: session.connect() unconditionally enforces context.policy.disa
     myId: 'test-me',
     myName: 'Test User',
     version: '1.0.0',
-    imageQuality: 'balanced',
     policy: {
       viewOnly: false,
       disableKeyboard: false,

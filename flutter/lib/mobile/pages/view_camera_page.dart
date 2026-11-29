@@ -1016,19 +1016,13 @@ void showOptions(
 
   final viewStyleRadios = await toolbarViewStyle(context, id, gFFI);
   if (!context.mounted) return;
-  final imageQualityRadios = await toolbarImageQuality(context, id, gFFI);
   if (!context.mounted) return;
-  final codecRadios = await toolbarCodec(context, id, gFFI);
   if (!context.mounted) return;
   final displayToggles = await toolbarDisplayToggle(context, id, gFFI);
   if (!context.mounted) return;
 
   final viewStyle =
       (viewStyleRadios.isNotEmpty ? viewStyleRadios[0].groupValue : '').obs;
-  final imageQuality =
-      (imageQualityRadios.isNotEmpty ? imageQualityRadios[0].groupValue : '')
-          .obs;
-  final codec = (codecRadios.isNotEmpty ? codecRadios[0].groupValue : '').obs;
   final rxToggleValues = displayToggles.map((e) => e.value.obs).toList();
 
   await showGlassBottomSheet<void>(
@@ -1298,18 +1292,6 @@ void showOptions(
                       )
                     : const SizedBox.shrink(),
               ),
-            ),
-            radioGroupSection(
-              'Image Quality',
-              Icons.high_quality_outlined,
-              imageQualityRadios,
-              imageQuality,
-            ),
-            radioGroupSection(
-              'Codec',
-              Icons.video_settings_outlined,
-              codecRadios,
-              codec,
             ),
             if (toggleWidgets.isNotEmpty)
               sectionFrame(

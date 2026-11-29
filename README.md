@@ -14,6 +14,18 @@ All four repositories start from clean root histories. Camellia Remote is prelau
 
 The Chinese [remote connectivity, adaptive quality, and LAN research](docs/research/remote-connectivity-performance.md) maps the four repositories, compares public technical evidence, and defines proposed improvements and experiments. It distinguishes current behavior from proposed designs and records verification limits.
 
+## Nearby devices
+
+For a standalone LAN connection, enable direct IP access and discovery on the
+host, then select the device in Nearby Devices. On the first connection, compare
+the displayed fingerprint with the host's About page. Desktop video adapts
+automatically to the connection and the decoding device.
+
+Video is encrypted by default. On a trusted, directly attached IPv4 LAN, both
+native peers can enable **Allow plaintext LAN video** in Security. The session
+shows when it has negotiated plaintext video. Login and control continue to use
+the encrypted session.
+
 ## Development
 
 Validated toolchains are Rust 1.99.1, Flutter 3.44.9, Node.js 24.22.1, and the locked package managers/dependencies in this repository. Apple CI and release builds use the `macos-15` hosted image and its installed Xcode; an exact Xcode version is not currently pinned. Platform builds also require the native SDK, compiler, and vcpkg dependencies declared by CI.

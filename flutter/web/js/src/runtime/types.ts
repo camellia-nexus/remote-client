@@ -48,10 +48,5 @@ export type SessionContext = {
   version: string;
   buildDate: string;
   platform: string;
-  imageQuality: string;
-  customImageQuality: number;
-  customFps: number;
-  codecPreference: string;
-  preferI444: boolean;
   policy: SessionSecurityPolicy;
 };

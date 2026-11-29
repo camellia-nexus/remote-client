@@ -53,9 +53,18 @@ class _PeerTabPageState extends State<PeerTabPage>
     ),
     _TabEntry(DiscoveredPeersView(menuPadding: _menuPadding()), ({
       dynamic hint,
-    }) {
-      bind.mainLoadLanPeers();
-      bind.mainDiscover();
+    }) async {
+      if (!await ensureLocalNetworkPermission()) {
+        gFFI.lanPeersModel.localDiscoveryUnavailable();
+        return;
+      }
+      await bind.mainLoadLanPeers();
+      if (isAndroid) {
+        await const MethodChannel(
+          'mChannel',
+        ).invokeMethod<void>('begin_lan_discovery');
+      }
+      await bind.mainDiscover();
     }),
     _TabEntry(
       AddressBook(menuPadding: _menuPadding()),
