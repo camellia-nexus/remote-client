@@ -266,7 +266,7 @@ void showWaylandKeyboardInputWarningDialog({
                 translate('wayland-keyboard-input-applies-to-tip'),
                 style: Theme.of(
                   context,
-                ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w400),
               ).marginOnly(bottom: 6),
               Wrap(
                 spacing: 6,

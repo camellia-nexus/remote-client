@@ -902,7 +902,7 @@ class _CameraControlsPill extends StatelessWidget {
                             '${translate('View Camera')} ${currentIdx + 1}/$count',
                             style: CamelliaTypography.tabular(
                               theme.textTheme.labelSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w400,
                               ),
                             ),
                           ),
@@ -916,7 +916,7 @@ class _CameraControlsPill extends StatelessWidget {
                   Text(
                     translate('View Camera'),
                     style: theme.textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 if (resLabel.isNotEmpty) ...[

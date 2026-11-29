@@ -15,7 +15,14 @@ void main() {
       expect(light.brightness, Brightness.light);
       expect(dark.brightness, Brightness.dark);
       expect(midnight.brightness, Brightness.dark);
-      expect(midnight.scaffoldBackgroundColor, CamelliaColors.midnightCanvas);
+      expect(
+        midnight.scaffoldBackgroundColor,
+        AppDesignTokens.resolve(
+          MyTheme.getThemeStyle(),
+          Brightness.dark,
+          oledMidnight: true,
+        ).page,
+      );
 
       final lightGlass = light.extension<CamelliaGlassTokens>()!;
       final darkGlass = dark.extension<CamelliaGlassTokens>()!;
@@ -187,7 +194,10 @@ void main() {
     ) async {
       expect(CamelliaIcons.platformIcon('Windows'), Icons.window_rounded);
       expect(CamelliaIcons.platformIcon('macOS'), Icons.laptop_mac_rounded);
-      expect(CamelliaIcons.platformIcon('Android'), Icons.phone_android_rounded);
+      expect(
+        CamelliaIcons.platformIcon('Android'),
+        Icons.phone_android_rounded,
+      );
       expect(CamelliaIcons.platformIcon('iOS'), Icons.phone_iphone_rounded);
       expect(CamelliaIcons.platformIcon('Linux'), Icons.terminal_rounded);
 

@@ -547,7 +547,7 @@ class _AuthErrorBanner extends StatelessWidget {
                 message,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurface,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w400,
                   height: 1.35,
                 ),
               ),

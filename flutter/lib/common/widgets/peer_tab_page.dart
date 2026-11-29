@@ -210,17 +210,11 @@ class _PeerTabPageState extends State<PeerTabPage>
             children: [
               visibleContextMenuListener(_buildCategoryPillBar(context)),
               const SizedBox(height: 10),
-              AnimatedSwitcher(
+              AnimatedSize(
                 duration: CamelliaMotion.resolve(context, CamelliaMotion.state),
+                alignment: Alignment.topCenter,
                 child: model.multiSelectionMode
-                    ? ConstrainedBox(
-                        key: const ValueKey('peer-multi-selection'),
-                        constraints: const BoxConstraints(minHeight: 44),
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: createMultiSelectionBar(model),
-                        ),
-                      )
+                    ? createMultiSelectionBar(model)
                     : _buildActionBar(context, contentWidth),
               ),
               _createPeersView(),
@@ -250,84 +244,127 @@ class _PeerTabPageState extends State<PeerTabPage>
       );
     }
 
-    return SizedBox(
-      height: 40,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (var i = 0; i < tabs.length; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
-              _GlassCategoryPillTab(
-                icon: model.tabIcon(tabs[i]),
-                label: model.tabTooltip(tabs[i]),
-                tooltip: model.tabTooltip(tabs[i]),
-                selected: tabs[i] == selected,
-                onTap: fixed ? null : () => select(tabs[i]),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 520) {
+          return DropdownButtonFormField<int>(
+            key: ValueKey(selected),
+            initialValue: selected,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
               ),
+            ),
+            items: [
+              for (final tab in tabs)
+                DropdownMenuItem(
+                  value: tab,
+                  child: Row(
+                    children: [
+                      Icon(model.tabIcon(tab), size: 18),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          model.tabTooltip(tab),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
             ],
+            onChanged: fixed
+                ? null
+                : (value) {
+                    if (value != null) select(value);
+                  },
+          );
+        }
+        final labels = constraints.maxWidth >= 840;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final tab in tabs)
+              _GlassCategoryPillTab(
+                icon: model.tabIcon(tab),
+                label: labels ? model.tabTooltip(tab) : '',
+                tooltip: model.tabTooltip(tab),
+                selected: tab == selected,
+                onTap: fixed ? null : () => select(tab),
+              ),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
 
   Widget _buildActionBar(BuildContext context, double width) {
     final actions = _landscapeRightActions(context);
-    if (width < 520 && !_compactSearchOpen && peerSearchText.value.isEmpty) {
-      return SizedBox(
-        height: 44,
-        child: Row(
-          children: [
-            _hoverAction(
-              context: context,
-              child: const Icon(CamelliaIcons.search, size: 19),
-              onTap: () => setState(() => _compactSearchOpen = true),
-              toolTip: translate('Search ID'),
+    final search = PeerSearchBar(
+      focusNode: _searchFocusNode,
+      onFocusChanged: (focused) {
+        if (_searchFocused != focused && mounted) {
+          setState(() => _searchFocused = focused);
+        }
+      },
+    );
+    if (width < 840) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (width >= 520 ||
+              _compactSearchOpen ||
+              peerSearchText.value.isNotEmpty)
+            Row(
+              children: [
+                if (width < 520)
+                  IconButton(
+                    tooltip: translate('Back'),
+                    icon: const Icon(CamelliaIcons.arrowBack),
+                    onPressed: () {
+                      peerSearchTextController.clear();
+                      peerSearchText.value = '';
+                      setState(() => _compactSearchOpen = false);
+                    },
+                  ),
+                Expanded(child: search),
+              ],
             ),
-            const Spacer(),
-            ...actions,
-          ],
-        ),
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 2,
+            runSpacing: 4,
+            children: [
+              if (width < 520 &&
+                  !_compactSearchOpen &&
+                  peerSearchText.value.isEmpty)
+                IconButton(
+                  tooltip: translate('Search'),
+                  icon: const Icon(CamelliaIcons.search),
+                  onPressed: _focusDeviceSearch,
+                ),
+              ...actions,
+            ],
+          ),
+        ],
       );
     }
-    return SizedBox(
-      height: 44,
-      child: Row(
-        children: [
-          if (width < 520)
-            IconButton(
-              tooltip: translate('Back'),
-              onPressed: () {
-                FocusManager.instance.primaryFocus?.unfocus();
-                peerSearchTextController.clear();
-                peerSearchText.value = '';
-                setState(() => _compactSearchOpen = false);
-              },
-              icon: const Icon(CamelliaIcons.arrowBack),
-            ),
-          AnimatedContainer(
-            duration: CamelliaMotion.resolve(context, CamelliaMotion.feedback),
-            curve: CamelliaMotion.enter,
-            width: width < 520
-                ? (width - 48).clamp(0, width).toDouble()
-                : deviceSearchWidth(width, focused: _searchFocused),
-            child: PeerSearchBar(
-              focusNode: _searchFocusNode,
-              onFocusChanged: (focused) {
-                if (_searchFocused != focused && mounted) {
-                  setState(() => _searchFocused = focused);
-                }
-              },
-            ),
-          ),
-          if (width >= 520) ...[
-            const SizedBox(width: 10),
-            const Spacer(),
-            ...actions,
-          ],
-        ],
-      ),
+    return Row(
+      children: [
+        SizedBox(
+          width: deviceSearchWidth(width, focused: _searchFocused),
+          child: search,
+        ),
+        const Spacer(),
+        ...actions,
+      ],
     );
   }
 
@@ -469,28 +506,61 @@ class _PeerTabPageState extends State<PeerTabPage>
   }
 
   Widget createMultiSelectionBar(PeerTabModel model) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    final count = Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Offstage(
-          offstage: model.selectedPeers.isEmpty,
-          child: Row(
-            children: [
-              deleteSelection(),
-              addSelectionToFav(),
-              addSelectionToAb(),
-              editSelectionTags(),
-            ],
+        selectAll(model),
+        selectionCount(model.selectedPeers.length),
+        closeSelection(),
+      ],
+    );
+    final actions = Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 4,
+      children: [
+        if (model.selectedPeers.isNotEmpty) ...[
+          deleteSelection(),
+          addSelectionToFav(),
+          addSelectionToAb(),
+          editSelectionTags(),
+        ],
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.primaryContainer,
+          borderRadius: BorderRadius.circular(
+            CamelliaGlassTokens.of(context).themeStyle.controlRadius,
           ),
         ),
-        Row(
-          children: [
-            selectionCount(model.selectedPeers.length),
-            selectAll(model),
-            closeSelection(),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: constraints.maxWidth < 560
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: count,
+                    ),
+                    actions,
+                  ],
+                )
+              : Row(
+                  children: [
+                    count,
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: actions,
+                      ),
+                    ),
+                  ],
+                ),
         ),
-      ],
+      ),
     );
   }
 
@@ -748,7 +818,7 @@ class _GlassCategoryPillTabState extends State<_GlassCategoryPillTab> {
     final glass = CamelliaGlassTokens.of(context);
     final dark = theme.brightness == Brightness.dark;
     final activeAccent = dark ? scheme.secondary : scheme.primary;
-    final radius = BorderRadius.circular(CamelliaRadius.pill);
+    final radius = BorderRadius.circular(glass.themeStyle.controlRadius);
     final reduceMotion = CamelliaMotion.reduceMotion(context);
 
     final bg = widget.selected
@@ -827,18 +897,20 @@ class _GlassCategoryPillTabState extends State<_GlassCategoryPillTab> {
                   border: Border.all(
                     color: widget.selected
                         ? activeAccent.withValues(alpha: dark ? 0.42 : 0.28)
-                        : AppVisual.tokens(context).border.withValues(
-                            alpha: 0.78,
-                          ),
+                        : AppVisual.tokens(
+                            context,
+                          ).border.withValues(alpha: 0.78),
                     width: 0.85,
                   ),
-                  boxShadow: (_focused &&
+                  boxShadow:
+                      (_focused &&
                           FocusManager.instance.highlightMode ==
                               FocusHighlightMode.traditional)
                       ? [
                           BoxShadow(
-                            color: glass.focusGlow
-                                .withValues(alpha: dark ? 0.25 : 0.18),
+                            color: glass.focusGlow.withValues(
+                              alpha: dark ? 0.25 : 0.18,
+                            ),
                             blurRadius: 8,
                             spreadRadius: 0.5,
                           ),
@@ -849,18 +921,19 @@ class _GlassCategoryPillTabState extends State<_GlassCategoryPillTab> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(widget.icon, size: 16, color: fg),
-                    const SizedBox(width: 7),
-                    Text(
-                      widget.label,
-                      maxLines: 1,
-                      softWrap: false,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: fg,
-                        fontWeight: widget.selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                    if (widget.label.isNotEmpty) const SizedBox(width: 7),
+                    if (widget.label.isNotEmpty)
+                      Text(
+                        widget.label,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: fg,
+                          fontWeight: widget.selected
+                              ? FontWeight.w400
+                              : FontWeight.w400,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -1005,24 +1078,8 @@ class _PeerViewDropdownState extends State<PeerViewDropdown> {
   }
 }
 
-class PeerSortDropdown extends StatefulWidget {
+class PeerSortDropdown extends StatelessWidget {
   const PeerSortDropdown({super.key});
-
-  @override
-  State<PeerSortDropdown> createState() => _PeerSortDropdownState();
-}
-
-class _PeerSortDropdownState extends State<PeerSortDropdown> {
-  _PeerSortDropdownState() {
-    if (!PeerSortType.values.contains(peerSort.value)) {
-      _loadLocalOptions();
-    }
-  }
-
-  void _loadLocalOptions() {
-    peerSort.value = PeerSortType.remoteId;
-    bind.setLocalFlutterOption(k: kOptionPeerSorting, v: peerSort.value);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -1109,7 +1166,7 @@ class RefreshWidgetState extends State<RefreshWidget> {
   @override
   Widget build(BuildContext context) {
     final glass = CamelliaGlassTokens.of(context);
-    final radius = BorderRadius.circular(CamelliaRadius.control);
+    final radius = BorderRadius.circular(glass.themeStyle.controlRadius);
     final reduceMotion = CamelliaMotion.reduceMotion(context);
 
     return SizedBox.square(
@@ -1124,7 +1181,7 @@ class RefreshWidgetState extends State<RefreshWidget> {
             highlightColor: Colors.transparent,
             splashColor: Colors.transparent,
             splashFactory: NoSplash.splashFactory,
-            focusColor: Colors.transparent,
+            focusColor: glass.focusGlow.withValues(alpha: 0.18),
             onTap: () {
               HapticFeedback.selectionClick();
               if (mounted && !reduceMotion) setState(() => turns += 1.0);
@@ -1177,7 +1234,7 @@ Widget _hoverAction({
     final activeAccent = dark
         ? theme.colorScheme.secondary
         : theme.colorScheme.primary;
-    final radius = BorderRadius.circular(CamelliaRadius.control);
+    final radius = BorderRadius.circular(glass.themeStyle.controlRadius);
     return Tooltip(
       message: toolTip,
       child: SizedBox.square(
@@ -1194,7 +1251,7 @@ Widget _hoverAction({
               highlightColor: Colors.transparent,
               splashColor: Colors.transparent,
               splashFactory: NoSplash.splashFactory,
-              focusColor: Colors.transparent,
+              focusColor: glass.focusGlow.withValues(alpha: 0.18),
               onTap: () {
                 HapticFeedback.selectionClick();
                 onTap();

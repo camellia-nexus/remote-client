@@ -238,3 +238,17 @@ They are still relevant at runtime:
   dependency locks during a build.
 - The deps bootstrap step is skipped automatically when the expected local files
   are already present.
+
+## UI language catalogs and entrypoint checks
+
+The JS bridge uses the same English, Simplified Chinese, and Traditional Chinese
+catalogs as native clients. `npm run generate:lang` regenerates
+`js/src/core/languages.generated.json` from `src/lang`; `npm run build` runs this
+step automatically and `npm run lint` checks synchronization.
+
+Both build helpers require a nonempty `build/web/index.html` before recording
+provenance. Flutter can report a successful compile while stale output metadata
+removes that entrypoint when reusing a build directory across SDK/build modes
+([upstream issue](https://github.com/flutter/flutter/issues/196452)). If this
+check fails, clear the generated Flutter build output/cache and rebuild; do not
+package a directory that lacks the entrypoint.

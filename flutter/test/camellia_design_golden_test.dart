@@ -1,4 +1,5 @@
-import 'dart:typed_data';
+import 'dart:io';
+import 'package:flutter/services.dart';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -70,7 +71,7 @@ class _StudioSidebar extends StatelessWidget {
                     Text(
                       'Camellia',
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     Text(
@@ -91,10 +92,7 @@ class _StudioSidebar extends StatelessWidget {
             selected: true,
           ),
           const SizedBox(height: 4),
-          const _SidebarNavRow(
-            glyph: CamelliaGlyph.devices,
-            label: 'Devices',
-          ),
+          const _SidebarNavRow(glyph: CamelliaGlyph.devices, label: 'Devices'),
           const SizedBox(height: 4),
           const _SidebarNavRow(
             glyph: CamelliaGlyph.addressBook,
@@ -147,7 +145,7 @@ class _SidebarNavRow extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelLarge?.copyWith(
                 color: selected ? cs.onSurface : cs.onSurfaceVariant,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                fontWeight: selected ? FontWeight.w400 : FontWeight.w400,
               ),
             ),
           ),
@@ -191,7 +189,7 @@ class _CommandBar extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
                 Text(
@@ -234,7 +232,8 @@ class _WorkspaceContent extends StatelessWidget {
             children: [
               CamelliaPageHeader(
                 title: 'Control Deck',
-                subtitle: 'Instant low-latency remote desktop, files, and terminal',
+                subtitle:
+                    'Instant low-latency remote desktop, files, and terminal',
                 actions: desktop
                     ? [
                         GlassButton(
@@ -301,7 +300,7 @@ class _WorkspaceContent extends StatelessWidget {
                             '482 910 374',
                             style: CamelliaTypography.tabular(
                               Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w400,
                               ),
                             ),
                           ),
@@ -371,7 +370,7 @@ class _ConnectSection extends StatelessWidget {
                     '819 204 516',
                     style: CamelliaTypography.tabular(
                       theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ),
@@ -483,7 +482,7 @@ class _DeviceRow extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -535,7 +534,7 @@ class _TypographyFixture extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: family,
                     fontSize: 20,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -621,7 +620,19 @@ class _TolerantGoldenComparator extends LocalFileComparator {
 }
 
 void main() {
-  setUpAll(() {
+  setUpAll(() async {
+    // Pin snapshot metrics to repository fonts; native system fallbacks are a device check.
+    for (final (family, path) in [
+      (CamelliaTypography.englishFamily, 'assets/fonts/NotoSansSC-VF.ttf'),
+      (CamelliaTypography.simplifiedFamily, 'assets/fonts/NotoSansSC-VF.ttf'),
+      (CamelliaTypography.traditionalFamily, 'assets/fonts/NotoSansTC-VF.ttf'),
+    ]) {
+      final font = FontLoader(family)
+        ..addFont(
+          Future.value(ByteData.sublistView(File(path).readAsBytesSync())),
+        );
+      await font.load();
+    }
     final defaultComparator = goldenFileComparator as LocalFileComparator;
     goldenFileComparator = _TolerantGoldenComparator(
       defaultComparator.basedir.resolve('camellia_design_golden_test.dart'),

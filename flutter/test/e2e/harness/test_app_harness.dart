@@ -59,15 +59,14 @@ class TestAppHarness {
           (call) async => true,
         );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          const MethodChannel('screen_retriever'),
-          (call) async {
-            if (call.method == 'getCursorScreenPoint') {
-              return {'x': 0.0, 'y': 0.0};
-            }
-            return null;
-          },
-        );
+        .setMockMethodCallHandler(const MethodChannel('screen_retriever'), (
+          call,
+        ) async {
+          if (call.method == 'getCursorScreenPoint') {
+            return {'x': 0.0, 'y': 0.0};
+          }
+          return null;
+        });
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('desktop_drop'),
@@ -110,10 +109,7 @@ class TestAppHarness {
           null,
         );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          const MethodChannel('desktop_drop'),
-          null,
-        );
+        .setMockMethodCallHandler(const MethodChannel('desktop_drop'), null);
     themeModeNotifier.value = ThemeMode.light;
   }
 
@@ -135,8 +131,8 @@ class TestAppHarness {
     }
 
     final currentStyle = fakeBridge.localOptions['theme_style'] ?? '';
-    final isMidnight =
-        currentStyle == 'midnight' || currentStyle == 'obsidianCyber';
+    final style = CamelliaThemeStyle.fromString(currentStyle);
+    final isMidnight = fakeBridge.localOptions['theme'] == 'midnight';
 
     await tester.pumpWidget(
       ValueListenableBuilder<ThemeMode>(
@@ -144,6 +140,7 @@ class TestAppHarness {
         builder: (context, activeMode, _) {
           return MultiProvider(
             providers: [
+              ChangeNotifierProvider.value(value: gFFI.ffiModel),
               ChangeNotifierProvider.value(value: gFFI.serverModel),
               Provider<AbModel>.value(value: gFFI.abModel),
               ChangeNotifierProvider.value(value: gFFI.peerTabModel),
@@ -153,18 +150,28 @@ class TestAppHarness {
               theme: CamelliaTheme.build(
                 brightness: Brightness.light,
                 desktopDensity: true,
+                themeStyle: style,
                 extensions: [
-                  ColorThemeExtension.light,
-                  AppDesignTokens.light,
+                  ColorThemeExtension.resolve(style, Brightness.light),
+                  AppDesignTokens.resolve(style, Brightness.light),
                 ],
               ),
               darkTheme: CamelliaTheme.build(
                 brightness: Brightness.dark,
                 desktopDensity: true,
                 oledMidnight: isMidnight,
+                themeStyle: style,
                 extensions: [
-                  ColorThemeExtension.dark,
-                  AppDesignTokens.dark,
+                  ColorThemeExtension.resolve(
+                    style,
+                    Brightness.dark,
+                    oledMidnight: isMidnight,
+                  ),
+                  AppDesignTokens.resolve(
+                    style,
+                    Brightness.dark,
+                    oledMidnight: isMidnight,
+                  ),
                 ],
               ),
               themeMode: activeMode,

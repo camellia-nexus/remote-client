@@ -51,13 +51,13 @@ class SettingsThemeData {
       inactiveSwitchColor: tokens.muted.withValues(alpha: 0.34),
       titleTextStyle:
           theme.textTheme.labelLarge?.copyWith(
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w400,
             letterSpacing: 0.15,
           ) ??
-          const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          const TextStyle(fontSize: 13, fontWeight: FontWeight.w400),
       tileTextStyle:
-          theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600) ??
-          const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w400) ??
+          const TextStyle(fontSize: 14, fontWeight: FontWeight.w400),
     );
   }
 

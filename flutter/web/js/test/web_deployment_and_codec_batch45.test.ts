@@ -1,3 +1,4 @@
+import { translateClientText, clientLanguages } from '../src/core/languages.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
@@ -282,4 +283,14 @@ test('loadSoftwareDecoderScript rejects properly when factory throws or global i
     delete (globalThis as any).OGVDecoderVideoVP9W;
     delete (globalThis as any).OGVDecoderVideoAV1W;
   }
+});
+
+
+test('browser translations share native catalogs and honor Chinese script selection', () => {
+  assert.deepEqual(clientLanguages.map(([key]) => key), ['en', 'cn', 'tw']);
+  assert.equal(translateClientText('Editorial Paper', 'zh-Hans-SG'), '纸感编辑');
+  assert.equal(translateClientText('Editorial Paper', 'zh-Hant-CN'), '紙感編輯');
+  assert.equal(translateClientText('Stopped', 'cn'), '已停止');
+  assert.match(translateClientText('connection_formats_web_tip', 'en-US'), /secure WebSocket/);
+  assert.equal(translateClientText('Unknown future label', 'fr'), 'Unknown future label');
 });

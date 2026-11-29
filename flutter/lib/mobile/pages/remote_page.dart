@@ -651,7 +651,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                     style: CamelliaTypography.tabular(
                       theme.textTheme.labelMedium?.copyWith(
                         color: active ? accent : theme.colorScheme.onSurface,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ),
@@ -915,7 +915,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                     Text(
                       translate('Controls'),
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ],
@@ -1116,7 +1116,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                     title,
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: tokens.muted,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
@@ -1205,7 +1205,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                       title: Text(
                         translate('Gesture Help'),
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                       trailing: Icon(
@@ -1285,7 +1285,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                     translate('End voice call'),
                     style: TextStyle(
                       color: glass.statusAlert,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                   onTap: () {
@@ -1399,7 +1399,7 @@ class _RemoteDockButton extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: onPressed == null ? null : color,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
               ],
@@ -1576,7 +1576,7 @@ void showOptions(
                       Text(
                         translate(title),
                         style: theme.textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ],
@@ -1648,8 +1648,8 @@ void showOptions(
                                 child: DefaultTextStyle.merge(
                                   style: theme.textTheme.bodyMedium?.copyWith(
                                     fontWeight: selected.value == entry.value
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
+                                        ? FontWeight.w400
+                                        : FontWeight.w400,
                                   ),
                                   child: entry.child,
                                 ),
@@ -1689,7 +1689,7 @@ void showOptions(
             secondary: Icon(icon, size: 18, color: tokens.muted),
             title: DefaultTextStyle.merge(
               style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w400,
               ),
               child: entry.child,
             ),
@@ -1756,7 +1756,7 @@ void showOptions(
                               color: i == pi.currentDisplay
                                   ? accent
                                   : theme.colorScheme.onSurface,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w400,
                             ),
                           ),
                         ),
@@ -2032,8 +2032,8 @@ TTextMenu? getResolutionMenu(
                             style: CamelliaTypography.tabular(
                               theme.textTheme.bodyMedium?.copyWith(
                                 fontWeight: selected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
+                                    ? FontWeight.w400
+                                    : FontWeight.w400,
                                 color: selected ? accent : null,
                               ),
                             ),

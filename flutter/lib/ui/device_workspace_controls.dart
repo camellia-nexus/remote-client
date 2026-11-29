@@ -126,7 +126,7 @@ class _DeviceOptionMenuButtonState<T> extends State<DeviceOptionMenuButton<T>> {
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               fontWeight: option.value == widget.selectedValue
-                                  ? FontWeight.w600
+                                  ? FontWeight.w400
                                   : FontWeight.w400,
                             ),
                           ),

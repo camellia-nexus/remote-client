@@ -126,7 +126,7 @@ class _CustomImageQualityWidgetState extends State<CustomImageQualityWidget> {
                     Text(
                       translate('Bitrate'),
                       style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -187,7 +187,7 @@ class _CustomImageQualityWidgetState extends State<CustomImageQualityWidget> {
                       Text(
                         translate('FPS'),
                         style: theme.textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -435,7 +435,7 @@ class TrackpadSpeedWidgetState extends State<TrackpadSpeedWidget> {
               style: CamelliaTypography.tabular(
                 theme.textTheme.labelSmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ),

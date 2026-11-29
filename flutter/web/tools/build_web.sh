@@ -217,6 +217,10 @@ FLUTTER_BUILD_ARGS+=("--dart-define=BUILD_DATE=${BUILD_DATE_VALUE}")
 "$FLUTTER" "${FLUTTER_BUILD_ARGS[@]}"
 
 if [[ "$RUN" == "false" ]]; then
+  if [[ ! -s "${FLUTTER_ROOT}/build/web/index.html" ]]; then
+    echo "Flutter web output is missing index.html. Rebuild after clearing stale Flutter build outputs." >&2
+    exit 5
+  fi
   FLUTTER_BOOTSTRAP="${FLUTTER_ROOT}/build/web/flutter_bootstrap.js"
   if [[ ! -f "$FLUTTER_BOOTSTRAP" ]] ||
     ! grep -q '"compileTarget":"dart2js"' "$FLUTTER_BOOTSTRAP"; then

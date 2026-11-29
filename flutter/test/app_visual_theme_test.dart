@@ -27,8 +27,20 @@ void main() {
     tester,
   ) async {
     for (final (theme, expectedTokens) in [
-      (MyTheme.lightTheme, AppDesignTokens.light),
-      (MyTheme.darkTheme, AppDesignTokens.dark),
+      (
+        MyTheme.lightTheme,
+        AppDesignTokens.resolve(
+          CamelliaThemeStyle.luminousSpace,
+          Brightness.light,
+        ),
+      ),
+      (
+        MyTheme.darkTheme,
+        AppDesignTokens.resolve(
+          CamelliaThemeStyle.luminousSpace,
+          Brightness.dark,
+        ),
+      ),
     ]) {
       _VisualSnapshot? snapshot;
       await tester.pumpWidget(
@@ -71,7 +83,7 @@ void main() {
       expect(visual.tokens.touchTarget, 48);
       expect(
         theme.focusColor,
-        CamelliaColors.azure.withValues(
+        theme.colorScheme.primary.withValues(
           alpha: theme.brightness == Brightness.light ? 0.18 : 0.28,
         ),
       );
@@ -125,62 +137,69 @@ void main() {
     expect(MyTheme.hoverBorder, CamelliaColors.indigo);
   });
 
-  testWidgets(
-    'TabbarTheme integrates with design tokens in light theme',
-    (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          key: const ValueKey('light-app'),
-          theme: MyTheme.lightTheme,
-          home: Builder(
-            builder: (context) {
-              final tabbarTheme = TabbarTheme.of(context);
-              final tokens = MyTheme.tokens(context);
-              expect(tabbarTheme, isNotNull);
-              expect(tabbarTheme.selectedTabIconColor, CamelliaColors.indigo);
-              expect(tabbarTheme.unSelectedTabIconColor, tokens.muted);
-              expect(tabbarTheme.selectedTextColor, CamelliaColors.lightText);
-              expect(tabbarTheme.unSelectedTextColor, tokens.muted);
-              expect(tabbarTheme.dividerColor, tokens.border);
-              expect(tabbarTheme.hoverColor, tokens.accentContainer);
-              expect(tabbarTheme.selectedTabBackgroundColor, tokens.surface);
-              return const SizedBox();
-            },
-          ),
+  testWidgets('TabbarTheme integrates with design tokens in light theme', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('light-app'),
+        theme: MyTheme.lightTheme,
+        home: Builder(
+          builder: (context) {
+            final tabbarTheme = TabbarTheme.of(context);
+            final tokens = MyTheme.tokens(context);
+            expect(tabbarTheme, isNotNull);
+            expect(
+              tabbarTheme.selectedTabIconColor,
+              Theme.of(context).colorScheme.primary,
+            );
+            expect(tabbarTheme.unSelectedTabIconColor, tokens.muted);
+            expect(
+              tabbarTheme.selectedTextColor,
+              Theme.of(context).colorScheme.onSurface,
+            );
+            expect(tabbarTheme.unSelectedTextColor, tokens.muted);
+            expect(tabbarTheme.dividerColor, tokens.border);
+            expect(tabbarTheme.hoverColor, tokens.accentContainer);
+            expect(tabbarTheme.selectedTabBackgroundColor, tokens.surface);
+            return const SizedBox();
+          },
         ),
-      );
-      await tester.pumpAndSettle();
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+  });
 
-  testWidgets(
-    'TabbarTheme integrates with design tokens in dark theme',
-    (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          key: const ValueKey('dark-app'),
-          theme: MyTheme.darkTheme,
-          home: Builder(
-            builder: (context) {
-              final tabbarTheme = TabbarTheme.of(context);
-              final tokens = MyTheme.tokens(context);
-              expect(tabbarTheme, isNotNull);
-              expect(
-                tabbarTheme.selectedTabIconColor,
-                const Color(0xFFAAA7FF),
-              );
-              expect(tabbarTheme.unSelectedTabIconColor, tokens.muted);
-              expect(tabbarTheme.selectedTextColor, CamelliaColors.darkText);
-              expect(tabbarTheme.unSelectedTextColor, tokens.muted);
-              expect(tabbarTheme.dividerColor, tokens.border);
-              expect(tabbarTheme.hoverColor, tokens.accentContainer);
-              expect(tabbarTheme.selectedTabBackgroundColor, tokens.surface);
-              return const SizedBox();
-            },
-          ),
+  testWidgets('TabbarTheme integrates with design tokens in dark theme', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('dark-app'),
+        theme: MyTheme.darkTheme,
+        home: Builder(
+          builder: (context) {
+            final tabbarTheme = TabbarTheme.of(context);
+            final tokens = MyTheme.tokens(context);
+            expect(tabbarTheme, isNotNull);
+            expect(
+              tabbarTheme.selectedTabIconColor,
+              Theme.of(context).colorScheme.primary,
+            );
+            expect(tabbarTheme.unSelectedTabIconColor, tokens.muted);
+            expect(
+              tabbarTheme.selectedTextColor,
+              Theme.of(context).colorScheme.onSurface,
+            );
+            expect(tabbarTheme.unSelectedTextColor, tokens.muted);
+            expect(tabbarTheme.dividerColor, tokens.border);
+            expect(tabbarTheme.hoverColor, tokens.accentContainer);
+            expect(tabbarTheme.selectedTabBackgroundColor, tokens.surface);
+            return const SizedBox();
+          },
         ),
-      );
-      await tester.pumpAndSettle();
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+  });
 }

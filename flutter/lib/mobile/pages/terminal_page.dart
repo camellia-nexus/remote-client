@@ -341,7 +341,7 @@ class _TerminalPageState extends State<TerminalPage>
                           const TextStyle(
                             color: Colors.white,
                             fontSize: 13,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w400,
                             letterSpacing: 0.3,
                           ),
                         ),
@@ -367,7 +367,7 @@ class _TerminalPageState extends State<TerminalPage>
                           style: const TextStyle(
                             color: Color(0xFFFCD34D),
                             fontSize: 10,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                       ),
@@ -403,7 +403,7 @@ class _TerminalPageState extends State<TerminalPage>
                           const TextStyle(
                             color: Colors.white,
                             fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                       ),
@@ -757,7 +757,7 @@ class _TerminalPageState extends State<TerminalPage>
           style: CamelliaTypography.tabular(
             TextStyle(
               fontSize: 11.5,
-              fontWeight: isLocked ? FontWeight.w700 : FontWeight.w600,
+              fontWeight: FontWeight.w400,
               color: isLocked
                   ? CamelliaColors.aqua
                   : Colors.white.withValues(alpha: 0.90),
@@ -801,7 +801,7 @@ class _TerminalPageState extends State<TerminalPage>
         style: CamelliaTypography.tabular(
           TextStyle(
             fontSize: label.length > 4 ? 10.5 : 11.5,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w400,
             color: Colors.white.withValues(alpha: 0.90),
           ),
         ),

@@ -65,7 +65,8 @@ bool _isPersonalGuid(String? guid) {
 enum ForcePullAb { listAndCurrent, current }
 
 String getProfileDisplayName(AbProfile profile, [List<AbProfile>? profiles]) {
-  final list = profiles ??
+  final list =
+      profiles ??
       (() {
         try {
           return gFFI.abModel.profiles;
@@ -89,6 +90,7 @@ class AbModel {
     _currentName.value = addressbooks[_currentGuid.value]?.name() ?? '';
     return _currentName;
   }
+
   final _dummyAb = DummyAb();
   BaseAb get current => addressbooks[_currentGuid.value] ?? _dummyAb;
 
@@ -550,7 +552,23 @@ class AbModel {
   /// If `force` is `ForcePullAb.current`, the function will only pull the current address book.
   /// If `quiet` is true, the function will not display any notifications or errors.
   var _pulling = false;
-  Future<void> pullAb({
+  Future<void>? _pullOperation;
+  int? _pullOperationEpoch;
+  Future<void> pullAb({required ForcePullAb? force, required bool quiet}) {
+    final active = _pullOperation;
+    if (active != null) {
+      if (_pullOperationEpoch == _listEpoch) return active;
+      return active.then((_) => pullAb(force: force, quiet: quiet));
+    }
+    _pullOperationEpoch = _listEpoch;
+    final operation = _pullAbOnce(force: force, quiet: quiet);
+    _pullOperation = operation;
+    return operation.whenComplete(() {
+      if (identical(_pullOperation, operation)) _pullOperation = null;
+    });
+  }
+
+  Future<void> _pullAbOnce({
     required ForcePullAb? force,
     required bool quiet,
   }) async {
@@ -561,6 +579,7 @@ class AbModel {
     if (force == null && _pulledOnce) {
       return;
     }
+    final epoch = _listEpoch;
     _pulling = true;
     if (!quiet) {
       _listPullError.value = '';
@@ -568,10 +587,10 @@ class AbModel {
     }
     try {
       await _pullAb(force: force, quiet: quiet);
-      _refreshTab();
+      if (epoch == _listEpoch) _refreshTab();
     } catch (_) {}
     _pulling = false;
-    _pulledOnce = true;
+    if (epoch == _listEpoch) _pulledOnce = true;
   }
 
   Future<void> _pullAb({
@@ -823,14 +842,14 @@ class AbModel {
 
   void setAbProfiles(List<AbProfile> abProfiles) {
     addressbooks.removeWhere((key, value) {
-      final removed =
-          abProfiles.firstWhereOrNull((e) => e.guid == key) == null;
+      final removed = abProfiles.firstWhereOrNull((e) => e.guid == key) == null;
       if (removed && value is Ab) value.invalidateSnapshot();
       return removed;
     });
     for (int i = 0; i < abProfiles.length; i++) {
       AbProfile p = abProfiles[i];
-      final isPersonal = p.guid == _personalAbGuid ||
+      final isPersonal =
+          p.guid == _personalAbGuid ||
           _isPersonalGuid(p.guid) ||
           p.name == _personalAddressBookName;
       if (isPersonal) {
@@ -1070,7 +1089,10 @@ class AbModel {
   List<dynamic> _serializeCache() {
     var res = [];
     addressbooks.forEach((key, value) {
-      if (!value.isPersonal() && !_isPersonalGuid(key) && key != _currentGuid.value) return;
+      if (!value.isPersonal() &&
+          !_isPersonalGuid(key) &&
+          key != _currentGuid.value)
+        return;
       final profile = value.sharedProfile();
       final guid = profile?.guid.isNotEmpty == true ? profile!.guid : key;
       res.add({
@@ -1101,7 +1123,8 @@ class AbModel {
       }
       if (entry != null) {
         _currentGuid.value = entry.key;
-      } else if (_personalAbGuid != null && addressbooks.containsKey(_personalAbGuid)) {
+      } else if (_personalAbGuid != null &&
+          addressbooks.containsKey(_personalAbGuid)) {
         _currentGuid.value = _personalAbGuid!;
       } else if (addressbooks.isNotEmpty) {
         _currentGuid.value = addressbooks.keys.first;
@@ -1160,7 +1183,8 @@ class AbModel {
         if (guidStr.isEmpty) {
           guidStr = nameStr;
         }
-        final isPersonal = _isPersonalGuid(guidStr) || nameStr == _personalAddressBookName;
+        final isPersonal =
+            _isPersonalGuid(guidStr) || nameStr == _personalAddressBookName;
         if (isPersonal) {
           _personalAbName = nameStr;
           _personalAbGuid = guidStr;
@@ -1185,12 +1209,16 @@ class AbModel {
         }
         if (map['tag_colors'] is String) {
           try {
-            Map<String, dynamic> colorMap = jsonDecode(map['tag_colors'] as String);
+            Map<String, dynamic> colorMap = jsonDecode(
+              map['tag_colors'] as String,
+            );
             ab.tagColors.value = Map<String, int>.from(colorMap);
           } catch (_) {}
         } else if (map['tag_colors'] is Map) {
           try {
-            ab.tagColors.value = Map<String, int>.from(map['tag_colors'] as Map);
+            ab.tagColors.value = Map<String, int>.from(
+              map['tag_colors'] as Map,
+            );
           } catch (_) {}
         }
       }
@@ -1260,7 +1288,8 @@ class AbModel {
     final oldGuid = _currentGuid.value;
     if (addressbooks.containsKey(guid)) {
       _currentGuid.value = guid;
-    } else if (_personalAbGuid != null && addressbooks.containsKey(_personalAbGuid)) {
+    } else if (_personalAbGuid != null &&
+        addressbooks.containsKey(_personalAbGuid)) {
       _currentGuid.value = _personalAbGuid!;
     } else if (addressbooks.isNotEmpty) {
       _currentGuid.value = addressbooks.keys.first;
@@ -1296,7 +1325,8 @@ class AbModel {
     }
     if (entry != null) {
       await setCurrentGuid(entry.key);
-    } else if (_personalAbGuid != null && addressbooks.containsKey(_personalAbGuid)) {
+    } else if (_personalAbGuid != null &&
+        addressbooks.containsKey(_personalAbGuid)) {
       await setCurrentGuid(_personalAbGuid!);
     } else {
       await setCurrentGuid('');

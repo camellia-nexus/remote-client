@@ -177,7 +177,7 @@ void showDeployDialog() {
                         errorText,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: tokens.danger,
-                          fontWeight: FontWeight.w500,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ),

@@ -31,15 +31,50 @@ class CamelliaScrollBehavior extends MaterialScrollBehavior {
 enum CamelliaLanguage { english, simplifiedChinese, traditionalChinese }
 
 enum CamelliaThemeStyle {
-  auroraFrost,
-  obsidianCyber,
-  nordicTitanium;
+  luminousSpace,
+  editorialPaper,
+  precisionConsole;
+
+  String get labelKey => switch (this) {
+    CamelliaThemeStyle.luminousSpace => 'Luminous Space',
+    CamelliaThemeStyle.editorialPaper => 'Editorial Paper',
+    CamelliaThemeStyle.precisionConsole => 'Precision Console',
+  };
+  String get descriptionKey => switch (this) {
+    CamelliaThemeStyle.luminousSpace => 'Soft light and layered surfaces',
+    CamelliaThemeStyle.editorialPaper => 'Warm paper and fine rules',
+    CamelliaThemeStyle.precisionConsole => 'Precise grid and quick controls',
+  };
+  IconData get icon => switch (this) {
+    CamelliaThemeStyle.luminousSpace => Icons.blur_on_rounded,
+    CamelliaThemeStyle.editorialPaper => Icons.menu_book_outlined,
+    CamelliaThemeStyle.precisionConsole => Icons.grid_4x4_rounded,
+  };
+
+  double get controlRadius => switch (this) {
+    CamelliaThemeStyle.luminousSpace => 12,
+    CamelliaThemeStyle.editorialPaper => 4,
+    CamelliaThemeStyle.precisionConsole => 4,
+  };
+  double get surfaceRadius => switch (this) {
+    CamelliaThemeStyle.luminousSpace => 20,
+    CamelliaThemeStyle.editorialPaper => 6,
+    CamelliaThemeStyle.precisionConsole => 4,
+  };
+  bool get layered => this == CamelliaThemeStyle.luminousSpace;
+  BorderRadius shape(BorderRadius? requested, {bool surface = false}) {
+    final radius = surface ? surfaceRadius : controlRadius;
+    if (requested == BorderRadius.zero) return BorderRadius.zero;
+    return layered && requested != null
+        ? requested
+        : BorderRadius.circular(radius);
+  }
 
   static CamelliaThemeStyle fromString(String? value) {
     return switch (value) {
-      'obsidianCyber' => CamelliaThemeStyle.obsidianCyber,
-      'nordicTitanium' => CamelliaThemeStyle.nordicTitanium,
-      _ => CamelliaThemeStyle.auroraFrost,
+      'precisionConsole' => CamelliaThemeStyle.precisionConsole,
+      'editorialPaper' => CamelliaThemeStyle.editorialPaper,
+      _ => CamelliaThemeStyle.luminousSpace,
     };
   }
 }
@@ -99,8 +134,10 @@ abstract final class CamelliaTypography {
 
   /// Enforces tabular numerals (`tabular-nums`) for device IDs, passcodes,
   /// live telemetry (ms / FPS / Mbps), and file transfer progress counters.
-  static TextStyle tabular(TextStyle? base) => (base ?? const TextStyle())
-      .copyWith(fontFeatures: const <FontFeature>[FontFeature.tabularFigures()]);
+  static TextStyle tabular(TextStyle? base) =>
+      (base ?? const TextStyle()).copyWith(
+        fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+      );
 }
 
 abstract final class CamelliaColors {
@@ -201,7 +238,7 @@ enum CamelliaGlassLayer { canvas, sidebar, floating, modal }
 class CamelliaGlassTokens extends ThemeExtension<CamelliaGlassTokens> {
   const CamelliaGlassTokens({
     required this.isMidnight,
-    this.themeStyle = CamelliaThemeStyle.auroraFrost,
+    this.themeStyle = CamelliaThemeStyle.luminousSpace,
     required this.sidebarTint,
     required this.floatingTint,
     required this.modalTint,
@@ -484,8 +521,16 @@ abstract final class CamelliaMotion {
   static bool reduceMotion(BuildContext context) =>
       MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
-  static Duration resolve(BuildContext context, Duration normal) =>
-      reduceMotion(context) ? Duration.zero : normal;
+  static Duration resolve(BuildContext context, Duration normal) {
+    if (reduceMotion(context)) return Duration.zero;
+    final style = CamelliaGlassTokens.of(context).themeStyle;
+    final factor = switch (style) {
+      CamelliaThemeStyle.luminousSpace => 1.0,
+      CamelliaThemeStyle.editorialPaper => 0.75,
+      CamelliaThemeStyle.precisionConsole => 0.5,
+    };
+    return Duration(microseconds: (normal.inMicroseconds * factor).round());
+  }
 }
 
 abstract final class CamelliaTheme {
@@ -493,7 +538,7 @@ abstract final class CamelliaTheme {
     required Brightness brightness,
     required bool desktopDensity,
     bool oledMidnight = false,
-    CamelliaThemeStyle themeStyle = CamelliaThemeStyle.auroraFrost,
+    CamelliaThemeStyle themeStyle = CamelliaThemeStyle.luminousSpace,
     String fontFamily = CamelliaTypography.simplifiedFamily,
     List<String> fontFamilyFallback = CamelliaTypography.systemFontFallbacks,
     List<ThemeExtension<dynamic>> extensions = const [],
@@ -501,248 +546,109 @@ abstract final class CamelliaTheme {
     final dark = brightness == Brightness.dark;
     final midnight = dark && oledMidnight;
 
-    final Color canvas;
-    final Color surface;
-    final Color inset;
-    final Color raised;
-    final Color border;
-    final Color text;
-    final Color muted;
-    final Color primary;
-    final Color accentInk;
-    final Color secondary;
-    final Color primaryContainer;
-    final Color onPrimaryContainer;
-
-    if (themeStyle == CamelliaThemeStyle.obsidianCyber) {
-      canvas = midnight
-          ? CamelliaColors.midnightCanvas
+    final paper = themeStyle == CamelliaThemeStyle.editorialPaper;
+    final console = themeStyle == CamelliaThemeStyle.precisionConsole;
+    Color tone(int light, int darkTone, int black) => Color(
+      midnight
+          ? black
           : dark
-          ? const Color(0xFF05080E)
-          : const Color(0xFFF1F5F9);
-      surface = midnight
-          ? CamelliaColors.midnightSurface
-          : dark
-          ? const Color(0xFF0D1522)
-          : Colors.white;
-      inset = midnight
-          ? CamelliaColors.midnightInset
-          : dark
-          ? const Color(0xFF080D15)
-          : const Color(0xFFE2E8F0);
-      raised = midnight
-          ? CamelliaColors.midnightRaised
-          : dark
-          ? const Color(0xFF141F30)
-          : const Color(0xFFF8FAFC);
-      border = midnight
-          ? CamelliaColors.midnightBorder
-          : dark
-          ? const Color(0xFF1E293B)
-          : const Color(0xFFCBD5E1);
-      text = midnight
-          ? CamelliaColors.midnightText
-          : dark
-          ? const Color(0xFFF8FAFC)
-          : const Color(0xFF0F172A);
-      muted = midnight
-          ? CamelliaColors.midnightMuted
-          : dark
-          ? const Color(0xFF94A3B8)
-          : const Color(0xFF64748B);
-      primary = dark ? const Color(0xFF10B981) : const Color(0xFF059669);
-      accentInk = dark ? const Color(0xFF34D399) : const Color(0xFF059669);
-      secondary = dark ? const Color(0xFF06B6D4) : const Color(0xFF0284C7);
-      primaryContainer = dark
-          ? const Color(0xFF064E3B)
-          : const Color(0xFFD1FAE5);
-      onPrimaryContainer = dark
-          ? const Color(0xFFA7F3D0)
-          : const Color(0xFF065F46);
-    } else if (themeStyle == CamelliaThemeStyle.nordicTitanium) {
-      canvas = midnight
-          ? CamelliaColors.midnightCanvas
-          : dark
-          ? const Color(0xFF161618)
-          : const Color(0xFFF4F4F6);
-      surface = midnight
-          ? CamelliaColors.midnightSurface
-          : dark
-          ? const Color(0xFF202024)
-          : Colors.white;
-      inset = midnight
-          ? CamelliaColors.midnightInset
-          : dark
-          ? const Color(0xFF1B1B1E)
-          : const Color(0xFFEAEBED);
-      raised = midnight
-          ? CamelliaColors.midnightRaised
-          : dark
-          ? const Color(0xFF2A2A30)
-          : const Color(0xFFFAF9F6);
-      border = midnight
-          ? CamelliaColors.midnightBorder
-          : dark
-          ? const Color(0xFF383840)
-          : const Color(0xFFD4D4D8);
-      text = midnight
-          ? CamelliaColors.midnightText
-          : dark
-          ? const Color(0xFFF5F5F7)
-          : const Color(0xFF1C1917);
-      muted = midnight
-          ? CamelliaColors.midnightMuted
-          : dark
-          ? const Color(0xFFA8A29E)
-          : const Color(0xFF78716C);
-      primary = dark ? const Color(0xFFF59E0B) : const Color(0xFFD97706);
-      accentInk = dark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
-      secondary = dark ? const Color(0xFFE2E8F0) : const Color(0xFFD97706);
-      primaryContainer = dark
-          ? const Color(0xFF451A03)
-          : const Color(0xFFFEF3C7);
-      onPrimaryContainer = dark
-          ? const Color(0xFFFDE68A)
-          : const Color(0xFF78350F);
-    } else {
-      // auroraFrost (default liquid glass)
-      canvas = midnight
-          ? CamelliaColors.midnightCanvas
-          : dark
-          ? CamelliaColors.darkCanvas
-          : CamelliaColors.lightCanvas;
-      surface = midnight
-          ? CamelliaColors.midnightSurface
-          : dark
-          ? CamelliaColors.darkSurface
-          : CamelliaColors.lightSurface;
-      inset = midnight
-          ? CamelliaColors.midnightInset
-          : dark
-          ? CamelliaColors.darkInset
-          : CamelliaColors.lightInset;
-      raised = midnight
-          ? CamelliaColors.midnightRaised
-          : dark
-          ? CamelliaColors.darkRaised
-          : CamelliaColors.lightRaised;
-      border = midnight
-          ? CamelliaColors.midnightBorder
-          : dark
-          ? CamelliaColors.darkBorder
-          : CamelliaColors.lightBorder;
-      text = midnight
-          ? CamelliaColors.midnightText
-          : dark
-          ? CamelliaColors.darkText
-          : CamelliaColors.lightText;
-      muted = midnight
-          ? CamelliaColors.midnightMuted
-          : dark
-          ? CamelliaColors.darkMuted
-          : CamelliaColors.lightMuted;
-      primary = dark ? CamelliaColors.indigoDark : CamelliaColors.indigo;
-      accentInk = dark ? CamelliaColors.orchid : CamelliaColors.indigo;
-      secondary = dark ? CamelliaColors.orchid : CamelliaColors.indigoStrong;
-      primaryContainer = midnight
-          ? CamelliaColors.midnightAccentWash
-          : dark
-          ? CamelliaColors.darkAccentWash
-          : CamelliaColors.lightAccentWash;
-      onPrimaryContainer = dark
-          ? const Color(0xFFE0E7FF)
-          : const Color(0xFF312E81);
-    }
-
+          ? darkTone
+          : light,
+    );
+    final canvas = paper
+        ? tone(0xFFF5F0E6, 0xFF25221D, 0xFF100F0C)
+        : console
+        ? tone(0xFFEAF0F2, 0xFF151C22, 0xFF05090C)
+        : tone(0xFFF3F7FC, 0xFF101923, 0xFF050B12);
+    final surface = paper
+        ? tone(0xFFFFFCF5, 0xFF302C25, 0xFF191710)
+        : console
+        ? tone(0xFFF6FAFB, 0xFF1D272E, 0xFF0D141A)
+        : tone(0xFFFFFFFF, 0xFF1B2938, 0xFF0D1723);
+    final inset = paper
+        ? tone(0xFFECE5D8, 0xFF242019, 0xFF100F0C)
+        : console
+        ? tone(0xFFE1E9EC, 0xFF121B22, 0xFF080F14)
+        : tone(0xFFECF2FA, 0xFF142130, 0xFF09111C);
+    final raised = paper
+        ? tone(0xFFFFFEF9, 0xFF39342B, 0xFF252118)
+        : console
+        ? tone(0xFFFFFFFF, 0xFF26343D, 0xFF16232D)
+        : tone(0xFFFBFDFF, 0xFF26374A, 0xFF172638);
+    final border = paper
+        ? tone(0xFFCEC5B3, 0xFF5A5144, 0xFF443B2F)
+        : console
+        ? tone(0xFFABBDC5, 0xFF435762, 0xFF304650)
+        : tone(0xFFD4DFEF, 0xFF3A4C63, 0xFF293D53);
+    final text = paper
+        ? (dark ? const Color(0xFFF5EEE0) : const Color(0xFF302B23))
+        : (dark ? const Color(0xFFEAF1F8) : const Color(0xFF1D2A39));
+    final muted = paper
+        ? (dark ? const Color(0xFFC2B7A4) : const Color(0xFF665E50))
+        : (dark ? const Color(0xFFA9BBCB) : const Color(0xFF526373));
+    final primary = paper
+        ? (dark ? const Color(0xFFA4C39A) : const Color(0xFF3E624A))
+        : console
+        ? (dark ? const Color(0xFF63D9D2) : const Color(0xFF006B73))
+        : (dark ? const Color(0xFF94BAFF) : const Color(0xFF275ECE));
+    final accentInk = primary;
+    final secondary = paper
+        ? (dark ? const Color(0xFFD7AD8C) : const Color(0xFF945231))
+        : console
+        ? (dark ? const Color(0xFFE9C47C) : const Color(0xFF795316))
+        : (dark ? const Color(0xFF9ACFD8) : const Color(0xFF296B80));
+    final primaryContainer = Color.alphaBlend(
+      primary.withValues(alpha: dark ? 0.15 : 0.09),
+      surface,
+    );
+    final onPrimaryContainer = text;
     final baseGlass = midnight
         ? CamelliaGlassTokens.midnight
         : dark
         ? CamelliaGlassTokens.dark
         : CamelliaGlassTokens.light;
-
-    final CamelliaGlassTokens glassTokens;
-    if (themeStyle == CamelliaThemeStyle.obsidianCyber) {
-      glassTokens = baseGlass.copyWith(
-        themeStyle: themeStyle,
-        sidebarTint: midnight
-            ? CamelliaColors.midnightCanvas
-            : dark
-            ? const Color(0xDC0A0F18)
-            : const Color(0xD8F1F5F9),
-        floatingTint: midnight
-            ? CamelliaColors.midnightSurface
-            : dark
-            ? const Color(0xE60F1724)
-            : const Color(0xEBFFFFFF),
-        modalTint: midnight
-            ? CamelliaColors.midnightRaised
-            : dark
-            ? const Color(0xF2141E2E)
-            : const Color(0xF7FFFFFF),
-        specularTop: dark
-            ? const Color(0x3334D399)
-            : const Color(0xD9FFFFFF),
-        specularBottom: dark
-            ? const Color(0x1894A3B8)
-            : const Color(0x59CBD5E1),
-        hoverOverlay: dark
-            ? const Color(0x1410B981)
-            : const Color(0x10059669),
-        focusGlow: const Color(0x6610B981),
-      );
-    } else if (themeStyle == CamelliaThemeStyle.nordicTitanium) {
-      glassTokens = baseGlass.copyWith(
-        themeStyle: themeStyle,
-        sidebarTint: midnight
-            ? CamelliaColors.midnightCanvas
-            : dark
-            ? const Color(0xDC18181B)
-            : const Color(0xD8F4F4F6),
-        floatingTint: midnight
-            ? CamelliaColors.midnightSurface
-            : dark
-            ? const Color(0xE6202025)
-            : const Color(0xEBFFFFFF),
-        modalTint: midnight
-            ? CamelliaColors.midnightRaised
-            : dark
-            ? const Color(0xF227272D)
-            : const Color(0xF7FFFFFF),
-        specularTop: dark
-            ? const Color(0x36FFFFFF)
-            : const Color(0xEBFFFFFF),
-        specularBottom: dark
-            ? const Color(0x16A8A29E)
-            : const Color(0x5CD4D4D8),
-        hoverOverlay: dark
-            ? const Color(0x16F59E0B)
-            : const Color(0x10D97706),
-        focusGlow: const Color(0x66F59E0B),
-      );
-    } else {
-      glassTokens = baseGlass.copyWith(
-        themeStyle: themeStyle,
-        focusGlow: primary.withValues(alpha: dark ? 0.38 : 0.22),
-      );
-    }
+    final glassTokens = baseGlass.copyWith(
+      themeStyle: themeStyle,
+      sidebarTint: paper || console ? canvas : canvas.withValues(alpha: 0.94),
+      floatingTint: paper || console
+          ? surface
+          : surface.withValues(alpha: 0.94),
+      modalTint: raised,
+      sidebarBlur: paper || console ? 0 : 14,
+      floatingBlur: 0,
+      modalBlur: paper || console ? 0 : 18,
+      specularTop: paper || console
+          ? border
+          : Color.alphaBlend(Colors.white.withValues(alpha: 0.36), border),
+      specularBottom: border,
+      ambientShadow: paper || console
+          ? Colors.transparent
+          : Colors.black.withValues(alpha: dark ? 0.2 : 0.045),
+      elevatedShadow: paper || console
+          ? Colors.transparent
+          : Colors.black.withValues(alpha: dark ? 0.3 : 0.09),
+      hoverOverlay: primary.withValues(alpha: dark ? 0.10 : 0.065),
+      focusGlow: primary.withValues(alpha: 0.45),
+    );
     final mergedExtensions = List<ThemeExtension<dynamic>>.of(extensions);
     if (!mergedExtensions.any((e) => e is CamelliaGlassTokens)) {
       mergedExtensions.insert(0, glassTokens);
     }
     final scheme =
         ColorScheme.fromSeed(
-          seedColor: CamelliaColors.indigo,
+          seedColor: primary,
           brightness: brightness,
         ).copyWith(
           primary: primary,
-          onPrimary: Colors.white,
+          onPrimary: dark ? canvas : Colors.white,
           primaryContainer: primaryContainer,
           onPrimaryContainer: onPrimaryContainer,
           secondary: secondary,
-          onSecondary: dark ? CamelliaColors.lightText : Colors.white,
-          secondaryContainer: dark
-              ? const Color(0xFF282B59)
-              : const Color(0xFFE0E7FF),
+          onSecondary: dark ? canvas : Colors.white,
+          secondaryContainer: Color.alphaBlend(
+            secondary.withValues(alpha: dark ? 0.16 : 0.10),
+            surface,
+          ),
           onSecondaryContainer: onPrimaryContainer,
           tertiary: dark
               ? CamelliaColors.statusEncryptedDark
@@ -766,7 +672,8 @@ abstract final class CamelliaTheme {
               : CamelliaColors.statusAlertLight,
           onError: dark ? CamelliaColors.lightText : Colors.white,
         );
-    final isCjk = fontFamily == CamelliaTypography.simplifiedFamily ||
+    final isCjk =
+        fontFamily == CamelliaTypography.simplifiedFamily ||
         fontFamily == CamelliaTypography.traditionalFamily;
     final effectiveFallbacks = fontFamily == CamelliaTypography.englishFamily
         ? <String>[
@@ -782,9 +689,7 @@ abstract final class CamelliaTheme {
       Color? color,
     }) {
       final adjustedTracking = isCjk && tracking < 0 ? 0.0 : tracking;
-      final adjustedWeight = isCjk && weight == FontWeight.w600
-          ? (size >= 14 ? FontWeight.w700 : FontWeight.w500)
-          : weight;
+      const adjustedWeight = FontWeight.w400;
       return TextStyle(
         fontFamily: fontFamily,
         fontFamilyFallback: effectiveFallbacks,
@@ -796,28 +701,47 @@ abstract final class CamelliaTheme {
         letterSpacing: adjustedTracking,
       );
     }
+
     // Apple-inspired scale: tightened tracking for Latin, clean spacing for CJK,
     // regular body text with generous line height and normalized CJK weights.
     final textTheme = TextTheme(
-      displaySmall: style(32, FontWeight.w700, height: 1.12, tracking: -0.5),
-      headlineMedium: style(28, FontWeight.w700, height: 1.18, tracking: -0.4),
-      headlineSmall: style(24, FontWeight.w700, height: 1.2, tracking: -0.3),
-      titleLarge: style(20, FontWeight.w700, height: 1.24, tracking: -0.2),
-      titleMedium: style(16, FontWeight.w600, height: 1.3, tracking: -0.1),
-      titleSmall: style(14, FontWeight.w600),
+      displaySmall: style(32, FontWeight.w400, height: 1.12, tracking: -0.5),
+      headlineMedium: style(28, FontWeight.w400, height: 1.18, tracking: -0.4),
+      headlineSmall: style(24, FontWeight.w400, height: 1.2, tracking: -0.3),
+      titleLarge: style(
+        paper
+            ? 22
+            : console
+            ? 18
+            : 20,
+        FontWeight.w400,
+        height: 1.24,
+        tracking: console ? 0.4 : -0.2,
+      ),
+      titleMedium: style(
+        paper
+            ? 18
+            : console
+            ? 15
+            : 16,
+        FontWeight.w400,
+        height: 1.3,
+        tracking: console ? 0.3 : -0.1,
+      ),
+      titleSmall: style(14, FontWeight.w400),
       bodyLarge: style(16, FontWeight.w400, height: 1.45),
       bodyMedium: style(14, FontWeight.w400, height: 1.42),
       bodySmall: style(12, FontWeight.w400, height: 1.4, color: muted),
-      labelLarge: style(14, FontWeight.w600, height: 1.2),
-      labelMedium: style(12, FontWeight.w600, height: 1.2),
-      labelSmall: style(11, FontWeight.w600, height: 1.2, color: muted),
+      labelLarge: style(14, FontWeight.w400, height: 1.2),
+      labelMedium: style(12, FontWeight.w400, height: 1.2),
+      labelSmall: style(11, FontWeight.w400, height: 1.2, color: muted),
     );
     final controlHeight = desktopDensity ? 44.0 : 48.0;
     final controlShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(CamelliaRadius.control),
+      borderRadius: BorderRadius.circular(themeStyle.controlRadius),
     );
     final surfaceShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(CamelliaRadius.surface),
+      borderRadius: BorderRadius.circular(themeStyle.surfaceRadius),
       side: BorderSide(color: border),
     );
     final buttonPadding = EdgeInsets.symmetric(
@@ -836,7 +760,7 @@ abstract final class CamelliaTheme {
       cardColor: surface,
       dividerColor: border,
       disabledColor: muted.withValues(alpha: 0.45),
-      focusColor: CamelliaColors.azure.withValues(alpha: dark ? 0.28 : 0.18),
+      focusColor: primary.withValues(alpha: dark ? 0.28 : 0.18),
       hoverColor: primaryContainer.withValues(alpha: dark ? 0.72 : 0.64),
       highlightColor: Colors.transparent,
       splashColor: Colors.transparent,
@@ -869,22 +793,19 @@ abstract final class CamelliaTheme {
         labelStyle: textTheme.bodyMedium?.copyWith(color: muted),
         floatingLabelStyle: textTheme.labelMedium?.copyWith(color: accentInk),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(CamelliaRadius.control),
+          borderRadius: BorderRadius.circular(themeStyle.controlRadius),
           borderSide: BorderSide(color: border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(CamelliaRadius.control),
+          borderRadius: BorderRadius.circular(themeStyle.controlRadius),
           borderSide: BorderSide(color: border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(CamelliaRadius.control),
-          borderSide: BorderSide(
-            color: accentInk,
-            width: 1.6,
-          ),
+          borderRadius: BorderRadius.circular(themeStyle.controlRadius),
+          borderSide: BorderSide(color: accentInk, width: 1.6),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(CamelliaRadius.control),
+          borderRadius: BorderRadius.circular(themeStyle.controlRadius),
           borderSide: BorderSide(color: scheme.error),
         ),
       ),
@@ -1076,7 +997,7 @@ abstract final class CamelliaTheme {
         ),
         textStyle: style(
           12,
-          FontWeight.w500,
+          FontWeight.w400,
           color: CamelliaColors.tooltipText,
         ),
       ),
@@ -1096,9 +1017,7 @@ abstract final class CamelliaTheme {
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => style(
             11,
-            states.contains(WidgetState.selected)
-                ? FontWeight.w700
-                : FontWeight.w500,
+            FontWeight.w400,
             color: states.contains(WidgetState.selected) ? text : muted,
           ),
         ),
@@ -1109,8 +1028,8 @@ abstract final class CamelliaTheme {
         indicatorColor: primaryContainer,
         selectedIconTheme: IconThemeData(color: accentInk, size: 23),
         unselectedIconTheme: IconThemeData(color: muted, size: 21),
-        selectedLabelTextStyle: style(12, FontWeight.w700, color: text),
-        unselectedLabelTextStyle: style(12, FontWeight.w500, color: muted),
+        selectedLabelTextStyle: style(12, FontWeight.w400, color: text),
+        unselectedLabelTextStyle: style(12, FontWeight.w400, color: muted),
       ),
       tabBarTheme: TabBarThemeData(
         dividerColor: border,
@@ -1120,7 +1039,7 @@ abstract final class CamelliaTheme {
         unselectedLabelColor: muted,
         labelStyle: textTheme.labelLarge,
         unselectedLabelStyle: textTheme.labelLarge?.copyWith(
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w400,
         ),
       ),
       listTileTheme: ListTileThemeData(
@@ -1155,12 +1074,12 @@ abstract final class CamelliaTheme {
             : CamelliaColors.tooltipLightBg,
         contentTextStyle: style(
           14,
-          FontWeight.w500,
+          FontWeight.w400,
           color: CamelliaColors.tooltipText,
         ),
         actionTextColor: const Color(0xFFA5B4FC),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(CamelliaRadius.surface),
+          borderRadius: BorderRadius.circular(themeStyle.surfaceRadius),
           side: BorderSide(
             color: Colors.white.withValues(alpha: dark ? 0.14 : 0.08),
           ),
@@ -1199,9 +1118,7 @@ class CamelliaBackdrop extends StatelessWidget {
     );
     return RepaintBoundary(
       child: ColoredBox(
-        color: glass.isMidnight
-            ? CamelliaColors.midnightCanvas
-            : theme.scaffoldBackgroundColor,
+        color: glass.isMidnight ? Colors.black : theme.scaffoldBackgroundColor,
         child: CustomPaint(
           painter: glass.isMidnight
               ? null
@@ -1233,92 +1150,40 @@ class _MinimalistPatternPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
     final rect = Offset.zero & size;
-
-    if (isMidnight) {
-      canvas.drawRect(rect, Paint()..color = CamelliaColors.midnightCanvas);
-      return;
+    canvas.drawRect(rect, Paint()..color = baseColor);
+    final ink = dark ? const Color(0xFF91B1BC) : const Color(0xFF42616F);
+    if (style == CamelliaThemeStyle.precisionConsole) {
+      final paint = Paint()
+        ..color = ink.withValues(alpha: isMidnight ? 0.07 : 0.08)
+        ..strokeWidth = 0.5;
+      for (double x = 0; x < size.width; x += 32) {
+        canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+      }
+      for (double y = 0; y < size.height; y += 32) {
+        canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+      }
+    } else if (style == CamelliaThemeStyle.editorialPaper) {
+      final paint = Paint()
+        ..color = ink.withValues(alpha: 0.07)
+        ..strokeWidth = 1;
+      canvas.drawLine(const Offset(28, 0), Offset(28, size.height), paint);
+      canvas.drawLine(const Offset(34, 0), Offset(34, size.height), paint);
+    } else {
+      final glow = dark ? const Color(0xFF5894FF) : const Color(0xFFB8D7FF);
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-0.8, -0.9),
+            radius: 1.3,
+            colors: [
+              glow.withValues(alpha: isMidnight ? 0.06 : 0.18),
+              Colors.transparent,
+            ],
+          ).createShader(rect),
+      );
     }
-
-    final primaryGlow = switch (style) {
-      CamelliaThemeStyle.obsidianCyber => dark
-          ? const Color(0xFF10B981)
-          : const Color(0xFF059669),
-      CamelliaThemeStyle.nordicTitanium => dark
-          ? const Color(0xFFF59E0B)
-          : const Color(0xFFD97706),
-      CamelliaThemeStyle.auroraFrost => dark
-          ? CamelliaColors.indigoDark
-          : CamelliaColors.indigo,
-    };
-
-    final secondaryGlow = switch (style) {
-      CamelliaThemeStyle.obsidianCyber => dark
-          ? const Color(0xFF06B6D4)
-          : const Color(0xFF0284C7),
-      CamelliaThemeStyle.nordicTitanium => dark
-          ? const Color(0xFFE7E5E4)
-          : const Color(0xFFA8A29E),
-      CamelliaThemeStyle.auroraFrost => dark
-          ? CamelliaColors.azure
-          : CamelliaColors.aqua,
-    };
-
-    // Calibrated studio surface wash — pure architectural tone, zero noisy grids or stripes.
-    final basePaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Color.alphaBlend(
-            primaryGlow.withValues(alpha: dark ? 0.045 : 0.022),
-            baseColor,
-          ),
-          baseColor,
-          Color.alphaBlend(
-            secondaryGlow.withValues(alpha: dark ? 0.025 : 0.014),
-            baseColor,
-          ),
-        ],
-        stops: const [0.0, 0.48, 1.0],
-      ).createShader(rect);
-    canvas.drawRect(rect, basePaint);
-
-    // Subtle top-center studio key-light luminance (Linear / Raycast style).
-    final maxDim = size.longestSide.clamp(360.0, 1800.0);
-    final topLightCenter = Offset(size.width * 0.42, -maxDim * 0.18);
-    final topLightRadius = maxDim * 0.72;
-    canvas.drawCircle(
-      topLightCenter,
-      topLightRadius,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            primaryGlow.withValues(alpha: dark ? 0.085 : 0.042),
-            primaryGlow.withValues(alpha: 0.0),
-          ],
-        ).createShader(
-          Rect.fromCircle(center: topLightCenter, radius: topLightRadius),
-        ),
-    );
-
-    // Subtle secondary ambient depth wash in the opposite lower quadrant.
-    final cornerCenter = Offset(size.width * 0.88, size.height * 0.92);
-    final cornerRadius = maxDim * 0.52;
-    canvas.drawCircle(
-      cornerCenter,
-      cornerRadius,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            secondaryGlow.withValues(alpha: dark ? 0.052 : 0.026),
-            secondaryGlow.withValues(alpha: 0.0),
-          ],
-        ).createShader(
-          Rect.fromCircle(center: cornerCenter, radius: cornerRadius),
-        ),
-    );
   }
 
   @override
@@ -1470,7 +1335,9 @@ class CamelliaSection extends StatelessWidget {
                                       shape: BoxShape.circle,
                                       boxShadow: [
                                         BoxShadow(
-                                          color: accent!.withValues(alpha: 0.32),
+                                          color: accent!.withValues(
+                                            alpha: 0.32,
+                                          ),
                                           blurRadius: 6,
                                         ),
                                       ],

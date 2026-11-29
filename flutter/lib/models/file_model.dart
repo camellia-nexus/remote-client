@@ -269,7 +269,7 @@ class FileModel {
             Text(
               translate("This file exists, skip or overwrite this file?"),
               style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w400,
               ),
             ),
             const SizedBox(height: 6),
@@ -286,7 +286,7 @@ class FileModel {
               Text(
                 translate("identical_file_tip"),
                 style: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w400,
                   color: theme.colorScheme.onSurface,
                 ),
               ),
@@ -957,7 +957,7 @@ class FileController {
             Text(
               translate("This is irreversible!"),
               style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w400,
                 color: glass.statusAlert,
               ),
             ),

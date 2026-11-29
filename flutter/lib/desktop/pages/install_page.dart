@@ -161,7 +161,7 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                               : theme.colorScheme.onSurface.withValues(
                                   alpha: 0.5,
                                 ),
-                          fontWeight: FontWeight.w500,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ),
@@ -223,7 +223,7 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                           Text(
                             translate('Installation'),
                             style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w400,
                               letterSpacing: -0.3,
                             ),
                           ),
@@ -246,7 +246,7 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                   translate('Installation Path'),
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
                 const SizedBox(height: 8),

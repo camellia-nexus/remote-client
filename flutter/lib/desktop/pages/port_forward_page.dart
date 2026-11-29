@@ -215,7 +215,7 @@ class _PortForwardPageState extends State<PortForwardPage>
                     Text(
                       translate('No active port tunnels'),
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -433,7 +433,7 @@ class _PortForwardPageState extends State<PortForwardPage>
                       overflow: TextOverflow.ellipsis,
                       style: CamelliaTypography.tabular(
                         theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ),
@@ -566,7 +566,7 @@ class _PortForwardPageState extends State<PortForwardPage>
                       overflow: TextOverflow.ellipsis,
                       style: CamelliaTypography.tabular(
                         theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ),

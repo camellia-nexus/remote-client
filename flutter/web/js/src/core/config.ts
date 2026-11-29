@@ -1,3 +1,5 @@
+import { clientLanguages } from './languages.ts';
+
 export type CamelliaConfig = {
   appName?: string;
   version?: string;
@@ -37,7 +39,7 @@ const defaultConfig: RuntimeConfig = {
   relayServers: [],
   env: {},
   profile: { name: 'Web User', id: '' },
-  langs: []
+  langs: clientLanguages
 };
 
 export function loadConfig(): RuntimeConfig {

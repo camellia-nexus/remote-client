@@ -289,11 +289,12 @@ class _ConnectionPageState extends State<ConnectionPage> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w400,
                             letterSpacing: -0.1,
                           ),
                         ),
                       ),
+                      ConnectionFormatsHelp(web: isWeb),
                       GlassIconButton(
                         icon: CamelliaIcons.paste,
                         tooltip: translate('Paste'),
@@ -349,8 +350,10 @@ class _ConnectionPageState extends State<ConnectionPage> {
                   ),
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final optionsWidth = (constraints.maxWidth - 40)
-                          .clamp(200.0, 440.0);
+                      final optionsWidth = (constraints.maxWidth - 40).clamp(
+                        200.0,
+                        440.0,
+                      );
                       return Row(
                         children: <Widget>[
                           Expanded(child: _buildAutocomplete(optionsWidth)),
@@ -496,6 +499,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
               controller: fieldTextEditingController,
               focusNode: fieldFocusNode,
               minFontSize: 16,
+              textAlignVertical: TextAlignVertical.center,
               autocorrect: false,
               enableSuggestions: false,
               keyboardType: TextInputType.visiblePassword,
@@ -504,7 +508,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
               },
               style: CamelliaTypography.tabular(
                 TextStyle(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w400,
                   fontSize: 24,
                   letterSpacing: 0.4,
                   color: theme.colorScheme.onSurface,
@@ -522,7 +526,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                   vertical: 4,
                 ),
                 labelStyle: TextStyle(
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w400,
                   fontSize: 12,
                   letterSpacing: 0,
                   color: tokens.muted,

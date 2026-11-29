@@ -58,7 +58,12 @@ final peerSearchText = ''.obs;
 /// for peer sort, global obs value
 RxString? _peerSort;
 RxString get peerSort {
-  _peerSort ??= bind.getLocalFlutterOption(k: kOptionPeerSorting).obs;
+  if (_peerSort == null) {
+    final saved = bind.getLocalFlutterOption(k: kOptionPeerSorting);
+    _peerSort =
+        (PeerSortType.values.contains(saved) ? saved : PeerSortType.remoteId)
+            .obs;
+  }
   return _peerSort!;
 }
 
@@ -199,7 +204,7 @@ class _PeersViewState extends State<_PeersView>
                 title,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
               const SizedBox(height: 6),
@@ -288,6 +293,11 @@ class _PeersViewState extends State<_PeersView>
               );
             }
 
+            final scrollController = DeviceScrollScope.contains(context)
+                ? PrimaryScrollController.of(context)
+                : _scrollController;
+            final textGrowth = (MediaQuery.textScalerOf(context).scale(14) - 14)
+                .clamp(0.0, 28.0);
             Widget buildOnePeer(Peer peer, bool isPortrait) {
               final visibilityChild = VisibilityDetector(
                 key: ValueKey(_cardId(peer.id)),
@@ -297,7 +307,10 @@ class _PeersViewState extends State<_PeersView>
               if (isPortrait) return visibilityChild;
               return Obx(
                 () => peerCardUiType.value == PeerUiType.list
-                    ? SizedBox(height: 58, child: visibilityChild)
+                    ? SizedBox(
+                        height: 58 + textGrowth * 2,
+                        child: visibilityChild,
+                      )
                     : visibilityChild,
               );
             }
@@ -305,7 +318,7 @@ class _PeersViewState extends State<_PeersView>
             final Widget child = Obx(() {
               if (stateGlobal.isPortrait.isTrue) {
                 return ListView.builder(
-                  controller: _scrollController,
+                  controller: scrollController,
                   key: PageStorageKey(widget.peers.name),
                   padding: const EdgeInsets.only(bottom: 12),
                   itemCount: peers.length,
@@ -319,7 +332,7 @@ class _PeersViewState extends State<_PeersView>
               }
               if (peerCardUiType.value == PeerUiType.list) {
                 return ListView.builder(
-                  controller: _scrollController,
+                  controller: scrollController,
                   padding: const EdgeInsets.only(bottom: 12),
                   itemCount: peers.length,
                   itemBuilder: (BuildContext context, int index) {
@@ -332,11 +345,11 @@ class _PeersViewState extends State<_PeersView>
               }
               if (peerCardUiType.value == PeerUiType.tile) {
                 return GridView.builder(
-                  controller: _scrollController,
+                  controller: scrollController,
                   padding: const EdgeInsets.only(bottom: 12),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 300,
-                    mainAxisExtent: 64,
+                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 340,
+                    mainAxisExtent: 72 + textGrowth * 2,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 10,
                   ),
@@ -347,11 +360,11 @@ class _PeersViewState extends State<_PeersView>
                 );
               }
               return GridView.builder(
-                controller: _scrollController,
+                controller: scrollController,
                 padding: const EdgeInsets.only(bottom: 12),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 280,
-                  mainAxisExtent: 156,
+                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 300,
+                  mainAxisExtent: 176 + textGrowth * 3,
                   crossAxisSpacing: 14,
                   mainAxisSpacing: 14,
                 ),
@@ -428,8 +441,11 @@ class _PeersViewState extends State<_PeersView>
 
   void _publishPeers(List<Peer> peers, {Object? signature}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || gFFI.peerTabModel.currentTab != widget.peerTabIndex.index)
+      if (!mounted ||
+          signature != _matchingKey ||
+          gFFI.peerTabModel.currentTab != widget.peerTabIndex.index) {
         return;
+      }
       gFFI.peerTabModel.setCurrentTabCachedPeers(peers);
     });
   }

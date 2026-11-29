@@ -1,3 +1,4 @@
+import '../../common/widgets/connection_page_title.dart';
 // main window quick-connect hero & relay status pill
 
 import 'dart:async';
@@ -637,7 +638,8 @@ class _ConnectionPageState extends State<ConnectionPage>
           expand: false,
           items: allSegments,
           selected: _connectionMode,
-          onChanged: (mode) => setState(() => _connectionMode = mode as _ConnectionMode),
+          onChanged: (mode) =>
+              setState(() => _connectionMode = mode as _ConnectionMode),
         ),
       ),
     );
@@ -651,7 +653,8 @@ class _ConnectionPageState extends State<ConnectionPage>
           final stackCta = constraints.maxWidth < 380;
           final compactCta = constraints.maxWidth < 500;
           final optionsWidth =
-              (constraints.maxWidth - (stackCta ? 0.0 : (compactCta ? 96.0 : 148.0)))
+              (constraints.maxWidth -
+                      (stackCta ? 0.0 : (compactCta ? 96.0 : 148.0)))
                   .clamp(220.0, 620.0)
                   .toDouble();
 
@@ -713,44 +716,20 @@ class _ConnectionPageState extends State<ConnectionPage>
     return Row(
       children: [
         Container(
-          width: 7,
-          height: 7,
-          decoration: BoxDecoration(
-            color: modeAccent,
-            shape: BoxShape.circle,
-          ),
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(color: modeAccent, shape: BoxShape.circle),
         ),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             description,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w500,
-            ),
+            style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted),
           ),
         ),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          decoration: BoxDecoration(
-            color: tokens.surfaceContainer.withValues(alpha: 0.78),
-            borderRadius: BorderRadius.circular(5),
-            border: Border.all(color: tokens.border, width: 0.85),
-          ),
-          child: Text(
-            '↵',
-            style: CamelliaTypography.tabular(
-              theme.textTheme.labelSmall?.copyWith(
-                fontSize: 11,
-                color: theme.colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
+        ConnectionFormatsHelp(web: isWeb),
       ],
     );
   }
@@ -841,8 +820,8 @@ class _ConnectionPageState extends State<ConnectionPage>
                     inputFormatters: [IDTextInputFormatter()],
                     style: theme.textTheme.titleLarge?.copyWith(
                       fontSize: 20,
-                      height: 1.3,
-                      fontWeight: FontWeight.w600,
+                      height: 1.35,
+                      fontWeight: FontWeight.w400,
                       letterSpacing: 0.7,
                     ),
                     trailing: textValue.text.isEmpty

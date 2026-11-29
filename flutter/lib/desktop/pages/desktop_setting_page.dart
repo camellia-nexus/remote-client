@@ -1,10 +1,10 @@
+import 'package:camellia_remote_app/common/widgets/client_about_view.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:camellia_remote_app/common.dart';
 import 'package:camellia_remote_app/common/widgets/audio_input.dart';
-import 'package:camellia_remote_app/common/widgets/brand_shell.dart';
 import 'package:camellia_remote_app/common/widgets/dialog.dart';
 import 'package:camellia_remote_app/common/widgets/login.dart';
 import 'package:camellia_remote_app/common/widgets/server_settings_dialog.dart';
@@ -31,7 +31,6 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:url_launcher/url_launcher_string.dart';
 
 export 'package:camellia_remote_app/common/widgets/socks5_proxy_dialog.dart';
 
@@ -469,7 +468,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
                               color: Theme.of(
                                 context,
                               ).colorScheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w400,
                               letterSpacing: 0.3,
                             ),
                       ),
@@ -587,8 +586,8 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
                                           : accent)
                                     : theme.colorScheme.onSurfaceVariant,
                                 fontWeight: tabs[i].key == activeKey
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
+                                    ? FontWeight.w400
+                                    : FontWeight.w400,
                               ),
                             ),
                           ],
@@ -648,7 +647,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                   if (!compact)
@@ -759,8 +758,8 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
                               ? (isDark ? theme.colorScheme.onSurface : tone)
                               : theme.colorScheme.onSurface,
                           fontWeight: selected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+                              ? FontWeight.w400
+                              : FontWeight.w400,
                         ),
                       ),
                     ),
@@ -852,7 +851,7 @@ class _GeneralState extends State<_General> {
                         translate('Appearance Mode'),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ),
@@ -913,7 +912,7 @@ class _GeneralState extends State<_General> {
                         translate('Theme Style'),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ),
@@ -926,26 +925,28 @@ class _GeneralState extends State<_General> {
                           selected: currentStyle,
                           items: [
                             GlassSegmentItem(
-                              value: 'auroraFrost',
+                              value: 'luminousSpace',
                               icon: Icons.auto_awesome_rounded,
-                              label: compact ? null : translate('Aurora Frost'),
-                              tooltip: translate('Aurora Frost'),
+                              label: compact
+                                  ? null
+                                  : translate('Luminous Space'),
+                              tooltip: translate('Luminous Space'),
                             ),
                             GlassSegmentItem(
-                              value: 'obsidianCyber',
+                              value: 'precisionConsole',
                               icon: Icons.space_dashboard_rounded,
                               label: compact
                                   ? null
-                                  : translate('Obsidian Cyber'),
-                              tooltip: translate('Obsidian Cyber'),
+                                  : translate('Precision Console'),
+                              tooltip: translate('Precision Console'),
                             ),
                             GlassSegmentItem(
-                              value: 'nordicTitanium',
+                              value: 'editorialPaper',
                               icon: Icons.texture_rounded,
                               label: compact
                                   ? null
-                                  : translate('Nordic Titanium'),
-                              tooltip: translate('Nordic Titanium'),
+                                  : translate('Editorial Paper'),
+                              tooltip: translate('Editorial Paper'),
                             ),
                           ],
                           onChanged: onStyleChanged,
@@ -987,11 +988,7 @@ class _GeneralState extends State<_General> {
             ),
             title: Text(translate('Service')),
             description: Text(
-              translate(
-                stopped
-                    ? 'Background service is currently stopped'
-                    : 'Background service is active and ready for connections',
-              ),
+              translate(stopped ? 'Service is not running' : 'Ready'),
             ),
             value: GlassBadge(
               label: translate(stopped ? 'Stopped' : 'Running'),
@@ -2282,9 +2279,7 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
           leading: const Icon(Icons.dns_outlined),
           title: Text(translate('ID/Relay Server')),
           description: Text(
-            translate(
-              'Configure custom rendezvous, relay, and API endpoints',
-            ),
+            translate('Configure custom rendezvous, relay, and API endpoints'),
           ),
           enabled: !locked,
           trailing: const Icon(Icons.chevron_right_rounded, size: 20),
@@ -2804,7 +2799,7 @@ class _AccountState extends State<_Account> {
                                           overflow: TextOverflow.ellipsis,
                                           style: theme.textTheme.titleMedium
                                               ?.copyWith(
-                                                fontWeight: FontWeight.w700,
+                                                fontWeight: FontWeight.w400,
                                               ),
                                         ),
                                       ),
@@ -2860,7 +2855,7 @@ class _AccountState extends State<_Account> {
                                   Text(
                                     translate('Account'),
                                     style: theme.textTheme.titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                        ?.copyWith(fontWeight: FontWeight.w400),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
@@ -2942,7 +2937,7 @@ class _PluginState extends State<_Plugin> {
                             Text(
                               translate('No plugins installed'),
                               style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w400,
                               ),
                             ),
                             const SizedBox(height: 4),
@@ -3175,205 +3170,10 @@ class _PrinterState extends State<_Printer> {
   }
 }
 
-class _About extends StatefulWidget {
+class _About extends StatelessWidget {
   const _About();
-
   @override
-  State<_About> createState() => _AboutState();
-}
-
-class _AboutState extends State<_About> {
-  @override
-  Widget build(BuildContext context) {
-    return futureBuilder(
-      future: () async {
-        final license = await bind.mainGetLicense();
-        final version = await bind.mainGetVersion();
-        final buildDate = await bind.mainGetBuildDate();
-        final fingerprint = await bind.mainGetFingerprint();
-        return {
-          'license': license,
-          'version': version,
-          'buildDate': buildDate,
-          'fingerprint': fingerprint,
-        };
-      }(),
-      hasData: (data) {
-        final license = data['license'].toString();
-        final appVer = data['version'].toString();
-        final buildDate = data['buildDate'].toString();
-        final fingerprint = data['fingerprint'].toString();
-        final theme = Theme.of(context);
-        final tokens = AppVisual.tokens(context);
-
-        void copyDiagnostics() {
-          final diagnostics = <String>[
-            'Camellia Remote v$appVer',
-            '${translate("Build Date")}: $buildDate',
-            isWeb
-                ? 'OS: Web'
-                : 'OS: ${Platform.operatingSystem} (${Platform.operatingSystemVersion})',
-            if (!isWeb && fingerprint.isNotEmpty)
-              '${translate("Fingerprint")}: $fingerprint',
-          ].join('\n');
-          Clipboard.setData(ClipboardData(text: diagnostics));
-          showToast(translate('Copied diagnostics to clipboard'));
-        }
-
-        return SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: _kListViewBottomMargin),
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: _kCardFixedWidth),
-              child: Column(
-                children: [
-                  const SizedBox(height: 14),
-                  GlassCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 26,
-                    ),
-                    child: Column(
-                      children: [
-                        const CamelliaBrandMark(size: 52, withPlate: true),
-                        const SizedBox(height: 14),
-                        Text(
-                          'Camellia Remote',
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        GlassBadge(
-                          label: 'v$appVer',
-                          tone: GlassBadgeTone.brand,
-                          tabularNums: true,
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          translate('Slogan_tip'),
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: tokens.muted,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        GlassButton(
-                          variant: GlassButtonVariant.secondary,
-                          minHeight: 36,
-                          icon: const Icon(CamelliaIcons.copy, size: 15),
-                          onPressed: copyDiagnostics,
-                          child: Text(translate('Copy Diagnostics')),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SettingsGroup(
-                    title: translate('About'),
-                    subtitle: translate(
-                      'Build metadata, security fingerprint, and legal notices',
-                    ),
-                    tiles: [
-                      SettingsTile(
-                        leading: const Icon(Icons.info_outline_rounded),
-                        title: Text(translate('Version')),
-                        value: SelectableText(
-                          appVer,
-                          style: CamelliaTypography.tabular(
-                            theme.textTheme.bodyMedium?.copyWith(
-                              color: tokens.muted,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SettingsTile(
-                        leading: const Icon(Icons.calendar_today_outlined),
-                        title: Text(translate('Build Date')),
-                        value: SelectableText(
-                          buildDate,
-                          style: CamelliaTypography.tabular(
-                            theme.textTheme.bodyMedium?.copyWith(
-                              color: tokens.muted,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (!isWeb)
-                        SettingsTile(
-                          leading: const Icon(Icons.fingerprint_rounded),
-                          title: Text(translate('Fingerprint')),
-                          value: SelectableText(
-                            fingerprint,
-                            maxLines: 1,
-                            style: CamelliaTypography.tabular(
-                              const TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                          trailing: GlassIconButton(
-                            icon: CamelliaIcons.copy,
-                            size: 32,
-                            iconSize: 15,
-                            tooltip: translate('Copy'),
-                            onPressed: () => onCopyFingerprint(fingerprint),
-                          ),
-                        ),
-                      SettingsTile(
-                        leading: const Icon(Icons.privacy_tip_outlined),
-                        title: Text(translate('Privacy Statement')),
-                        trailing: const Icon(
-                          Icons.open_in_new_rounded,
-                          size: 18,
-                        ),
-                        onPressed: (_) {
-                          launchUrlString(
-                            'https://github.com/camellia-nexus/remote-client/blob/main/docs/privacy.md',
-                          );
-                        },
-                      ),
-                      SettingsTile(
-                        leading: const Icon(Icons.language_rounded),
-                        title: Text(translate('Website')),
-                        trailing: const Icon(
-                          Icons.open_in_new_rounded,
-                          size: 18,
-                        ),
-                        onPressed: (_) {
-                          launchUrlString(
-                            'https://github.com/camellia-nexus/remote-client',
-                          );
-                        },
-                      ),
-                      SettingsTile(
-                        leading: const Icon(Icons.copyright_rounded),
-                        title: Text(
-                          'Copyright © ${DateTime.now().year} Camellia Nexus',
-                        ),
-                        description: license.trim().isEmpty
-                            ? null
-                            : SelectableText(
-                                license,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: tokens.muted,
-                                ),
-                              ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => const ClientAboutView();
 }
 
 //#endregion
@@ -3541,7 +3341,7 @@ class _RadioRow<T> extends StatelessWidget {
                     label,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: disabledTextColor(context, enabled),
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
@@ -3795,7 +3595,7 @@ Widget _lock(bool locked, String label, Function() onUnlock) {
                           Text(
                             translate(label),
                             style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w400,
                             ),
                           ),
                           const SizedBox(height: 2),

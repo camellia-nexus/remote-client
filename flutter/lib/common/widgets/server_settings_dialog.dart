@@ -549,7 +549,7 @@ class _ServerLiteralGlassFieldState extends State<_ServerLiteralGlassField> {
               resolvedError,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: glass.statusAlert,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w400,
               ),
             ),
           ),

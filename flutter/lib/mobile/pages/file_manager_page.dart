@@ -331,7 +331,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
                     Text(
                       translate('Idle'),
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ],
@@ -397,7 +397,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w400,
                                 ),
                               ),
                             ),
@@ -873,8 +873,8 @@ class _FileManagerViewState extends State<FileManagerView> {
                       translate(sortOption.toString()),
                       style: theme.textTheme.bodyMedium?.copyWith(
                         fontWeight: controller.sortBy.value == sortOption
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                            ? FontWeight.w400
+                            : FontWeight.w400,
                         color: controller.sortBy.value == sortOption
                             ? accent
                             : null,
@@ -952,7 +952,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                   translate("Delete"),
                   style: TextStyle(
                     color: glass.statusAlert,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
                 onTap: () {
@@ -1002,7 +1002,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                       Text(
                         translate('Empty Directory'),
                         style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -1129,7 +1129,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                         selected: selected,
@@ -1364,8 +1364,8 @@ class _FileManagerViewState extends State<FileManagerView> {
                 e.value,
                 style: theme.textTheme.labelMedium?.copyWith(
                   fontWeight: e.key == list.length - 1
-                      ? FontWeight.w700
-                      : FontWeight.w500,
+                      ? FontWeight.w400
+                      : FontWeight.w400,
                 ),
               ),
             ),
@@ -1434,7 +1434,7 @@ class BottomSheetBody extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     if (text.isNotEmpty)

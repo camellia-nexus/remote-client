@@ -104,7 +104,7 @@ class CamelliaTrayPanel extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w400,
                           letterSpacing: -0.2,
                         ),
                       ),
@@ -144,7 +144,7 @@ class CamelliaTrayPanel extends StatelessWidget {
                                 translate('Your ID'),
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w400,
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -154,7 +154,7 @@ class CamelliaTrayPanel extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: CamelliaTypography.tabular(
                                   theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w400,
                                     letterSpacing: 0.6,
                                   ),
                                 ),
@@ -213,7 +213,7 @@ class CamelliaTrayPanel extends StatelessWidget {
                             style: CamelliaTypography.tabular(
                               theme.textTheme.labelSmall?.copyWith(
                                 color: theme.colorScheme.onSurface,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w400,
                               ),
                             ),
                           ),
@@ -336,7 +336,7 @@ class _TrayActionRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurface,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
               ),

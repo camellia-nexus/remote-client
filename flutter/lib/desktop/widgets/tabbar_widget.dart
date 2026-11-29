@@ -238,7 +238,7 @@ class _FrostedMenuItemState extends State<FrostedMenuItem> {
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: fg,
                     fontSize: 13,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
               ),
@@ -1114,7 +1114,7 @@ class _DesktopTabState extends State<DesktopTab>
                             child: Text(
                               'Camellia',
                               style: Theme.of(context).textTheme.labelMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
+                                  ?.copyWith(fontWeight: FontWeight.w400),
                             ),
                           ),
                       ],
@@ -1704,7 +1704,7 @@ class _TabState extends State<_Tab> with RestorationMixin {
       final textStyle = CamelliaTypography.tabular(
         Theme.of(context).textTheme.labelMedium?.copyWith(
           fontSize: 12.5,
-          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+          fontWeight: FontWeight.w400,
           color: isSelected
               ? tabbarTheme.selectedTextColor
               : tabbarTheme.unSelectedTextColor,
@@ -2185,23 +2185,17 @@ class TabbarTheme extends ThemeExtension<TabbarTheme> {
   static TabbarTheme of(BuildContext context) {
     final ext = Theme.of(context).extension<TabbarTheme>();
     if (ext != null) return ext;
-    final glass = CamelliaGlassTokens.of(context);
-    if (glass.isMidnight) return TabbarTheme.midnight;
-    return Theme.of(context).brightness == Brightness.dark
-        ? TabbarTheme.dark
-        : TabbarTheme.light;
+    final theme = Theme.of(context);
+    return fromTokens(AppVisual.tokens(context), scheme: theme.colorScheme);
   }
 
-  static TabbarTheme fromTokens(AppDesignTokens tokens, {required bool isDark}) {
+  static TabbarTheme fromTokens(AppDesignTokens tokens, {required ColorScheme scheme}) {
     return TabbarTheme(
-      selectedTabIconColor:
-          isDark ? const Color(0xFFAAA7FF) : CamelliaColors.indigo,
+      selectedTabIconColor: scheme.primary,
       unSelectedTabIconColor: tokens.muted,
-      selectedTextColor:
-          isDark ? CamelliaColors.darkText : CamelliaColors.lightText,
+      selectedTextColor: scheme.onSurface,
       unSelectedTextColor: tokens.muted,
-      selectedIconColor:
-          isDark ? CamelliaColors.darkText : CamelliaColors.lightText,
+      selectedIconColor: scheme.onSurface,
       unSelectedIconColor: tokens.muted,
       dividerColor: tokens.border,
       hoverColor: tokens.accentContainer,

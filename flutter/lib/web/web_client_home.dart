@@ -1,3 +1,4 @@
+import '../common/widgets/connection_page_title.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -304,9 +305,14 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
 
   Future<void> _openBrowserCapabilitiesSheet() {
     var codecPref = bind.mainGetUserDefaultOption(key: kOptionCodecPreference);
-    if (!const {'auto', 'vp8', 'vp9', 'av1', 'h264', 'h265'}.contains(
-      codecPref,
-    )) {
+    if (!const {
+      'auto',
+      'vp8',
+      'vp9',
+      'av1',
+      'h264',
+      'h265',
+    }.contains(codecPref)) {
       codecPref = 'auto';
     }
     var qualityPref = bind.mainGetUserDefaultOption(key: kOptionImageQuality);
@@ -375,7 +381,7 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
                         Text(
                           translate('Default Image Quality'),
                           style: theme.textTheme.labelMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -410,7 +416,7 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
                         Text(
                           translate('Default Codec'),
                           style: theme.textTheme.labelMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -605,11 +611,7 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
             onTap: _rotateMyId,
             child: Padding(
               padding: const EdgeInsets.all(3),
-              child: Icon(
-                CamelliaIcons.refresh,
-                size: 14,
-                color: tokens.muted,
-              ),
+              child: Icon(CamelliaIcons.refresh, size: 14, color: tokens.muted),
             ),
           );
 
@@ -635,7 +637,7 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
               idDisplay,
               style: CamelliaTypography.tabular(
                 theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w400,
                   letterSpacing: 0.3,
                 ),
               ),
@@ -675,9 +677,7 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
     return Obx(() {
       final user = gFFI.userModel;
       final signedIn = user.userName.value.isNotEmpty;
-      final label = signedIn
-          ? user.displayNameOrUserName
-          : translate('Login');
+      final label = signedIn ? user.displayNameOrUserName : translate('Login');
 
       return GestureDetector(
         onTap: () async {
@@ -731,7 +731,7 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w400,
                         color: theme.colorScheme.onSurface,
                       ),
                     ),
@@ -774,7 +774,7 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w400,
                         letterSpacing: -0.2,
                       ),
                     ),
@@ -792,10 +792,7 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
                           translate('Connecting'),
                           GlassBadgeTone.connecting,
                         ),
-                        _ => (
-                          translate('Not ready'),
-                          GlassBadgeTone.offline,
-                        ),
+                        _ => (translate('Not ready'), GlassBadgeTone.offline),
                       };
                       return GlassBadge(
                         label: label,
@@ -1019,6 +1016,7 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
 
     return GlassCard(
       title: translate('Connect to a device'),
+      trailing: const ConnectionFormatsHelp(web: true),
       subtitle: translate(
         'Enter a Remote ID or pick a saved peer to start an encrypted browser session.',
       ),
@@ -1196,6 +1194,7 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
                       controller: fieldTextEditingController,
                       focusNode: fieldFocusNode,
                       minFontSize: 16,
+                      textAlignVertical: TextAlignVertical.center,
                       autocorrect: false,
                       enableSuggestions: false,
                       keyboardType: TextInputType.visiblePassword,
@@ -1204,7 +1203,7 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
                       },
                       style: CamelliaTypography.tabular(
                         theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w400,
                           color: theme.colorScheme.onSurface,
                         ),
                       ),
@@ -1380,7 +1379,7 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
                           overflow: TextOverflow.ellipsis,
                           style: CamelliaTypography.tabular(
                             theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w400,
                               letterSpacing: 0.4,
                             ),
                           ),
@@ -1468,7 +1467,7 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
               Text(
                 translate('Your devices'),
                 style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
               const SizedBox(width: 8),
@@ -1545,7 +1544,7 @@ class _BrowserCapabilityRow extends StatelessWidget {
                   Text(
                     title,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                   const SizedBox(height: 2),

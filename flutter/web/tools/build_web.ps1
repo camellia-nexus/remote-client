@@ -273,6 +273,10 @@ $flutterArgs += "--dart-define=BUILD_DATE=$buildDate"
 Invoke-Checked -Command $flutter -Arguments $flutterArgs
 
 if (-not $Run) {
+  $webIndex = Join-Path $flutterRoot 'build\web\index.html'
+  if (-not (Test-Path $webIndex -PathType Leaf) -or (Get-Item $webIndex).Length -eq 0) {
+    throw 'Flutter web output is missing index.html. Rebuild after clearing stale Flutter build outputs.'
+  }
   $flutterBootstrap = Join-Path $flutterRoot 'build\web\flutter_bootstrap.js'
   if (-not (Test-Path $flutterBootstrap)) {
     throw 'Incomplete Flutter web build configuration.'

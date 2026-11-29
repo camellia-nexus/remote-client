@@ -1,3 +1,4 @@
+import { translateClientText } from '../core/languages.ts';
 import { loadConfig, type RuntimeConfig } from '../core/config.ts';
 import { EventDispatcher } from '../core/events.ts';
 import { Logger } from '../core/logger.ts';
@@ -4298,35 +4299,15 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
       return '';
     }
     try {
-      const parsed = JSON.parse(arg0) as { text?: string };
+      const parsed = JSON.parse(arg0) as { text?: string; locale?: string };
       const text = (parsed.text ?? '').trim();
       if (!text) {
         return '';
       }
-      const fallback: Record<string, string> = {
-        empty_recent_tip: 'No recent sessions yet.',
-        empty_favorite_tip: 'No favorite devices yet.',
-        empty_lan_tip: 'No LAN devices discovered yet.',
-        empty_address_book_tip: 'Address book is empty.',
-        input_source_1_tip: 'Input source 1',
-        input_source_2_tip: 'Input source 2',
-        verify_rustdesk_password_tip: 'Verify Camellia password',
-        privacy_mode_impl_mag_tip: 'Mode 1',
-        privacy_mode_impl_virtual_display_tip: 'Mode 2',
-        privacy_mode_impl_mag: 'Mode 1',
-        privacy_mode_impl_exclude_from_capture: 'Mode 1',
-        privacy_mode_impl_virtual_display: 'Mode 2',
-        remember_account_tip: 'Remember this account',
-        'Password Required': 'Password required',
-        'Logging in...': 'Logging in...',
-        'Enter privacy mode': 'Enter privacy mode',
-        'Exit privacy mode': 'Exit privacy mode',
-        'Failed to turn off': 'Failed to turn off',
-        whitelist_sep: 'Separated by comma, semicolon, spaces or new line',
-        share_warning_tip: 'The fields above are shared and visible to others.',
-        ab_web_console_tip: 'More on web console'
-      };
-      return fallback[text] ?? text;
+      const saved = this.getScopedOption('option:local', 'lang');
+      const locale = saved && saved !== 'default' ? saved : parsed.locale || navigator.language;
+      return translateClientText(text, locale);
+
     } catch {
       return '';
     }

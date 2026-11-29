@@ -18,6 +18,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../common.dart';
 import '../../models/model.dart';
+import '../../models/user_model.dart';
 import '../../models/platform_model.dart';
 import 'address_book.dart';
 
@@ -117,9 +118,7 @@ class ModernDialogHeader extends StatelessWidget {
                     width: 0.85,
                   ),
                 ),
-                child: Center(
-                  child: Icon(icon, color: toneColor, size: 21),
-                ),
+                child: Center(child: Icon(icon, color: toneColor, size: 21)),
               )
             : const SizedBox.shrink());
 
@@ -138,7 +137,7 @@ class ModernDialogHeader extends StatelessWidget {
               Text(
                 title,
                 style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
               if (subtitle != null && subtitle!.isNotEmpty) ...[
@@ -154,10 +153,7 @@ class ModernDialogHeader extends StatelessWidget {
             ],
           ),
         ),
-        if (trailing != null) ...[
-          const SizedBox(width: 8),
-          trailing!,
-        ],
+        if (trailing != null) ...[const SizedBox(width: 8), trailing!],
         if (onClose != null) ...[
           const SizedBox(width: 8),
           IconButton(
@@ -177,10 +173,7 @@ class ModernDialogHeader extends StatelessWidget {
 }
 
 class _DialogInlineAlert extends StatelessWidget {
-  const _DialogInlineAlert({
-    required this.message,
-    this.tone = AppTone.danger,
-  });
+  const _DialogInlineAlert({required this.message, this.tone = AppTone.danger});
 
   final String message;
   final AppTone tone;
@@ -222,7 +215,7 @@ class _DialogInlineAlert extends StatelessWidget {
                 message,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurface,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w400,
                   height: 1.35,
                 ),
               ),
@@ -267,15 +260,12 @@ class _DialogSwitchRow extends StatelessWidget {
                   child: Text(
                     label,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
                 const SizedBox(width: 10),
-                Switch.adaptive(
-                  value: value,
-                  onChanged: onChanged,
-                ),
+                Switch.adaptive(value: value, onChanged: onChanged),
               ],
             ),
           ),
@@ -359,160 +349,167 @@ void changeIdDialog() {
     RegexValidationRule('allowed characters', RegExp(r'^[\w-]*$')),
   ];
 
-  gFFI.dialogManager.show((setState, close, context) {
-    void handleCancel() {
-      if (isCancelled) return;
-      isCancelled = true;
-      close();
-    }
-
-    Future<void> submit() async {
-      if (isInProgress || isCancelled) return;
-      newId = controller.text.trim();
-
-      final Iterable<ValidationRule> violations = rules.where(
-        (r) => !r.validate(newId),
-      );
-      if (violations.isNotEmpty) {
-        setState(() {
-          msg = (isDesktop || isWebDesktop)
-              ? '${translate('Prompt')}: ${violations.map((r) => r.name).join(', ')}'
-              : violations.map((r) => r.name).join(', ');
-        });
-        return;
-      }
-
-      final currentGen = ++dialogGen;
-      setState(() {
-        msg = '';
-        isInProgress = true;
-      });
-
-      try {
-        await bind.mainChangeId(newId: newId);
-        if (isCancelled || currentGen != dialogGen) return;
-        var status = await bind.mainGetAsyncStatus();
-        int pollCount = 0;
-        const maxPolls = 150; // 15 seconds bounded polling
-        while (status == ' ' &&
-            !isCancelled &&
-            currentGen == dialogGen &&
-            pollCount < maxPolls) {
-          await Future.delayed(const Duration(milliseconds: 100));
-          if (isCancelled || currentGen != dialogGen) return;
-          status = await bind.mainGetAsyncStatus();
-          pollCount++;
+  gFFI.dialogManager
+      .show((setState, close, context) {
+        void handleCancel() {
+          if (isCancelled) return;
+          isCancelled = true;
+          close();
         }
-        if (isCancelled || currentGen != dialogGen) return;
-        if (pollCount >= maxPolls) {
-          status = 'Timeout';
-        }
-        if (status.isEmpty) {
-          handleCancel();
-          return;
-        }
-        setState(() {
-          isInProgress = false;
-          msg = (isDesktop || isWebDesktop)
-              ? '${translate('Prompt')}: ${formatUserFriendlyError(status)}'
-              : formatUserFriendlyError(status);
-        });
-      } catch (e) {
-        if (isCancelled || currentGen != dialogGen) return;
-        setState(() {
-          isInProgress = false;
-          msg = formatUserFriendlyError(e.toString());
-        });
-      }
-    }
 
-    final theme = Theme.of(context);
-    return CustomAlertDialog(
-      title: ModernDialogHeader(
-        title: translate('Change ID'),
-        subtitle: translate('id_change_tip'),
-        icon: Icons.badge_outlined,
-        tone: AppTone.brand,
-        onClose: handleCancel,
-      ),
-      contentBoxConstraints: const BoxConstraints(minWidth: 360, maxWidth: 440),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          GlassInput(
-            labelText: translate('Your new ID'),
-            prefixIcon: Icons.tag_rounded,
-            controller: controller,
-            autofocus: true,
-            tabularNums: true,
-            errorText: msg.isEmpty ? null : translate(msg),
-            inputFormatters: [LengthLimitingTextInputFormatter(16)],
-            trailing: Obx(
-              () => Text(
-                '${rxId.value.length}/16',
-                style: CamelliaTypography.tabular(
-                  theme.textTheme.labelSmall?.copyWith(
-                    color: AppVisual.subduedText(context),
+        Future<void> submit() async {
+          if (isInProgress || isCancelled) return;
+          newId = controller.text.trim();
+
+          final Iterable<ValidationRule> violations = rules.where(
+            (r) => !r.validate(newId),
+          );
+          if (violations.isNotEmpty) {
+            setState(() {
+              msg = (isDesktop || isWebDesktop)
+                  ? '${translate('Prompt')}: ${violations.map((r) => r.name).join(', ')}'
+                  : violations.map((r) => r.name).join(', ');
+            });
+            return;
+          }
+
+          final currentGen = ++dialogGen;
+          setState(() {
+            msg = '';
+            isInProgress = true;
+          });
+
+          try {
+            await bind.mainChangeId(newId: newId);
+            if (isCancelled || currentGen != dialogGen) return;
+            var status = await bind.mainGetAsyncStatus();
+            int pollCount = 0;
+            const maxPolls = 150; // 15 seconds bounded polling
+            while (status == ' ' &&
+                !isCancelled &&
+                currentGen == dialogGen &&
+                pollCount < maxPolls) {
+              await Future.delayed(const Duration(milliseconds: 100));
+              if (isCancelled || currentGen != dialogGen) return;
+              status = await bind.mainGetAsyncStatus();
+              pollCount++;
+            }
+            if (isCancelled || currentGen != dialogGen) return;
+            if (pollCount >= maxPolls) {
+              status = 'Timeout';
+            }
+            if (status.isEmpty) {
+              handleCancel();
+              return;
+            }
+            setState(() {
+              isInProgress = false;
+              msg = (isDesktop || isWebDesktop)
+                  ? '${translate('Prompt')}: ${formatUserFriendlyError(status)}'
+                  : formatUserFriendlyError(status);
+            });
+          } catch (e) {
+            if (isCancelled || currentGen != dialogGen) return;
+            setState(() {
+              isInProgress = false;
+              msg = formatUserFriendlyError(e.toString());
+            });
+          }
+        }
+
+        final theme = Theme.of(context);
+        return CustomAlertDialog(
+          title: ModernDialogHeader(
+            title: translate('Change ID'),
+            subtitle: translate('id_change_tip'),
+            icon: Icons.badge_outlined,
+            tone: AppTone.brand,
+            onClose: handleCancel,
+          ),
+          contentBoxConstraints: const BoxConstraints(
+            minWidth: 360,
+            maxWidth: 440,
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              GlassInput(
+                labelText: translate('Your new ID'),
+                prefixIcon: Icons.tag_rounded,
+                controller: controller,
+                autofocus: true,
+                tabularNums: true,
+                errorText: msg.isEmpty ? null : translate(msg),
+                inputFormatters: [LengthLimitingTextInputFormatter(16)],
+                trailing: Obx(
+                  () => Text(
+                    '${rxId.value.length}/16',
+                    style: CamelliaTypography.tabular(
+                      theme.textTheme.labelSmall?.copyWith(
+                        color: AppVisual.subduedText(context),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                onChanged: (value) {
+                  if (isCancelled) return;
+                  setState(() {
+                    rxId.value = value.trim();
+                    msg = '';
+                  });
+                },
+                onSubmitted: (_) => submit(),
+              ).workaroundFreezeLinuxMint(),
+              const SizedBox(height: 10),
+              if (isDesktop || isWebDesktop)
+                Obx(
+                  () => Wrap(
+                    runSpacing: 6,
+                    spacing: 6,
+                    children: rules.map((e) {
+                      final checked = e.validate(rxId.value);
+                      return GlassBadge(
+                        label: e.name,
+                        icon: checked
+                            ? CamelliaIcons.check
+                            : CamelliaIcons.close,
+                        tone: checked
+                            ? GlassBadgeTone.online
+                            : GlassBadgeTone.danger,
+                        compact: true,
+                      );
+                    }).toList(),
+                  ),
+                ),
+            ],
+          ),
+          actions: [
+            GlassButton(
+              variant: GlassButtonVariant.secondary,
+              minHeight: 38,
+              onPressed: handleCancel,
+              child: Text(translate('Cancel')),
             ),
-            onChanged: (value) {
-              if (isCancelled) return;
-              setState(() {
-                rxId.value = value.trim();
-                msg = '';
-              });
-            },
-            onSubmitted: (_) => submit(),
-          ).workaroundFreezeLinuxMint(),
-          const SizedBox(height: 10),
-          if (isDesktop || isWebDesktop)
-            Obx(
-              () => Wrap(
-                runSpacing: 6,
-                spacing: 6,
-                children: rules.map((e) {
-                  final checked = e.validate(rxId.value);
-                  return GlassBadge(
-                    label: e.name,
-                    icon: checked ? CamelliaIcons.check : CamelliaIcons.close,
-                    tone: checked
-                        ? GlassBadgeTone.online
-                        : GlassBadgeTone.danger,
-                    compact: true,
-                  );
-                }).toList(),
-              ),
+            GlassButton(
+              variant: GlassButtonVariant.primary,
+              minHeight: 38,
+              loading: isInProgress,
+              onPressed: isInProgress ? null : submit,
+              child: Text(translate('OK')),
             ),
-        ],
-      ),
-      actions: [
-        GlassButton(
-          variant: GlassButtonVariant.secondary,
-          minHeight: 38,
-          onPressed: handleCancel,
-          child: Text(translate('Cancel')),
-        ),
-        GlassButton(
-          variant: GlassButtonVariant.primary,
-          minHeight: 38,
-          loading: isInProgress,
-          onPressed: isInProgress ? null : submit,
-          child: Text(translate('OK')),
-        ),
-      ],
-      onSubmit: isInProgress ? null : submit,
-      onCancel: handleCancel,
-    );
-  }).whenComplete(() {
-    isCancelled = true;
-    _disposeAfterFrame(() {
-      controller.dispose();
-      rxId.close();
-    });
-  });
+          ],
+          onSubmit: isInProgress ? null : submit,
+          onCancel: handleCancel,
+        );
+      })
+      .whenComplete(() {
+        isCancelled = true;
+        _disposeAfterFrame(() {
+          controller.dispose();
+          rxId.close();
+        });
+      });
 }
 
 void changeWhiteList({Function()? callback}) async {
@@ -566,7 +563,8 @@ void changeWhiteList({Function()? callback}) async {
               });
               return;
             }
-            if (!ipMatch.hasMatch(trimmedIp) && !ipv6Match.hasMatch(trimmedIp)) {
+            if (!ipMatch.hasMatch(trimmedIp) &&
+                !ipv6Match.hasMatch(trimmedIp)) {
               msg = '${translate("Invalid IP")} $trimmedIp';
               setState(() {
                 isInProgress = false;
@@ -715,14 +713,13 @@ Future<String?> changeDirectAccessPort(
             style: CamelliaTypography.tabular(
               theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w400,
               ),
             ),
           ),
           inputFormatters: [
             TextInputFormatter.withFunction(
-              (oldValue, newValue) =>
-                  _kPortInputRegExp.hasMatch(newValue.text)
+              (oldValue, newValue) => _kPortInputRegExp.hasMatch(newValue.text)
                   ? newValue
                   : oldValue,
             ),
@@ -1125,14 +1122,11 @@ class _DialogVerificationCodeField extends State<DialogVerificationCodeField> {
   void initState() {
     super.initState();
     if (widget.autoFocus) {
-      _timer = Timer(
-        const Duration(milliseconds: 50),
-        () {
-          if (mounted && _focusNode.canRequestFocus) {
-            _focusNode.requestFocus();
-          }
-        },
-      );
+      _timer = Timer(const Duration(milliseconds: 50), () {
+        if (mounted && _focusNode.canRequestFocus) {
+          _focusNode.requestFocus();
+        }
+      });
     }
 
     if (widget.onChanged != null) {
@@ -1149,14 +1143,11 @@ class _DialogVerificationCodeField extends State<DialogVerificationCodeField> {
       _focusListener = () {
         if (_focusNode.hasFocus) {
           _timerReRequestFocus?.cancel();
-          _timerReRequestFocus = Timer(
-            const Duration(milliseconds: 100),
-            () {
-              if (mounted && _focusNode.canRequestFocus) {
-                _focusNode.requestFocus();
-              }
-            },
-          );
+          _timerReRequestFocus = Timer(const Duration(milliseconds: 100), () {
+            if (mounted && _focusNode.canRequestFocus) {
+              _focusNode.requestFocus();
+            }
+          });
         }
       };
       _focusNode.addListener(_focusListener!);
@@ -1261,27 +1252,21 @@ class _PasswordWidgetState extends State<PasswordWidget> {
         }
       });
     } else if (widget.autoFocus) {
-      _timer = Timer(
-        const Duration(milliseconds: 50),
-        () {
-          if (mounted && _focusNode.canRequestFocus) {
-            _focusNode.requestFocus();
-          }
-        },
-      );
+      _timer = Timer(const Duration(milliseconds: 50), () {
+        if (mounted && _focusNode.canRequestFocus) {
+          _focusNode.requestFocus();
+        }
+      });
     }
     if (isAndroid && widget.reRequestFocus) {
       _focusNode.addListener(() {
         if (_focusNode.hasFocus) {
           _timerReRequestFocus?.cancel();
-          _timerReRequestFocus = Timer(
-            const Duration(milliseconds: 100),
-            () {
-              if (mounted && _focusNode.canRequestFocus) {
-                _focusNode.requestFocus();
-              }
-            },
-          );
+          _timerReRequestFocus = Timer(const Duration(milliseconds: 100), () {
+            if (mounted && _focusNode.canRequestFocus) {
+              _focusNode.requestFocus();
+            }
+          });
         }
       });
     }
@@ -1770,7 +1755,7 @@ class _CredentialSection extends StatelessWidget {
                   child: Text(
                     title,
                     style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
@@ -1794,13 +1779,14 @@ void showWaitUacDialog(
   dialogManager.show(
     tag: '$sessionId-wait-uac',
     (setState, close, context) => CustomAlertDialog(
-      title: ModernDialogHeader.info(
-        title: translate('Wait'),
-        onClose: close,
-      ),
+      title: ModernDialogHeader.info(title: translate('Wait'), onClose: close),
       content: Text(formatUserFriendlyError('wait_accept_uac_tip')),
       actions: [
-        dialogButton('OK', icon: const Icon(CamelliaIcons.check), onPressed: close),
+        dialogButton(
+          'OK',
+          icon: const Icon(CamelliaIcons.check),
+          onPressed: close,
+        ),
       ],
       onCancel: close,
     ),
@@ -1886,7 +1872,7 @@ Future<void> showRequestElevationDialog(
                             Text(
                               title,
                               style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w400,
                               ),
                             ),
                             const SizedBox(height: 3),
@@ -2122,11 +2108,7 @@ void showElevationError(
       ),
       content: Text(formatUserFriendlyError(text)),
       actions: [
-        dialogButton(
-          'Cancel',
-          onPressed: close,
-          isOutline: true,
-        ),
+        dialogButton('Cancel', onPressed: close, isOutline: true),
         if (text != 'No permission') dialogButton('Retry', onPressed: submit),
       ],
       onSubmit: submit,
@@ -2513,7 +2495,10 @@ Future<void> showAuditDialog(FFI ffi) async {
         ),
         content: SizedBox(
           width: 360,
-          child: buildNoteTextField(controller: controller, onEscape: safeClose),
+          child: buildNoteTextField(
+            controller: controller,
+            onEscape: safeClose,
+          ),
         ),
         actions: [
           dialogButton('Cancel', onPressed: safeClose, isOutline: true),
@@ -2744,9 +2729,7 @@ Future<bool?> _showConnEndAuditDialogCloseCanceled({
                 'Are you sure to close the connection?',
               ),
             )
-          : SelectionArea(
-              child: msgboxContent(type, title ?? '', text ?? ''),
-            );
+          : SelectionArea(child: msgboxContent(type, title ?? '', text ?? ''));
 
       return CustomAlertDialog(
         title: null,
@@ -3000,92 +2983,94 @@ void editAbTagDialog(
   final tags = List.of(gFFI.abModel.currentAbTags);
   final selectedTag = currentTags.obs;
 
-  gFFI.dialogManager.show((setState, close, context) {
-    void safeClose() {
-      if (isClosed) return;
-      isClosed = true;
-      close();
-    }
-
-    Future<void> submit() async {
-      if (isInProgress || isClosed) return;
-      setState(() {
-        isInProgress = true;
-      });
-      try {
-        final res = await onSubmit(selectedTag);
-        if (isClosed) return;
-        if (res == false) {
-          setState(() {
-            isInProgress = false;
-          });
-          return;
+  gFFI.dialogManager
+      .show((setState, close, context) {
+        void safeClose() {
+          if (isClosed) return;
+          isClosed = true;
+          close();
         }
-        safeClose();
-      } catch (e) {
-        debugPrint('editAbTagDialog error: $e');
-        showToast(translate('Failed'));
-        if (isClosed) return;
-        setState(() {
-          isInProgress = false;
-        });
-      }
-    }
 
-    return CustomAlertDialog(
-      title: ModernDialogHeader(
-        title: translate('Edit Tag'),
-        icon: Icons.label_outline_rounded,
-        tone: AppTone.brand,
-        onClose: safeClose,
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8.0),
-            child: Wrap(
-              children: tags
-                  .map(
-                    (e) => AddressBookTag(
-                      name: e,
-                      tags: selectedTag,
-                      onTap: () {
-                        if (isClosed) return;
-                        if (selectedTag.contains(e)) {
-                          selectedTag.remove(e);
-                        } else {
-                          selectedTag.add(e);
-                        }
-                      },
-                      showActionMenu: false,
-                    ),
-                  )
-                  .toList(growable: false),
-            ),
+        Future<void> submit() async {
+          if (isInProgress || isClosed) return;
+          setState(() {
+            isInProgress = true;
+          });
+          try {
+            final res = await onSubmit(selectedTag);
+            if (isClosed) return;
+            if (res == false) {
+              setState(() {
+                isInProgress = false;
+              });
+              return;
+            }
+            safeClose();
+          } catch (e) {
+            debugPrint('editAbTagDialog error: $e');
+            showToast(translate('Failed'));
+            if (isClosed) return;
+            setState(() {
+              isInProgress = false;
+            });
+          }
+        }
+
+        return CustomAlertDialog(
+          title: ModernDialogHeader(
+            title: translate('Edit Tag'),
+            icon: Icons.label_outline_rounded,
+            tone: AppTone.brand,
+            onClose: safeClose,
           ),
-        ],
-      ),
-      actions: [
-        dialogButton('Cancel', onPressed: safeClose, isOutline: true),
-        GlassButton(
-          variant: GlassButtonVariant.primary,
-          minHeight: 38,
-          loading: isInProgress,
-          onPressed: isInProgress ? null : submit,
-          child: Text(translate('OK')),
-        ),
-      ],
-      onSubmit: submit,
-      onCancel: safeClose,
-    );
-  }).whenComplete(() {
-    isClosed = true;
-    _disposeAfterFrame(() {
-      selectedTag.close();
-    });
-  });
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8.0),
+                child: Wrap(
+                  children: tags
+                      .map(
+                        (e) => AddressBookTag(
+                          name: e,
+                          tags: selectedTag,
+                          onTap: () {
+                            if (isClosed) return;
+                            if (selectedTag.contains(e)) {
+                              selectedTag.remove(e);
+                            } else {
+                              selectedTag.add(e);
+                            }
+                          },
+                          showActionMenu: false,
+                        ),
+                      )
+                      .toList(growable: false),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            dialogButton('Cancel', onPressed: safeClose, isOutline: true),
+            GlassButton(
+              variant: GlassButtonVariant.primary,
+              minHeight: 38,
+              loading: isInProgress,
+              onPressed: isInProgress ? null : submit,
+              child: Text(translate('OK')),
+            ),
+          ],
+          onSubmit: submit,
+          onCancel: safeClose,
+        );
+      })
+      .whenComplete(() {
+        isClosed = true;
+        _disposeAfterFrame(() {
+          selectedTag.close();
+        });
+      });
 }
 
 void editAbPeerNoteDialog(String id) {
@@ -3094,77 +3079,85 @@ void editAbPeerNoteDialog(String id) {
   final currentNote = gFFI.abModel.getPeerNote(id);
   final controller = TextEditingController(text: currentNote);
 
-  gFFI.dialogManager.show((setState, close, context) {
-    void safeClose() {
-      if (isClosed) return;
-      isClosed = true;
-      close();
-    }
-
-    Future<void> submit() async {
-      if (isInProgress || isClosed) return;
-      setState(() {
-        isInProgress = true;
-      });
-      try {
-        final ok = await gFFI.abModel.changeNote(id: id, note: controller.text);
-        if (isClosed) return;
-        if (ok) {
-          showToast(translate('Successful'));
-          safeClose();
-        } else {
-          showToast(translate('Failed'));
-          setState(() {
-            isInProgress = false;
-          });
+  gFFI.dialogManager
+      .show((setState, close, context) {
+        void safeClose() {
+          if (isClosed) return;
+          isClosed = true;
+          close();
         }
-      } catch (e) {
-        debugPrint('editAbPeerNoteDialog error: $e');
-        showToast(translate('Failed'));
-        if (isClosed) return;
-        setState(() {
-          isInProgress = false;
-        });
-      }
-    }
 
-    return CustomAlertDialog(
-      title: ModernDialogHeader(
-        title: translate('Edit note'),
-        icon: Icons.edit_note_rounded,
-        tone: AppTone.brand,
-        onClose: safeClose,
-      ),
-      contentBoxConstraints: const BoxConstraints(minWidth: 340, maxWidth: 420),
-      content: GlassInput(
-        controller: controller,
-        autofocus: true,
-        maxLines: 3,
-        minHeight: 78,
-        showClearButton: false,
-        labelText: translate('Note'),
-        hintText: translate('input note here'),
-        inputFormatters: [LengthLimitingTextInputFormatter(300)],
-      ).workaroundFreezeLinuxMint(),
-      actions: [
-        dialogButton('Cancel', onPressed: safeClose, isOutline: true),
-        GlassButton(
-          variant: GlassButtonVariant.primary,
-          minHeight: 38,
-          loading: isInProgress,
-          onPressed: isInProgress ? null : submit,
-          child: Text(translate('OK')),
-        ),
-      ],
-      onSubmit: submit,
-      onCancel: safeClose,
-    );
-  }).whenComplete(() {
-    isClosed = true;
-    _disposeAfterFrame(() {
-      controller.dispose();
-    });
-  });
+        Future<void> submit() async {
+          if (isInProgress || isClosed) return;
+          setState(() {
+            isInProgress = true;
+          });
+          try {
+            final ok = await gFFI.abModel.changeNote(
+              id: id,
+              note: controller.text,
+            );
+            if (isClosed) return;
+            if (ok) {
+              showToast(translate('Successful'));
+              safeClose();
+            } else {
+              showToast(translate('Failed'));
+              setState(() {
+                isInProgress = false;
+              });
+            }
+          } catch (e) {
+            debugPrint('editAbPeerNoteDialog error: $e');
+            showToast(translate('Failed'));
+            if (isClosed) return;
+            setState(() {
+              isInProgress = false;
+            });
+          }
+        }
+
+        return CustomAlertDialog(
+          title: ModernDialogHeader(
+            title: translate('Edit note'),
+            icon: Icons.edit_note_rounded,
+            tone: AppTone.brand,
+            onClose: safeClose,
+          ),
+          contentBoxConstraints: const BoxConstraints(
+            minWidth: 340,
+            maxWidth: 420,
+          ),
+          content: GlassInput(
+            controller: controller,
+            autofocus: true,
+            maxLines: 3,
+            minHeight: 78,
+            showClearButton: false,
+            labelText: translate('Note'),
+            hintText: translate('input note here'),
+            inputFormatters: [LengthLimitingTextInputFormatter(300)],
+          ).workaroundFreezeLinuxMint(),
+          actions: [
+            dialogButton('Cancel', onPressed: safeClose, isOutline: true),
+            GlassButton(
+              variant: GlassButtonVariant.primary,
+              minHeight: 38,
+              loading: isInProgress,
+              onPressed: isInProgress ? null : submit,
+              child: Text(translate('OK')),
+            ),
+          ],
+          onSubmit: submit,
+          onCancel: safeClose,
+        );
+      })
+      .whenComplete(() {
+        isClosed = true;
+        _disposeAfterFrame(() {
+          controller.dispose();
+        });
+      });
 }
 
 void renameDialog({
@@ -3720,8 +3713,15 @@ void showWindowsSessionsDialog(
   });
 }
 
-void addPeersToAbDialog(List<Peer> peers) async {
+Future<void> addPeersToAbDialog(
+  List<Peer> peers, {
+  bool confirmTarget = false,
+}) async {
+  final account = UserModel.currentAccountGen;
   Future<bool> addTo(String abname) async {
+    if (!gFFI.userModel.isLogin || account != UserModel.currentAccountGen) {
+      return false;
+    }
     final mapList = peers.map((e) => e.toAddressBookCopyJson()).toList();
     final errMsg = await gFFI.abModel.addPeersTo(mapList, abname);
     if (errMsg == null) {
@@ -3733,8 +3733,11 @@ void addPeersToAbDialog(List<Peer> peers) async {
     }
   }
 
-  if (gFFI.abModel.addressbooks.length == 1 &&
-      gFFI.abModel.current.isPersonal()) {
+  if (!confirmTarget &&
+      gFFI.peerTabModel.currentTab != PeerTabIndex.ab.index &&
+      gFFI.abModel.addressbooks.length == 1 &&
+      gFFI.abModel.current.isPersonal() &&
+      gFFI.abModel.current.canWrite()) {
     await addTo(gFFI.abModel.currentName.value);
     return;
   }
@@ -3746,7 +3749,7 @@ void addPeersToAbDialog(List<Peer> peers) async {
     names.remove(currentName.value);
   }
   if (names.isEmpty) {
-    debugPrint('no address book to add peers to, should not happen');
+    showToast(translate('No writable address book'));
     return;
   }
   if (!names.contains(currentName.value)) {
@@ -3840,147 +3843,154 @@ void setSharedAbPasswordDialog(String abName, Peer peer) {
   }
 
   controller.addListener(onTextChanged);
-  gFFI.dialogManager.show((setState, close, context) {
-    void cancel() {
-      if (isClosed) return;
-      isClosed = true;
-      close();
-    }
-
-    Future<void> change(String password) async {
-      if (isInProgress.value || isClosed) return;
-      isInProgress.value = true;
-      try {
-        final bool res = await gFFI.abModel.changeSharedPassword(
-          abName,
-          peer.id,
-          password,
-        );
-        if (isClosed) return;
-        isInProgress.value = false;
-        if (res) {
-          showToast(translate('Successful'));
-          cancel();
-        } else {
-          showToast(translate('Failed'));
+  gFFI.dialogManager
+      .show((setState, close, context) {
+        void cancel() {
+          if (isClosed) return;
+          isClosed = true;
+          close();
         }
-      } catch (e) {
-        if (!isClosed) {
-          isInProgress.value = false;
-        }
-        showToast(
-          '${translate('Failed')}: ${formatUserFriendlyError(e.toString())}',
-        );
-      }
-    }
 
-    final theme = Theme.of(context);
-    return CustomAlertDialog(
-      title: ModernDialogHeader(
-        icon: Icons.key_rounded,
-        title: translate(
-          peer.password.isEmpty ? 'Set shared password' : 'Change Password',
-        ),
-        onClose: cancel,
-      ),
-      contentBoxConstraints: const BoxConstraints(minWidth: 340, maxWidth: 420),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          GlassInput(
-            controller: controller,
-            autofocus: true,
-            obscureText: !passwordVisible,
-            showClearButton: false,
-            labelText: translate('Password'),
-            prefixIcon: CamelliaIcons.lock,
-            onSubmitted: (_) {
-              if (!isClosed && !isInputEmpty.value && !isInProgress.value) {
-                change(controller.text);
-              }
-            },
-            trailing: Tooltip(
-              message: translate(
-                passwordVisible ? 'Hide password' : 'Show password',
-              ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(CamelliaRadius.pill),
-                onTap: () {
-                  if (isClosed) return;
-                  setState(() {
-                    passwordVisible = !passwordVisible;
-                  });
+        Future<void> change(String password) async {
+          if (isInProgress.value || isClosed) return;
+          isInProgress.value = true;
+          try {
+            final bool res = await gFFI.abModel.changeSharedPassword(
+              abName,
+              peer.id,
+              password,
+            );
+            if (isClosed) return;
+            isInProgress.value = false;
+            if (res) {
+              showToast(translate('Successful'));
+              cancel();
+            } else {
+              showToast(translate('Failed'));
+            }
+          } catch (e) {
+            if (!isClosed) {
+              isInProgress.value = false;
+            }
+            showToast(
+              '${translate('Failed')}: ${formatUserFriendlyError(e.toString())}',
+            );
+          }
+        }
+
+        final theme = Theme.of(context);
+        return CustomAlertDialog(
+          title: ModernDialogHeader(
+            icon: Icons.key_rounded,
+            title: translate(
+              peer.password.isEmpty ? 'Set shared password' : 'Change Password',
+            ),
+            onClose: cancel,
+          ),
+          contentBoxConstraints: const BoxConstraints(
+            minWidth: 340,
+            maxWidth: 420,
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              GlassInput(
+                controller: controller,
+                autofocus: true,
+                obscureText: !passwordVisible,
+                showClearButton: false,
+                labelText: translate('Password'),
+                prefixIcon: CamelliaIcons.lock,
+                onSubmitted: (_) {
+                  if (!isClosed && !isInputEmpty.value && !isInProgress.value) {
+                    change(controller.text);
+                  }
                 },
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Icon(
-                    passwordVisible ? CamelliaIcons.eye : CamelliaIcons.eyeOff,
-                    size: 17,
-                    color: theme.colorScheme.onSurfaceVariant,
+                trailing: Tooltip(
+                  message: translate(
+                    passwordVisible ? 'Hide password' : 'Show password',
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(CamelliaRadius.pill),
+                    onTap: () {
+                      if (isClosed) return;
+                      setState(() {
+                        passwordVisible = !passwordVisible;
+                      });
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Icon(
+                        passwordVisible
+                            ? CamelliaIcons.eye
+                            : CamelliaIcons.eyeOff,
+                        size: 17,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   ),
                 ),
+              ).workaroundFreezeLinuxMint(),
+              if (!gFFI.abModel.current.isPersonal()) ...[
+                const SizedBox(height: 10),
+                _DialogInlineAlert(
+                  message: translate('share_warning_tip'),
+                  tone: AppTone.warning,
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            Obx(
+              () => dialogButton(
+                'Cancel',
+                icon: const Icon(CamelliaIcons.close),
+                onPressed: isInProgress.value ? null : cancel,
+                isOutline: true,
               ),
             ),
-          ).workaroundFreezeLinuxMint(),
-          if (!gFFI.abModel.current.isPersonal()) ...[
-            const SizedBox(height: 10),
-            _DialogInlineAlert(
-              message: translate('share_warning_tip'),
-              tone: AppTone.warning,
+            if (peer.password.isNotEmpty)
+              Obx(
+                () => GlassButton(
+                  variant: GlassButtonVariant.danger,
+                  minHeight: 38,
+                  icon: const Icon(CamelliaIcons.trash, size: 16),
+                  onPressed: isInProgress.value ? null : () => change(''),
+                  child: Text(translate('Remove')),
+                ),
+              ),
+            Obx(
+              () => GlassButton(
+                variant: GlassButtonVariant.primary,
+                minHeight: 38,
+                loading: isInProgress.value,
+                icon: const Icon(CamelliaIcons.check, size: 16),
+                onPressed: isInputEmpty.value || isInProgress.value
+                    ? null
+                    : () => change(controller.text),
+                child: Text(translate('OK')),
+              ),
             ),
           ],
-        ],
-      ),
-      actions: [
-        Obx(
-          () => dialogButton(
-            'Cancel',
-            icon: const Icon(CamelliaIcons.close),
-            onPressed: isInProgress.value ? null : cancel,
-            isOutline: true,
-          ),
-        ),
-        if (peer.password.isNotEmpty)
-          Obx(
-            () => GlassButton(
-              variant: GlassButtonVariant.danger,
-              minHeight: 38,
-              icon: const Icon(CamelliaIcons.trash, size: 16),
-              onPressed: isInProgress.value ? null : () => change(''),
-              child: Text(translate('Remove')),
-            ),
-          ),
-        Obx(
-          () => GlassButton(
-            variant: GlassButtonVariant.primary,
-            minHeight: 38,
-            loading: isInProgress.value,
-            icon: const Icon(CamelliaIcons.check, size: 16),
-            onPressed: isInputEmpty.value || isInProgress.value
-                ? null
-                : () => change(controller.text),
-            child: Text(translate('OK')),
-          ),
-        ),
-      ],
-      onSubmit: () {
-        if (!isClosed && !isInputEmpty.value && !isInProgress.value) {
-          change(controller.text);
-        }
-      },
-      onCancel: cancel,
-    );
-  }).whenComplete(() {
-    isClosed = true;
-    controller.removeListener(onTextChanged);
-    _disposeAfterFrame(() {
-      controller.clear();
-      controller.dispose();
-      isInProgress.close();
-      isInputEmpty.close();
-    });
-  });
+          onSubmit: () {
+            if (!isClosed && !isInputEmpty.value && !isInProgress.value) {
+              change(controller.text);
+            }
+          },
+          onCancel: cancel,
+        );
+      })
+      .whenComplete(() {
+        isClosed = true;
+        controller.removeListener(onTextChanged);
+        _disposeAfterFrame(() {
+          controller.clear();
+          controller.dispose();
+          isInProgress.close();
+          isInputEmpty.close();
+        });
+      });
 }
 
 void CommonConfirmDialog(
@@ -4000,10 +4010,7 @@ void CommonConfirmDialog(
         onClose: close,
       ),
       contentBoxConstraints: const BoxConstraints(minWidth: 320, maxWidth: 420),
-      content: Text(
-        content,
-        style: Theme.of(context).textTheme.bodyMedium,
-      ),
+      content: Text(content, style: Theme.of(context).textTheme.bodyMedium),
       actions: [
         dialogButton('Cancel', onPressed: close, isOutline: true),
         dialogButton('OK', onPressed: submit),
@@ -4022,159 +4029,169 @@ void changeUnlockPinDialog(Function() callback) {
   String? confirmationErrorText;
   final maxLength = bind.mainMaxEncryptLen();
   var isClosed = false;
-  gFFI.dialogManager.show((setState, close, context) {
-    void safeClose() {
-      if (isClosed) return;
-      isClosed = true;
-      close();
-    }
+  gFFI.dialogManager
+      .show((setState, close, context) {
+        void safeClose() {
+          if (isClosed) return;
+          isClosed = true;
+          close();
+        }
 
-    Future<void> submit() async {
-      if (isClosed) return;
-      pinErrorText = null;
-      confirmationErrorText = null;
-      final pin = pinController.text.trim();
-      final confirm = confirmController.text.trim();
-      if (pin != confirm) {
-        setState(() {
-          confirmationErrorText = translate(
-            'The confirmation is not identical.',
-          );
-        });
-        return;
-      }
-      final errorMsg = bind.mainSetUnlockPin(pin: pin);
-      if (errorMsg.isNotEmpty) {
-        setState(() {
-          pinErrorText = translate(errorMsg);
-        });
-        return;
-      }
-      callback.call();
-      safeClose();
-    }
+        Future<void> submit() async {
+          if (isClosed) return;
+          pinErrorText = null;
+          confirmationErrorText = null;
+          final pin = pinController.text.trim();
+          final confirm = confirmController.text.trim();
+          if (pin != confirm) {
+            setState(() {
+              confirmationErrorText = translate(
+                'The confirmation is not identical.',
+              );
+            });
+            return;
+          }
+          final errorMsg = bind.mainSetUnlockPin(pin: pin);
+          if (errorMsg.isNotEmpty) {
+            setState(() {
+              pinErrorText = translate(errorMsg);
+            });
+            return;
+          }
+          callback.call();
+          safeClose();
+        }
 
-    return CustomAlertDialog(
-      title: ModernDialogHeader(
-        icon: CamelliaIcons.lock,
-        title: translate('Set PIN'),
-        subtitle: translate(
-          'Protect security and network configuration with a local PIN',
-        ),
-        onClose: safeClose,
-      ),
-      contentBoxConstraints: const BoxConstraints(minWidth: 340, maxWidth: 420),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          PasswordWidget(
-            title: 'PIN',
-            hintText: '',
-            controller: pinController,
-            errorText: pinErrorText,
-            maxLength: maxLength,
-            onChanged: (_) {
-              if (!isClosed && pinErrorText != null) {
-                setState(() => pinErrorText = null);
-              }
-            },
+        return CustomAlertDialog(
+          title: ModernDialogHeader(
+            icon: CamelliaIcons.lock,
+            title: translate('Set PIN'),
+            subtitle: translate(
+              'Protect security and network configuration with a local PIN',
+            ),
+            onClose: safeClose,
           ),
-          PasswordWidget(
-            title: 'Confirmation',
-            hintText: '',
-            autoFocus: false,
-            controller: confirmController,
-            errorText: confirmationErrorText,
-            maxLength: maxLength,
-            onChanged: (_) {
-              if (!isClosed && confirmationErrorText != null) {
-                setState(() => confirmationErrorText = null);
-              }
-            },
-            onSubmitted: (_) => submit(),
+          contentBoxConstraints: const BoxConstraints(
+            minWidth: 340,
+            maxWidth: 420,
           ),
-        ],
-      ),
-      actions: [
-        dialogButton('Cancel', onPressed: safeClose, isOutline: true),
-        dialogButton('OK', onPressed: submit),
-      ],
-      onSubmit: submit,
-      onCancel: safeClose,
-    );
-  }).whenComplete(() {
-    isClosed = true;
-    _disposeAfterFrame(() {
-      pinController.clear();
-      confirmController.clear();
-      pinController.dispose();
-      confirmController.dispose();
-    });
-  });
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PasswordWidget(
+                title: 'PIN',
+                hintText: '',
+                controller: pinController,
+                errorText: pinErrorText,
+                maxLength: maxLength,
+                onChanged: (_) {
+                  if (!isClosed && pinErrorText != null) {
+                    setState(() => pinErrorText = null);
+                  }
+                },
+              ),
+              PasswordWidget(
+                title: 'Confirmation',
+                hintText: '',
+                autoFocus: false,
+                controller: confirmController,
+                errorText: confirmationErrorText,
+                maxLength: maxLength,
+                onChanged: (_) {
+                  if (!isClosed && confirmationErrorText != null) {
+                    setState(() => confirmationErrorText = null);
+                  }
+                },
+                onSubmitted: (_) => submit(),
+              ),
+            ],
+          ),
+          actions: [
+            dialogButton('Cancel', onPressed: safeClose, isOutline: true),
+            dialogButton('OK', onPressed: submit),
+          ],
+          onSubmit: submit,
+          onCancel: safeClose,
+        );
+      })
+      .whenComplete(() {
+        isClosed = true;
+        _disposeAfterFrame(() {
+          pinController.clear();
+          confirmController.clear();
+          pinController.dispose();
+          confirmController.dispose();
+        });
+      });
 }
 
 void checkUnlockPinDialog(Function() passCallback) {
   final controller = TextEditingController();
   String? errorText;
   var isClosed = false;
-  gFFI.dialogManager.show((setState, close, context) {
-    void safeClose() {
-      if (isClosed) return;
-      isClosed = true;
-      close();
-    }
+  gFFI.dialogManager
+      .show((setState, close, context) {
+        void safeClose() {
+          if (isClosed) return;
+          isClosed = true;
+          close();
+        }
 
-    Future<void> submit() async {
-      if (isClosed) return;
-      final pin = controller.text.trim();
-      // CRED-005: Authoritative verification against Rust core; Dart never holds or receives plaintext PIN.
-      final verified =
-          bind.mainGetCommonSync(key: 'verify-unlock-pin:$pin') == 'true';
-      if (!verified) {
-        setState(() {
-          errorText = translate('Wrong PIN');
-        });
-        return;
-      }
-      passCallback.call();
-      safeClose();
-    }
-
-    return CustomAlertDialog(
-      title: ModernDialogHeader(
-        icon: CamelliaIcons.lock,
-        title: translate('Unlock with PIN'),
-        subtitle: translate('Enter your security PIN to continue'),
-        onClose: safeClose,
-      ),
-      contentBoxConstraints: const BoxConstraints(minWidth: 340, maxWidth: 400),
-      content: PasswordWidget(
-        title: 'PIN',
-        controller: controller,
-        errorText: errorText,
-        hintText: '',
-        onChanged: (_) {
-          if (!isClosed && errorText != null) {
-            setState(() => errorText = null);
+        Future<void> submit() async {
+          if (isClosed) return;
+          final pin = controller.text.trim();
+          // CRED-005: Authoritative verification against Rust core; Dart never holds or receives plaintext PIN.
+          final verified =
+              bind.mainGetCommonSync(key: 'verify-unlock-pin:$pin') == 'true';
+          if (!verified) {
+            setState(() {
+              errorText = translate('Wrong PIN');
+            });
+            return;
           }
-        },
-        onSubmitted: (_) => submit(),
-      ),
-      actions: [
-        dialogButton('Cancel', onPressed: safeClose, isOutline: true),
-        dialogButton('OK', onPressed: submit),
-      ],
-      onSubmit: submit,
-      onCancel: safeClose,
-    );
-  }).whenComplete(() {
-    isClosed = true;
-    _disposeAfterFrame(() {
-      controller.clear();
-      controller.dispose();
-    });
-  });
+          passCallback.call();
+          safeClose();
+        }
+
+        return CustomAlertDialog(
+          title: ModernDialogHeader(
+            icon: CamelliaIcons.lock,
+            title: translate('Unlock with PIN'),
+            subtitle: translate('Enter your security PIN to continue'),
+            onClose: safeClose,
+          ),
+          contentBoxConstraints: const BoxConstraints(
+            minWidth: 340,
+            maxWidth: 400,
+          ),
+          content: PasswordWidget(
+            title: 'PIN',
+            controller: controller,
+            errorText: errorText,
+            hintText: '',
+            onChanged: (_) {
+              if (!isClosed && errorText != null) {
+                setState(() => errorText = null);
+              }
+            },
+            onSubmitted: (_) => submit(),
+          ),
+          actions: [
+            dialogButton('Cancel', onPressed: safeClose, isOutline: true),
+            dialogButton('OK', onPressed: submit),
+          ],
+          onSubmit: submit,
+          onCancel: safeClose,
+        );
+      })
+      .whenComplete(() {
+        isClosed = true;
+        _disposeAfterFrame(() {
+          controller.clear();
+          controller.dispose();
+        });
+      });
 }
 
 bool hwidEquals(Uint8List a, Uint8List b) {
@@ -4410,7 +4427,7 @@ class _TrustedDevicesTableViewState extends State<_TrustedDevicesTableView> {
               Text(
                 translate('No trusted devices'),
                 style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ],
@@ -4455,7 +4472,7 @@ class _TrustedDevicesTableViewState extends State<_TrustedDevicesTableView> {
                   Text(
                     translate('Select all'),
                     style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ],
@@ -4477,7 +4494,9 @@ class _TrustedDevicesTableViewState extends State<_TrustedDevicesTableView> {
                   child: InkWell(
                     borderRadius: BorderRadius.circular(CamelliaRadius.control),
                     onTap: () {
-                      final isSelected = selectedHexSet.contains(device.hwidHex);
+                      final isSelected = selectedHexSet.contains(
+                        device.hwidHex,
+                      );
                       if (!isSelected) {
                         if (!widget.selectedDevices.any(
                           (h) => hwidEquals(h, device.hwid),
@@ -4531,7 +4550,7 @@ class _TrustedDevicesTableViewState extends State<_TrustedDevicesTableView> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w400,
                                   ),
                                 ),
                                 Text(
@@ -4540,8 +4559,7 @@ class _TrustedDevicesTableViewState extends State<_TrustedDevicesTableView> {
                                   overflow: TextOverflow.ellipsis,
                                   style: CamelliaTypography.tabular(
                                     theme.textTheme.bodySmall?.copyWith(
-                                      color:
-                                          theme.colorScheme.onSurfaceVariant,
+                                      color: theme.colorScheme.onSurfaceVariant,
                                     ),
                                   ),
                                 ),

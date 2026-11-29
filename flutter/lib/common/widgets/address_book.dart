@@ -282,7 +282,7 @@ class _AddressBookState extends State<AddressBook> {
                       child: Text(
                         translate('Tags'),
                         style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ),
@@ -354,7 +354,7 @@ class _AddressBookState extends State<AddressBook> {
           style: CamelliaTypography.tabular(
             theme.textTheme.labelMedium?.copyWith(
               color: selectedCount > 0 ? Colors.white : null,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w400,
             ),
           ),
         ),
@@ -476,7 +476,7 @@ class _AddressBookState extends State<AddressBook> {
                 gFFI.abModel.translatedName(e),
                 style: button
                     ? theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w400,
                       )
                     : theme.textTheme.bodyMedium,
                 maxLines: 1,
@@ -851,7 +851,7 @@ class _AddressBookState extends State<AddressBook> {
                     translate('Tags'),
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -1158,8 +1158,8 @@ class AddressBookTag extends StatelessWidget {
                                   ? selectedForeground
                                   : theme.colorScheme.onSurface,
                               fontWeight: selected
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
+                                  ? FontWeight.w400
+                                  : FontWeight.w400,
                             ),
                           ),
                         ),

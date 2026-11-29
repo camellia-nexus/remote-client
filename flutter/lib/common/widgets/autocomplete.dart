@@ -370,7 +370,7 @@ class AutocompletePeerTileState extends State<AutocompletePeerTile> {
                                 ?.copyWith(
                                   fontSize: 13,
                                   height: 1.2,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w400,
                                   fontFeatures: const [
                                     FontFeature.tabularFigures(),
                                   ],

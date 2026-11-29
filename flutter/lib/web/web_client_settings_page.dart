@@ -1,3 +1,4 @@
+import 'package:camellia_remote_app/common/widgets/client_about_view.dart';
 import 'dart:convert';
 
 import 'package:camellia_remote_app/common.dart';
@@ -11,7 +12,6 @@ import 'package:camellia_remote_app/ui/glass_components.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:url_launcher/url_launcher_string.dart';
 
 const String kWebPrefFullscreenOnConnect = 'web_fullscreen_on_connect';
 const String kWebPrefPointerLock = 'web_pointer_lock';
@@ -28,8 +28,6 @@ class WebClientSettingsPage extends StatefulWidget {
 }
 
 class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
-  late final Future<_AboutInfo> _aboutFuture;
-
   final List<({String key, String label})> _langs = [];
   bool _langsLoaded = false;
   String? _langsError;
@@ -38,7 +36,6 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
   @override
   void initState() {
     super.initState();
-    _aboutFuture = _loadAboutInfo();
     _fullscreenOnConnect =
         bind.getLocalFlutterOption(k: kWebPrefFullscreenOnConnect) == 'Y';
     _loadLanguages();
@@ -69,17 +66,6 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
         setState(() {});
       }
     }
-  }
-
-  Future<_AboutInfo> _loadAboutInfo() async {
-    final version = await bind.mainGetVersion();
-    final buildDate = await bind.mainGetBuildDate();
-    final fingerprint = await bind.mainGetFingerprint();
-    return _AboutInfo(
-      version: version,
-      buildDate: buildDate,
-      fingerprint: fingerprint,
-    );
   }
 
   Future<void> _setUserDefaultOption(String key, String value) async {
@@ -217,7 +203,7 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
                   Text(
                     translate(title),
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w400,
                       color: theme.colorScheme.onSurface,
                     ),
                   ),
@@ -317,7 +303,11 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
 
               final labelCol = Row(
                 children: [
-                  Icon(Icons.brightness_6_rounded, size: 19, color: tokens.muted),
+                  Icon(
+                    Icons.brightness_6_rounded,
+                    size: 19,
+                    color: tokens.muted,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -326,7 +316,7 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
                         Text(
                           translate('Theme'),
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -382,24 +372,13 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
                 expand: compact,
                 selected: style,
                 items: [
-                  GlassSegmentItem(
-                    value: CamelliaThemeStyle.auroraFrost,
-                    icon: Icons.auto_awesome_rounded,
-                    label: compact ? null : translate('Aurora Frost'),
-                    tooltip: translate('Aurora Frost'),
-                  ),
-                  GlassSegmentItem(
-                    value: CamelliaThemeStyle.obsidianCyber,
-                    icon: Icons.bolt_rounded,
-                    label: compact ? null : translate('Obsidian Cyber'),
-                    tooltip: translate('Obsidian Cyber'),
-                  ),
-                  GlassSegmentItem(
-                    value: CamelliaThemeStyle.nordicTitanium,
-                    icon: Icons.layers_rounded,
-                    label: compact ? null : translate('Nordic Titanium'),
-                    tooltip: translate('Nordic Titanium'),
-                  ),
+                  for (final skin in CamelliaThemeStyle.values)
+                    GlassSegmentItem(
+                      value: skin,
+                      icon: skin.icon,
+                      label: compact ? null : translate(skin.labelKey),
+                      tooltip: translate(skin.labelKey),
+                    ),
                 ],
                 onChanged: (next) async {
                   await MyTheme.changeThemeStyle(next);
@@ -420,12 +399,12 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
                         Text(
                           translate('Theme Style'),
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          translate('Modern Liquid Glass'),
+                          translate(style.descriptionKey),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: tokens.muted,
                           ),
@@ -595,7 +574,7 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
                                 ? gFFI.userModel.displayNameOrUserName
                                 : translate('Not logged in'),
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w400,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -650,7 +629,7 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
               title: Text(
                 translate('ID/Relay Server'),
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
               subtitle: Text(
@@ -671,7 +650,7 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
               title: Text(
                 translate('Use WebSocket'),
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
               subtitle: Text(
@@ -697,7 +676,7 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
               title: Text(
                 translate('Direct IP access unavailable'),
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
               subtitle: Text(
@@ -729,7 +708,7 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
               title: Text(
                 translate('Fullscreen Mode'),
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
               subtitle: Text(
@@ -851,7 +830,7 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
                 title: Text(
                   _otherLabel(item.$1),
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
               );
@@ -860,79 +839,14 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
         ),
         const SizedBox(height: 14),
         _sectionCard(
-          icon: CamelliaIcons.shield,
+          icon: Icons.info_outline_rounded,
           title: 'About',
           subtitle: 'Version, privacy, and licenses',
           children: [
-            FutureBuilder<_AboutInfo>(
-              future: _aboutFuture,
-              builder: (context, snapshot) {
-                final info = snapshot.data;
-                final version = info?.version ?? '';
-                final buildDate = info?.buildDate ?? '';
-                final fingerprint = info?.fingerprint ?? '';
-                final monoStyle = CamelliaTypography.tabular(
-                  theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurface,
-                  ),
-                );
-                return Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SelectionArea(
-                        child: Text(
-                          '${translate('Version')}: ${version.isEmpty ? '—' : version}',
-                          style: monoStyle,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      SelectionArea(
-                        child: Text(
-                          '${translate('Build Date')}: ${buildDate.isEmpty ? '—' : buildDate}',
-                          style: monoStyle,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      SelectionArea(
-                        child: Text(
-                          '${translate('Fingerprint')}: ${fingerprint.isEmpty ? '—' : fingerprint}',
-                          style: monoStyle,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(6),
-                        onTap: () => launchUrlString(
-                          'https://github.com/camellia-nexus/remote-client',
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'github.com/camellia-nexus/remote-client',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                  decoration: TextDecoration.underline,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Icon(
-                                Icons.open_in_new_rounded,
-                                size: 14,
-                                color: theme.colorScheme.primary,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+            ListTile(
+              title: Text(translate('About')),
+              trailing: const Icon(Icons.arrow_forward_rounded),
+              onTap: () => showClientAbout(context),
             ),
           ],
         ),
@@ -954,16 +868,4 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
       body: CamelliaBackdrop(child: SafeArea(child: listContent)),
     );
   }
-}
-
-class _AboutInfo {
-  const _AboutInfo({
-    required this.version,
-    required this.buildDate,
-    required this.fingerprint,
-  });
-
-  final String version;
-  final String buildDate;
-  final String fingerprint;
 }

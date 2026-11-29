@@ -103,7 +103,7 @@ class CredentialRememberControl extends StatelessWidget {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.bodyMedium?.copyWith(
-            fontWeight: value ? FontWeight.w600 : FontWeight.w500,
+            fontWeight: FontWeight.w400,
           ),
         ),
       ),
@@ -176,7 +176,7 @@ class PasswordStrengthMeter extends StatelessWidget {
             label,
             style: theme.textTheme.labelSmall?.copyWith(
               color: activeColor,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w400,
             ),
           ),
         ],

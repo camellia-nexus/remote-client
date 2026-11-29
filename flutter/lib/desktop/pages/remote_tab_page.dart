@@ -671,7 +671,7 @@ class _RelativeMouseModeHint extends StatelessWidget {
               ),
               style: TextStyle(
                 fontSize: 11,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w400,
                 color: glass.statusHighLatency,
               ),
             ),

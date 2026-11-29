@@ -1,3 +1,4 @@
+import 'package:camellia_remote_app/common/widgets/client_about_view.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -11,7 +12,6 @@ import 'package:camellia_remote_app/ui/camellia_design.dart';
 import 'package:camellia_remote_app/ui/glass_components.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 import '../../common.dart';
@@ -60,19 +60,8 @@ SettingsThemeData _camelliaSettingsTheme(
     oledMidnight: midnight,
   );
   final glass = CamelliaGlassTokens.of(context);
-  final accent = switch (style) {
-    CamelliaThemeStyle.obsidianCyber =>
-      dark ? const Color(0xFF34D399) : const Color(0xFF059669),
-    CamelliaThemeStyle.nordicTitanium =>
-      dark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
-    CamelliaThemeStyle.auroraFrost =>
-      dark ? CamelliaColors.orchid : CamelliaColors.indigo,
-  };
-  final text = midnight
-      ? CamelliaColors.midnightText
-      : dark
-      ? CamelliaColors.darkText
-      : CamelliaColors.lightText;
+  final accent = Theme.of(context).colorScheme.primary;
+  final text = Theme.of(context).colorScheme.onSurface;
 
   return SettingsThemeData(
     settingsListBackground: Colors.transparent,
@@ -89,12 +78,12 @@ SettingsThemeData _camelliaSettingsTheme(
     inactiveSwitchColor: tokens.muted.withValues(alpha: 0.34),
     titleTextStyle: const TextStyle(
       fontSize: 12.5,
-      fontWeight: FontWeight.w700,
+      fontWeight: FontWeight.w400,
       letterSpacing: 0.2,
     ),
     tileTextStyle: const TextStyle(
       fontSize: 14.5,
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w400,
       letterSpacing: 0,
     ),
   );
@@ -680,9 +669,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
           initialValue: _ignoreBatteryOpt,
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(translate('Ignore Battery Optimizations')),
-            ],
+            children: [Text(translate('Ignore Battery Optimizations'))],
           ),
           onToggle: (v) async {
             if (v) {
@@ -958,14 +945,14 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                   valueListenable: MyTheme.themeStyleNotifier,
                   builder: (context, style, _) {
                     final label = switch (style) {
-                      CamelliaThemeStyle.auroraFrost => translate(
-                        'Aurora Frost',
+                      CamelliaThemeStyle.luminousSpace => translate(
+                        'Luminous Space',
                       ),
-                      CamelliaThemeStyle.obsidianCyber => translate(
-                        'Obsidian Cyber',
+                      CamelliaThemeStyle.precisionConsole => translate(
+                        'Precision Console',
                       ),
-                      CamelliaThemeStyle.nordicTitanium => translate(
-                        'Nordic Titanium',
+                      CamelliaThemeStyle.editorialPaper => translate(
+                        'Editorial Paper',
                       ),
                     };
                     return Text(label);
@@ -1039,8 +1026,8 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onPressed: (context) {
                     showServerSettings(gFFI.dialogManager, (callback) async {
-                      _isUsingPublicServer =
-                          await bind.mainIsUsingPublicServer();
+                      _isUsingPublicServer = await bind
+                          .mainIsUsingPublicServer();
                       if (mounted) setState(callback);
                     });
                   },
@@ -1269,18 +1256,18 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
             title: Text(translate("About")),
             tiles: [
               SettingsTile(
-                onPressed: (context) async {
-                  await launchUrl(Uri.parse(url));
-                },
+                onPressed: (context) => showClientAbout(context),
                 title: Text(
                   translate("Version: ") + version,
                   style: CamelliaTypography.tabular(
                     Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
-                description: const Text('github.com/camellia-nexus/remote-client'),
+                description: const Text(
+                  'github.com/camellia-nexus/remote-client',
+                ),
                 leading: const Icon(Icons.info_outline_rounded),
                 trailing: const Icon(Icons.open_in_new_rounded, size: 17),
               ),
@@ -1347,9 +1334,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
           onPressed: (context) {
             Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (context) => const _DisplayPage(),
-              ),
+              MaterialPageRoute(builder: (context) => const _DisplayPage()),
             );
           },
         ),
@@ -1372,26 +1357,33 @@ Future<void> showThemeStyleSettings(BuildContext sheetContext) async {
         final accent = dark
             ? theme.colorScheme.secondary
             : theme.colorScheme.primary;
-        final styles = <(CamelliaThemeStyle, String, String, IconData)>[
-          (
-            CamelliaThemeStyle.auroraFrost,
-            translate('Aurora Frost'),
-            translate('Modern Liquid Glass'),
-            Icons.auto_awesome_rounded,
-          ),
-          (
-            CamelliaThemeStyle.obsidianCyber,
-            translate('Obsidian Cyber'),
-            translate('Aerospace Cyberpunk'),
-            Icons.bolt_rounded,
-          ),
-          (
-            CamelliaThemeStyle.nordicTitanium,
-            translate('Nordic Titanium'),
-            translate('Minimalist Brushed Metal'),
-            Icons.layers_rounded,
-          ),
+        final styles = [
+          for (final skin in CamelliaThemeStyle.values)
+            (
+              skin,
+              translate(skin.labelKey),
+              translate(skin.descriptionKey),
+              skin.icon,
+            ),
         ];
+
+        Widget swatch(CamelliaThemeStyle skin, IconData icon) {
+          final preview = CamelliaTheme.build(
+            brightness: theme.brightness,
+            desktopDensity: true,
+            themeStyle: skin,
+          ).colorScheme;
+          return Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: preview.surface,
+              borderRadius: BorderRadius.circular(skin.controlRadius),
+              border: Border.all(color: preview.outline),
+            ),
+            child: Icon(icon, color: preview.primary, size: 24),
+          );
+        }
 
         return Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -1420,16 +1412,11 @@ Future<void> showThemeStyleSettings(BuildContext sheetContext) async {
                     ),
                     child: ListTile(
                       dense: true,
-                      leading: Icon(
-                        entry.$4,
-                        color: currentStyle == entry.$1 ? accent : tokens.muted,
-                      ),
+                      leading: swatch(entry.$1, entry.$4),
                       title: Text(
                         entry.$2,
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: currentStyle == entry.$1
-                              ? FontWeight.w700
-                              : FontWeight.w600,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                       subtitle: Text(
@@ -1688,8 +1675,8 @@ void showThemeSettings(
                         entry.$2,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: selected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+                              ? FontWeight.w400
+                              : FontWeight.w400,
                         ),
                       ),
                       trailing: Icon(
@@ -1777,53 +1764,6 @@ void showThemeSettings(
   );
 }
 
-void showAbout(OverlayDialogManager dialogManager) {
-  dialogManager.show(
-    (setState, close, context) {
-      return CustomAlertDialog(
-        title: ModernDialogHeader(
-          icon: Icons.info_outline_rounded,
-          title: translate('About Camellia Remote'),
-          onClose: close,
-        ),
-        content: Wrap(
-          direction: Axis.vertical,
-          spacing: 12,
-          children: [
-            Text(
-              '${translate('Version')}: $version',
-              style: CamelliaTypography.tabular(
-                Theme.of(context).textTheme.bodyMedium,
-              ),
-            ),
-            InkWell(
-              onTap: () async {
-                await launchUrl(Uri.parse(url));
-              },
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text(
-                  'github.com/camellia-nexus/remote-client',
-                  style: TextStyle(decoration: TextDecoration.underline),
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          GlassButton(
-            variant: GlassButtonVariant.secondary,
-            onPressed: close,
-            child: Text(translate('Close')),
-          ),
-        ],
-      );
-    },
-    clickMaskDismiss: true,
-    backDismiss: true,
-  );
-}
-
 class ScanButton extends StatelessWidget {
   const ScanButton({super.key});
 
@@ -1837,7 +1777,9 @@ class ScanButton extends StatelessWidget {
       onPressed: () {
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (BuildContext context) => const ScanPage()),
+          MaterialPageRoute(
+            builder: (BuildContext context) => const ScanPage(),
+          ),
         );
       },
     );
@@ -2204,7 +2146,9 @@ SettingsTile _getPopupDialogRadioEntry({
                       onChanged,
                     ),
                   ),
-                  if (tail != null && showTail != null && showTail.value == true)
+                  if (tail != null &&
+                      showTail != null &&
+                      showTail.value == true)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
                       child: tail,

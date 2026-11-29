@@ -48,49 +48,48 @@ void main() {
   });
 
   group('Tier 1: Theme Switching & Camellia Design Tokens Coverage', () {
-    testWidgets('1. Dynamic light to dark theme switching resolves brightness', (
-      tester,
-    ) async {
-      Brightness? observedBrightness;
+    testWidgets(
+      '1. Dynamic light to dark theme switching resolves brightness',
+      (tester) async {
+        Brightness? observedBrightness;
 
-      await TestAppHarness.pumpWidget(
-        tester,
-        themeMode: ThemeMode.light,
-        child: Builder(
-          builder: (context) {
-            observedBrightness = Theme.of(context).brightness;
-            return Center(
-              child: Text(
-                'Current Brightness: ${observedBrightness?.name}',
-              ),
-            );
-          },
-        ),
-      );
-      await tester.pump();
+        await TestAppHarness.pumpWidget(
+          tester,
+          themeMode: ThemeMode.light,
+          child: Builder(
+            builder: (context) {
+              observedBrightness = Theme.of(context).brightness;
+              return Center(
+                child: Text('Current Brightness: ${observedBrightness?.name}'),
+              );
+            },
+          ),
+        );
+        await tester.pump();
 
-      // Verify initial light brightness
-      expect(observedBrightness, equals(Brightness.light));
-      expect(find.text('Current Brightness: light'), findsOneWidget);
+        // Verify initial light brightness
+        expect(observedBrightness, equals(Brightness.light));
+        expect(find.text('Current Brightness: light'), findsOneWidget);
 
-      // Switch dynamically to Dark mode
-      TestAppHarness.themeModeNotifier.value = ThemeMode.dark;
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+        // Switch dynamically to Dark mode
+        TestAppHarness.themeModeNotifier.value = ThemeMode.dark;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
 
-      expect(observedBrightness, equals(Brightness.dark));
-      expect(find.text('Current Brightness: dark'), findsOneWidget);
+        expect(observedBrightness, equals(Brightness.dark));
+        expect(find.text('Current Brightness: dark'), findsOneWidget);
 
-      // Switch back to Light mode
-      TestAppHarness.themeModeNotifier.value = ThemeMode.light;
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+        // Switch back to Light mode
+        TestAppHarness.themeModeNotifier.value = ThemeMode.light;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
 
-      expect(observedBrightness, equals(Brightness.light));
-      expect(find.text('Current Brightness: light'), findsOneWidget);
+        expect(observedBrightness, equals(Brightness.light));
+        expect(find.text('Current Brightness: light'), findsOneWidget);
 
-      await TestAppHarness.tearDown(tester);
-    });
+        await TestAppHarness.tearDown(tester);
+      },
+    );
 
     testWidgets(
       '2. AppDesignTokens resolves background, surface, and border across modes',
@@ -114,10 +113,42 @@ void main() {
 
         // Verify Light mode tokens
         expect(activeTokens, isNotNull);
-        expect(activeTokens!.page, equals(CamelliaColors.lightCanvas));
-        expect(activeTokens!.surface, equals(CamelliaColors.lightSurface));
-        expect(activeTokens!.border, equals(CamelliaColors.lightBorder));
-        expect(activeTokens!.muted, equals(CamelliaColors.lightMuted));
+        expect(
+          activeTokens!.page,
+          equals(
+            AppDesignTokens.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.light,
+            ).page,
+          ),
+        );
+        expect(
+          activeTokens!.surface,
+          equals(
+            AppDesignTokens.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.light,
+            ).surface,
+          ),
+        );
+        expect(
+          activeTokens!.border,
+          equals(
+            AppDesignTokens.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.light,
+            ).border,
+          ),
+        );
+        expect(
+          activeTokens!.muted,
+          equals(
+            AppDesignTokens.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.light,
+            ).muted,
+          ),
+        );
 
         // Switch to Dark mode
         TestAppHarness.themeModeNotifier.value = ThemeMode.dark;
@@ -125,10 +156,42 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
 
         // Verify Dark mode tokens
-        expect(activeTokens!.page, equals(CamelliaColors.darkCanvas));
-        expect(activeTokens!.surface, equals(CamelliaColors.darkSurface));
-        expect(activeTokens!.border, equals(CamelliaColors.darkBorder));
-        expect(activeTokens!.muted, equals(CamelliaColors.darkMuted));
+        expect(
+          activeTokens!.page,
+          equals(
+            AppDesignTokens.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.dark,
+            ).page,
+          ),
+        );
+        expect(
+          activeTokens!.surface,
+          equals(
+            AppDesignTokens.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.dark,
+            ).surface,
+          ),
+        );
+        expect(
+          activeTokens!.border,
+          equals(
+            AppDesignTokens.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.dark,
+            ).border,
+          ),
+        );
+        expect(
+          activeTokens!.muted,
+          equals(
+            AppDesignTokens.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.dark,
+            ).muted,
+          ),
+        );
 
         await TestAppHarness.tearDown(tester);
       },
@@ -214,7 +277,8 @@ void main() {
         expect(
           accentRatio,
           greaterThanOrEqualTo(3.0),
-          reason: 'Brand accent on wash background must meet 3:1 graphical threshold',
+          reason:
+              'Brand accent on wash background must meet 3:1 graphical threshold',
         );
       },
     );
@@ -227,9 +291,7 @@ void main() {
           themeMode: ThemeMode.light,
           child: const Scaffold(
             body: Center(
-              child: AppSurface(
-                child: Text('Elevated Card Content'),
-              ),
+              child: AppSurface(child: Text('Elevated Card Content')),
             ),
           ),
         );
@@ -271,10 +333,42 @@ void main() {
 
         // Verify extension is registered in light theme
         expect(extension, isNotNull);
-        expect(extension?.border, equals(ColorThemeExtension.light.border));
-        expect(extension?.highlight, equals(ColorThemeExtension.light.highlight));
-        expect(extension?.toastBg, equals(ColorThemeExtension.light.toastBg));
-        expect(extension?.toastText, equals(ColorThemeExtension.light.toastText));
+        expect(
+          extension?.border,
+          equals(
+            ColorThemeExtension.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.light,
+            ).border,
+          ),
+        );
+        expect(
+          extension?.highlight,
+          equals(
+            ColorThemeExtension.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.light,
+            ).highlight,
+          ),
+        );
+        expect(
+          extension?.toastBg,
+          equals(
+            ColorThemeExtension.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.light,
+            ).toastBg,
+          ),
+        );
+        expect(
+          extension?.toastText,
+          equals(
+            ColorThemeExtension.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.light,
+            ).toastText,
+          ),
+        );
 
         // Switch to Dark theme
         TestAppHarness.themeModeNotifier.value = ThemeMode.dark;
@@ -282,10 +376,42 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
 
         // Verify extension updates to dark theme
-        expect(extension?.border, equals(ColorThemeExtension.dark.border));
-        expect(extension?.highlight, equals(ColorThemeExtension.dark.highlight));
-        expect(extension?.toastBg, equals(ColorThemeExtension.dark.toastBg));
-        expect(extension?.toastText, equals(ColorThemeExtension.dark.toastText));
+        expect(
+          extension?.border,
+          equals(
+            ColorThemeExtension.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.dark,
+            ).border,
+          ),
+        );
+        expect(
+          extension?.highlight,
+          equals(
+            ColorThemeExtension.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.dark,
+            ).highlight,
+          ),
+        );
+        expect(
+          extension?.toastBg,
+          equals(
+            ColorThemeExtension.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.dark,
+            ).toastBg,
+          ),
+        );
+        expect(
+          extension?.toastText,
+          equals(
+            ColorThemeExtension.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.dark,
+            ).toastText,
+          ),
+        );
 
         await TestAppHarness.tearDown(tester);
       },
@@ -294,30 +420,30 @@ void main() {
     testWidgets(
       '7. changeThemeStyle preserves style in memory and does not get clobbered by disk options',
       (tester) async {
-        TestAppHarness.fakeBridge.localOptions['theme_style'] = 'auroraFrost';
-        MyTheme.themeStyleNotifier.value = CamelliaThemeStyle.auroraFrost;
+        TestAppHarness.fakeBridge.localOptions['theme_style'] = 'luminousSpace';
+        MyTheme.themeStyleNotifier.value = CamelliaThemeStyle.luminousSpace;
         MyTheme.themeNotifier.value = CamelliaThemePreference.light;
 
-        await MyTheme.changeThemeStyle(CamelliaThemeStyle.nordicTitanium);
+        await MyTheme.changeThemeStyle(CamelliaThemeStyle.editorialPaper);
 
         expect(
           MyTheme.themeStyleNotifier.value,
-          equals(CamelliaThemeStyle.nordicTitanium),
+          equals(CamelliaThemeStyle.editorialPaper),
         );
         expect(
           MyTheme.getThemeStyle(),
-          equals(CamelliaThemeStyle.nordicTitanium),
+          equals(CamelliaThemeStyle.editorialPaper),
         );
         expect(
           MyTheme.lightTheme.extension<AppDesignTokens>()!.page,
-          equals(const Color(0xFFF4F4F6)),
+          equals(const Color(0xFFF5F0E6)),
         );
 
         // Calling getThemePreference must not mutate themeStyleNotifier
         MyTheme.getThemePreference();
         expect(
           MyTheme.themeStyleNotifier.value,
-          equals(CamelliaThemeStyle.nordicTitanium),
+          equals(CamelliaThemeStyle.editorialPaper),
         );
       },
     );

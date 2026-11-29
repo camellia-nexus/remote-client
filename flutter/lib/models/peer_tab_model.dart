@@ -11,13 +11,7 @@ import 'package:get/get.dart';
 import '../common.dart';
 import 'model.dart';
 
-enum PeerTabIndex {
-  recent,
-  fav,
-  lan,
-  ab,
-  group,
-}
+enum PeerTabIndex { recent, fav, lan, ab, group }
 
 class PeerTabModel with ChangeNotifier {
   WeakReference<FFI> parent;
@@ -47,14 +41,17 @@ class PeerTabModel with ChangeNotifier {
   ]);
   final List<bool> _isVisible = List.filled(maxTabCount, true, growable: false);
   List<bool> get isVisibleEnabled => () {
-        final list = _isVisible.toList();
-        for (int i = 0; i < maxTabCount; i++) {
-          list[i] = list[i] && isEnabled[i];
-        }
-        return list;
-      }();
-  final List<int> orders =
-      List.generate(maxTabCount, (index) => index, growable: false);
+    final list = _isVisible.toList();
+    for (int i = 0; i < maxTabCount; i++) {
+      list[i] = list[i] && isEnabled[i];
+    }
+    return list;
+  }();
+  final List<int> orders = List.generate(
+    maxTabCount,
+    (index) => index,
+    growable: false,
+  );
   List<int> get visibleEnabledOrderedIndexs =>
       orders.where((e) => isVisibleEnabled[e]).toList();
   List<Peer> _selectedPeers = List.empty(growable: true);
@@ -204,15 +201,10 @@ class PeerTabModel with ChangeNotifier {
   // `notifyListeners()` will cause many rebuilds.
   // So, we need to reduce the calls to "notifyListeners()" only when necessary.
   // A better way is to use a new model.
-  setCurrentTabCachedPeers(List<Peer> peers) {
-    Future.delayed(Duration.zero, () {
-      final isPreEmpty = _currentTabCachedPeers.isEmpty;
-      _currentTabCachedPeers = peers;
-      final isNowEmpty = _currentTabCachedPeers.isEmpty;
-      if (isPreEmpty != isNowEmpty) {
-        notifyListeners();
-      }
-    });
+  void setCurrentTabCachedPeers(List<Peer> peers) {
+    final wasEmpty = _currentTabCachedPeers.isEmpty;
+    _currentTabCachedPeers = peers;
+    if (wasEmpty != peers.isEmpty) notifyListeners();
   }
 
   selectAll() {
@@ -245,7 +237,9 @@ class PeerTabModel with ChangeNotifier {
         }
         try {
           bind.setLocalFlutterOption(
-              k: kOptionPeerTabVisible, v: jsonEncode(_isVisible));
+            k: kOptionPeerTabVisible,
+            v: jsonEncode(_isVisible),
+          );
         } catch (_) {}
         notifyListeners();
       }

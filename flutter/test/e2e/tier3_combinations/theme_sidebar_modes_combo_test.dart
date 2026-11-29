@@ -14,12 +14,12 @@ void main() {
 
   group('Tier 3: 3 Theme Styles x Sidebar Hover x 6 Connection Modes Combo (TC-T3-01, TC-T3-03)', () {
     testWidgets(
-      '1. Theme style switching across Aurora Frost, Obsidian Cyber, and Nordic Titanium in Light and Dark modes interacts cleanly with 6 connection modes',
+      '1. Theme style switching across Luminous Space, Precision Console, and Editorial Paper in Light and Dark modes interacts cleanly with 6 connection modes',
       (tester) async {
         final styles = [
-          'auroraFrost',
-          'obsidianCyber',
-          'nordicTitanium',
+          'luminousSpace',
+          'precisionConsole',
+          'editorialPaper',
         ];
 
         for (final style in styles) {
@@ -70,7 +70,7 @@ void main() {
           tester,
           surfaceSize: const Size(1280, 800),
           themeMode: ThemeMode.light,
-          themeStyle: 'auroraFrost',
+          themeStyle: 'luminousSpace',
           child: CamelliaDesktopShell(
             controller: controller,
             connectBuilder: (_) => const Text('Connect View'),
@@ -89,8 +89,8 @@ void main() {
           debounceDuration: const Duration(milliseconds: 150),
         );
 
-        // Mid-transition: Switch theme to Obsidian Cyber dark
-        TestAppHarness.fakeBridge.localOptions['theme_style'] = 'obsidianCyber';
+        // Mid-transition: Switch theme to Precision Console dark
+        TestAppHarness.fakeBridge.localOptions['theme_style'] = 'precisionConsole';
         TestAppHarness.themeModeNotifier.value = ThemeMode.dark;
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
@@ -114,7 +114,7 @@ void main() {
     );
 
     testWidgets(
-      '3. Full combination of 6 connection buttons inside desktop shell under Nordic Titanium theme',
+      '3. Full combination of 6 connection buttons inside desktop shell under Editorial Paper theme',
       (tester) async {
         final controller = CamelliaDesktopShellController(
           initialDestination: DesktopNavDestination.connect,
@@ -124,7 +124,7 @@ void main() {
           tester,
           surfaceSize: const Size(1280, 800),
           themeMode: ThemeMode.dark,
-          themeStyle: 'nordicTitanium',
+          themeStyle: 'editorialPaper',
           child: CamelliaDesktopShell(
             controller: controller,
             connectBuilder: (_) => const SingleChildScrollView(
@@ -173,7 +173,7 @@ void main() {
           tester,
           surfaceSize: const Size(1280, 800),
           themeMode: ThemeMode.light,
-          themeStyle: 'auroraFrost',
+          themeStyle: 'luminousSpace',
           child: CamelliaDesktopShell(
             controller: controller,
             connectBuilder: (_) => const Text('Connect View'),
@@ -187,14 +187,14 @@ void main() {
 
         // Switch to Dark Obsidian
         TestAppHarness.themeModeNotifier.value = ThemeMode.dark;
-        TestAppHarness.fakeBridge.localOptions['theme_style'] = 'obsidianCyber';
+        TestAppHarness.fakeBridge.localOptions['theme_style'] = 'precisionConsole';
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
 
         expect(tester.getSize(sidebarFinder).width, equals(64.0));
 
-        // Switch to Nordic Titanium
-        TestAppHarness.fakeBridge.localOptions['theme_style'] = 'nordicTitanium';
+        // Switch to Editorial Paper
+        TestAppHarness.fakeBridge.localOptions['theme_style'] = 'editorialPaper';
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
 

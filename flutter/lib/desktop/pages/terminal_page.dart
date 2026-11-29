@@ -337,7 +337,7 @@ class _TerminalPageState extends State<TerminalPage>
                     opened ? translate('Connected') : translate('Connecting...'),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ],
@@ -397,7 +397,7 @@ class _TerminalPageState extends State<TerminalPage>
               '${_fontSize.toInt()}px',
               style: CamelliaTypography.tabular(
                 theme.textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ),

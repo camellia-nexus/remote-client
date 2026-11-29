@@ -8,31 +8,48 @@ Widget getConnectionPageTitle(BuildContext context, bool isWeb) {
   return Row(
     children: [
       Expanded(
-          child: Row(
-        children: [
-          AutoSizeText(
-            translate('Control Remote Desktop'),
-            maxLines: 1,
-            style: Theme.of(context)
-                .textTheme
-                .titleLarge
-                ?.merge(TextStyle(height: 1)),
-          ).marginOnly(right: 4),
-          Tooltip(
-            waitDuration: Duration(milliseconds: 300),
-            message: translate(isWeb ? "web_id_input_tip" : "id_input_tip"),
-            child: Icon(
-              Icons.help_outline_outlined,
-              size: 16,
-              color: Theme.of(context)
-                  .textTheme
-                  .titleLarge
-                  ?.color
-                  ?.withValues(alpha: 0.5),
-            ),
-          ),
-        ],
-      )),
+        child: Row(
+          children: [
+            AutoSizeText(
+              translate('Control Remote Desktop'),
+              maxLines: 1,
+              style: Theme.of(
+                context,
+              ).textTheme.titleLarge?.merge(TextStyle(height: 1)),
+            ).marginOnly(right: 4),
+            ConnectionFormatsHelp(web: isWeb),
+          ],
+        ),
+      ),
     ],
   );
+}
+
+/// The same discoverable hint works with a pointer, keyboard or touch.
+class ConnectionFormatsHelp extends StatelessWidget {
+  const ConnectionFormatsHelp({super.key, this.web = false});
+  final bool web;
+  @override
+  Widget build(BuildContext context) {
+    final hint = translate(
+      web ? 'connection_formats_web_tip' : 'connection_formats_native_tip',
+    );
+    return IconButton(
+      tooltip: hint,
+      icon: const Icon(Icons.help_outline_rounded, size: 18),
+      onPressed: () => showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(translate('Connection formats')),
+          content: SingleChildScrollView(child: SelectableText(hint)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(translate('Close')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

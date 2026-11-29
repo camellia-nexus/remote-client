@@ -137,7 +137,7 @@ class _GestureHelpState extends State<GestureHelp> {
                 label,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ),
@@ -263,7 +263,7 @@ class _GestureHelpState extends State<GestureHelp> {
                     translate('Gesture Help'),
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontSize: 14,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
@@ -342,7 +342,7 @@ class _GestureHelpState extends State<GestureHelp> {
                               translate('Virtual mouse size'),
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w400,
                               ),
                             ),
                           ),
@@ -351,7 +351,7 @@ class _GestureHelpState extends State<GestureHelp> {
                             style: CamelliaTypography.tabular(
                               theme.textTheme.labelMedium?.copyWith(
                                 color: tokens.muted,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w400,
                               ),
                             ),
                           ),
@@ -501,7 +501,7 @@ class GestureInfo extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 2),

@@ -15,8 +15,8 @@ const _settingsTheme = SettingsThemeData(
   inactiveTitleColor: Color(0xFF9A9DAB),
   inactiveSubtitleColor: Color(0xFFAAADBA),
   inactiveSwitchColor: Color(0xFFAAADBA),
-  titleTextStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-  tileTextStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+  titleTextStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w400),
+  tileTextStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w400),
 );
 
 void main() {

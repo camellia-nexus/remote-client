@@ -544,7 +544,7 @@ class StartupErrorFallbackApp extends StatelessWidget {
                         translate('Startup Error'),
                         style: const TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w400,
                           color: Colors.white,
                         ),
                       ),
@@ -553,7 +553,7 @@ class StartupErrorFallbackApp extends StatelessWidget {
                         '${translate('Stage')}: $stage',
                         style: TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.w500,
+                          fontWeight: FontWeight.w400,
                           color: Colors.white.withValues(alpha: 0.65),
                         ),
                       ),

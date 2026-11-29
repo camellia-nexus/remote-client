@@ -53,8 +53,24 @@ void main() {
 
         // 1. Light mode verification
         BuildContext ctx = globalKey.currentContext!;
-        expect(AppVisual.tokens(ctx).page, equals(CamelliaColors.lightCanvas));
-        expect(AppVisual.tokens(ctx).surface, equals(CamelliaColors.lightSurface));
+        expect(
+          AppVisual.tokens(ctx).page,
+          equals(
+            AppDesignTokens.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.light,
+            ).page,
+          ),
+        );
+        expect(
+          AppVisual.tokens(ctx).surface,
+          equals(
+            AppDesignTokens.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.light,
+            ).surface,
+          ),
+        );
 
         // 2. Toggle to Dark Mode
         TestAppHarness.themeModeNotifier.value = ThemeMode.dark;
@@ -62,8 +78,24 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
 
         ctx = globalKey.currentContext!;
-        expect(AppVisual.tokens(ctx).page, equals(CamelliaColors.darkCanvas));
-        expect(AppVisual.tokens(ctx).surface, equals(CamelliaColors.darkSurface));
+        expect(
+          AppVisual.tokens(ctx).page,
+          equals(
+            AppDesignTokens.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.dark,
+            ).page,
+          ),
+        );
+        expect(
+          AppVisual.tokens(ctx).surface,
+          equals(
+            AppDesignTokens.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.dark,
+            ).surface,
+          ),
+        );
 
         // 3. Toggle back to Light Mode
         TestAppHarness.themeModeNotifier.value = ThemeMode.light;
@@ -71,7 +103,15 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
 
         ctx = globalKey.currentContext!;
-        expect(AppVisual.tokens(ctx).page, equals(CamelliaColors.lightCanvas));
+        expect(
+          AppVisual.tokens(ctx).page,
+          equals(
+            AppDesignTokens.resolve(
+              CamelliaThemeStyle.luminousSpace,
+              Brightness.light,
+            ).page,
+          ),
+        );
         expect(tester.takeException(), isNull);
 
         await TestAppHarness.tearDown(tester);
@@ -86,11 +126,7 @@ void main() {
           surfaceSize: const Size(1280, 800),
           themeMode: ThemeMode.light,
           child: const Scaffold(
-            body: SizedBox(
-              width: 1000,
-              height: 700,
-              child: PeerTabPage(),
-            ),
+            body: SizedBox(width: 1000, height: 700, child: PeerTabPage()),
           ),
         );
         await tester.pump();
@@ -166,9 +202,8 @@ void main() {
                       showSettingsOverlay<void>(
                         context: context,
                         title: 'Themed Overlay Modal',
-                        builder: (_) => const Center(
-                          child: Text('Themed Modal Content'),
-                        ),
+                        builder: (_) =>
+                            const Center(child: Text('Themed Modal Content')),
                       );
                     },
                     child: const Text('Open Modal'),

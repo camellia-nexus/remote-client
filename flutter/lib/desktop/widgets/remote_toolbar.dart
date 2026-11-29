@@ -1264,7 +1264,7 @@ class _SessionStatusPanel extends StatelessWidget {
                     child: Text(
                       translate('Session status'),
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ),
@@ -1370,7 +1370,7 @@ class _StatusMetric extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final valueStyle = Theme.of(context).textTheme.labelMedium?.copyWith(
-      fontWeight: FontWeight.w700,
+      fontWeight: FontWeight.w400,
     );
     return Container(
       width: width,
@@ -1517,7 +1517,7 @@ class _MonitorMenu extends StatelessWidget {
           style: CamelliaTypography.tabular(
             TextStyle(
               fontSize: 10,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w400,
               color: scheme.onPrimary,
             ),
           ),
@@ -1640,7 +1640,7 @@ class _MonitorMenu extends StatelessWidget {
                                 ? scheme.onPrimary
                                 : scheme.onSurface,
                             fontSize: 10,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w400,
                             height: 1.0,
                           ),
                         ),
@@ -1718,7 +1718,7 @@ class _MonitorMenu extends StatelessWidget {
                           ? activeTextColor
                           : scheme.onSurfaceVariant,
                       fontSize: fontSize,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.normal,
                     ),
                   ),
                 ),
@@ -2600,7 +2600,7 @@ class RectValueThumbShape extends SliderComponentShape {
         const TextStyle(
           color: Colors.white,
           fontSize: 12,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w400,
         ),
       ),
     );
@@ -2954,7 +2954,7 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
         style: CamelliaTypography.tabular(
           Theme.of(context).textTheme.bodySmall?.copyWith(
             fontSize: 12.5,
-            fontWeight: FontWeight.w500,
+            fontWeight: FontWeight.w400,
           ),
         ),
         textAlign: TextAlign.center,
@@ -4268,7 +4268,7 @@ class _CollapsedStatusBadge extends StatelessWidget {
                         style: CamelliaTypography.tabular(
                           Theme.of(context).textTheme.labelSmall?.copyWith(
                             color: Theme.of(context).colorScheme.onSurface,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                       ),
@@ -4412,7 +4412,7 @@ class _MinimizedMonitorSwitchButton extends StatelessWidget {
                         color: scheme.onPrimary,
                         fontSize: 8,
                         height: 1,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.normal,
                       ),
                     ),
                   ),

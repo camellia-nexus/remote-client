@@ -150,7 +150,7 @@ void setPrivacyModeDialog(
                   ),
                   title: DefaultTextStyle.merge(
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                     ),
                     child: privacyModeList[i].child,
                   ),

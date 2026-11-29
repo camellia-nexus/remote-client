@@ -26,8 +26,8 @@ SettingsThemeData _buildTestSettingsTheme(bool dark) {
     inactiveTitleColor: muted.withValues(alpha: 0.65),
     inactiveSubtitleColor: muted.withValues(alpha: 0.55),
     inactiveSwitchColor: muted.withValues(alpha: 0.35),
-    titleTextStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-    tileTextStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+    titleTextStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w400),
+    tileTextStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w400),
   );
 }
 

@@ -401,8 +401,8 @@ class _ViewCameraPageState extends State<ViewCameraPage>
                     style: CamelliaTypography.tabular(
                       theme.textTheme.bodyMedium?.copyWith(
                         fontWeight: i == pi.currentDisplay
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                            ? FontWeight.w400
+                            : FontWeight.w400,
                         color: i == pi.currentDisplay ? accent : null,
                       ),
                     ),
@@ -463,7 +463,7 @@ class _ViewCameraPageState extends State<ViewCameraPage>
                     Text(
                       translate('Controls'),
                       style: theme.textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(width: 2),
@@ -727,7 +727,7 @@ class _ViewCameraPageState extends State<ViewCameraPage>
                     title,
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: tokens.muted,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
@@ -813,7 +813,7 @@ class _ViewCameraPageState extends State<ViewCameraPage>
                     title: Text(
                       translate('Gesture Help'),
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     trailing: Icon(
@@ -893,7 +893,7 @@ class _ViewCameraPageState extends State<ViewCameraPage>
                     translate('End voice call'),
                     style: TextStyle(
                       color: glass.statusAlert,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                   onTap: () {
@@ -943,7 +943,7 @@ class _CameraDockButton extends StatelessWidget {
     final color = active ? accent : theme.colorScheme.onSurfaceVariant;
     final baseStyle = theme.textTheme.labelSmall?.copyWith(
       color: color,
-      fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+      fontWeight: FontWeight.w400,
     );
 
     return Semantics(
@@ -1074,7 +1074,7 @@ void showOptions(
                       Text(
                         translate(title),
                         style: theme.textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ],
@@ -1146,8 +1146,8 @@ void showOptions(
                                 child: DefaultTextStyle.merge(
                                   style: theme.textTheme.bodyMedium?.copyWith(
                                     fontWeight: selected.value == entry.value
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
+                                        ? FontWeight.w400
+                                        : FontWeight.w400,
                                   ),
                                   child: entry.child,
                                 ),
@@ -1230,7 +1230,7 @@ void showOptions(
                               color: i == pi.currentDisplay
                                   ? accent
                                   : theme.colorScheme.onSurface,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w400,
                             ),
                           ),
                         ),
@@ -1262,7 +1262,7 @@ void showOptions(
               ),
               title: DefaultTextStyle.merge(
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w400,
                 ),
                 child: displayToggles[i].child,
               ),

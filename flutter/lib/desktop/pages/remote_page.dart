@@ -1626,7 +1626,7 @@ class _RelativeMouseModeBanner extends StatelessWidget {
                 ? translate('Relative mouse mode enabled')
                 : translate('Relative mouse mode disabled'),
             style: theme.textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w400,
               color: theme.colorScheme.onSurface,
             ),
           ),

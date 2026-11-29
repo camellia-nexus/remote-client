@@ -219,7 +219,7 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> with WindowListener {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: foreground,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w400,
                             letterSpacing: -0.1,
                           ),
                         ),

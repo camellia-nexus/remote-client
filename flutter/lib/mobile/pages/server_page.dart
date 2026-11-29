@@ -1,9 +1,9 @@
+import '../../common/widgets/local_identity.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:camellia_remote_app/common/widgets/adaptive_layout.dart';
 import 'package:camellia_remote_app/desktop/pages/desktop_home_page.dart';
 import 'package:camellia_remote_app/mobile/widgets/dialog.dart';
@@ -130,7 +130,7 @@ class ServerAccessMenuButton extends StatelessWidget {
             title: Text(
               translate(label),
               style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: checked == true ? FontWeight.w700 : FontWeight.w500,
+                fontWeight: FontWeight.w400,
               ),
             ),
             trailing: checked == null
@@ -431,23 +431,11 @@ class ServerInfo extends StatefulWidget {
 
 class _ServerInfoState extends State<ServerInfo> {
   final model = gFFI.serverModel;
-  bool _passwordVisible = false;
-  double _refreshTurns = 0.0;
-
-  void _copyToClipboard(String value) {
-    if (value.isEmpty) return;
-    HapticFeedback.lightImpact();
-    Clipboard.setData(ClipboardData(text: value));
-    showToast(translate('Copied'));
-  }
-
   @override
   Widget build(BuildContext context) {
     final serverModel = Provider.of<ServerModel>(context);
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final tokens =
-        theme.extension<AppDesignTokens>() ?? MyTheme.tokens(context);
     final glass = CamelliaGlassTokens.of(context);
     final isRunning = serverModel.isStart;
     final hideStopService =
@@ -487,13 +475,6 @@ class _ServerInfoState extends State<ServerInfo> {
       }
     }
 
-    final showOneTime =
-        serverModel.approveMode != 'click' &&
-        serverModel.verificationMethod != kUsePermanentPassword;
-    final idText = model.serverId.value.text;
-    final passText = model.serverPasswd.value.text;
-    final maskedPass = passText.isEmpty ? '—' : '•' * passText.length;
-
     return GlassCard(
       title: translate('Your Device'),
       subtitle: isRunning
@@ -513,20 +494,6 @@ class _ServerInfoState extends State<ServerInfo> {
           color: isRunning ? glass.statusOnline : glass.statusHighLatency,
         ),
       ),
-      trailing: idText.trim().isNotEmpty
-          ? GlassIconButton(
-              icon: Icons.share_rounded,
-              tooltip: translate('Copy to clipboard'),
-              size: 34,
-              iconSize: 16,
-              onPressed: () {
-                final combined = showOneTime && passText.trim().isNotEmpty
-                    ? '${translate('ID')}: ${idText.trim()}\n${translate('Password')}: ${passText.trim()}'
-                    : idText.trim();
-                _copyToClipboard(combined);
-              },
-            )
-          : null,
       margin: const EdgeInsets.only(top: 4, bottom: 12),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       child: Column(
@@ -534,79 +501,10 @@ class _ServerInfoState extends State<ServerInfo> {
         children: [
           Align(alignment: Alignment.centerLeft, child: statusBadge()),
           const SizedBox(height: 12),
-          _CredentialRow(
-            icon: Icons.fingerprint_rounded,
-            label: translate('ID'),
-            value: idText.isEmpty ? '—' : idText,
-            tokens: tokens,
-            actions: [
-              if (idText.trim().isNotEmpty)
-                GlassIconButton(
-                  tooltip: translate('Copy to clipboard'),
-                  icon: CamelliaIcons.copy,
-                  size: 34,
-                  iconSize: 16,
-                  onPressed: () => _copyToClipboard(idText.trim()),
-                ),
-            ],
-          ),
+          const IdentityIdBoard(padding: EdgeInsets.zero),
           if (isRunning) ...[
             const SizedBox(height: 10),
-            _CredentialRow(
-              icon: Icons.key_rounded,
-              label: translate('One-time Password'),
-              value: showOneTime
-                  ? (_passwordVisible ? passText : maskedPass)
-                  : '—',
-              tokens: tokens,
-              tone: AppTone.warning,
-              actions: showOneTime
-                  ? [
-                      GlassIconButton(
-                        tooltip: _passwordVisible
-                            ? translate('Hide')
-                            : translate('Show'),
-                        icon: _passwordVisible
-                            ? CamelliaIcons.eyeOff
-                            : CamelliaIcons.eye,
-                        size: 34,
-                        iconSize: 16,
-                        onPressed: () {
-                          setState(
-                            () => _passwordVisible = !_passwordVisible,
-                          );
-                        },
-                      ),
-                      const SizedBox(width: 6),
-                      AnimatedRotation(
-                        turns: _refreshTurns,
-                        duration: CamelliaMotion.resolve(
-                          context,
-                          const Duration(milliseconds: 360),
-                        ),
-                        curve: CamelliaMotion.springSnappy,
-                        child: GlassIconButton(
-                          tooltip: translate('Refresh'),
-                          icon: CamelliaIcons.refresh,
-                          size: 34,
-                          iconSize: 16,
-                          onPressed: () {
-                            setState(() => _refreshTurns += 1.0);
-                            bind.mainUpdateTemporaryPassword();
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      GlassIconButton(
-                        tooltip: translate('Copy to clipboard'),
-                        icon: CamelliaIcons.copy,
-                        size: 34,
-                        iconSize: 16,
-                        onPressed: () => _copyToClipboard(passText.trim()),
-                      ),
-                    ]
-                  : const [],
-            ),
+            const IdentityPasswordBoard(padding: EdgeInsets.zero),
           ],
           if (!isRunning || !hideStopService) ...[
             const SizedBox(height: 14),
@@ -629,85 +527,6 @@ class _ServerInfoState extends State<ServerInfo> {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _CredentialRow extends StatelessWidget {
-  const _CredentialRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.actions,
-    required this.tokens,
-    this.tone = AppTone.info,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final List<Widget> actions;
-  final AppDesignTokens tokens;
-  final AppTone tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final color = AppVisual.tone(context, tone);
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tokens.surfaceContainer.withValues(alpha: dark ? 0.65 : 0.80),
-        borderRadius: BorderRadius.circular(CamelliaRadius.control),
-        border: Border.all(
-          color: tokens.border.withValues(alpha: 0.85),
-          width: 0.85,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: dark ? 0.18 : 0.11),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Icon(icon, color: color, size: 18),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: tokens.muted,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  SelectableText(
-                    value,
-                    maxLines: 1,
-                    style: CamelliaTypography.tabular(
-                      theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.4,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (actions.isNotEmpty) ...actions,
-          ],
-        ),
       ),
     );
   }
@@ -837,9 +656,8 @@ class PermissionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final tokens =
-        theme.extension<AppDesignTokens>() ?? MyTheme.tokens(context);
     final glass = CamelliaGlassTokens.of(context);
+    final tokens = AppVisual.tokens(context);
     final statusColor = isOk ? glass.statusOnline : glass.statusHighLatency;
 
     return Padding(
@@ -877,7 +695,7 @@ class PermissionRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1141,9 +959,9 @@ class ClientInfo extends StatelessWidget {
               children: [
                 Text(
                   client.name,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w400),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -1201,7 +1019,11 @@ void androidChannelInit() {
             var type = arguments["type"] as String;
             var result = arguments["result"] as bool;
             var requestId = arguments["request_id"] as String?;
-            AndroidPermissionManager.complete(type, result, requestId: requestId);
+            AndroidPermissionManager.complete(
+              type,
+              result,
+              requestId: requestId,
+            );
             break;
           }
         case "on_media_projection_canceled":

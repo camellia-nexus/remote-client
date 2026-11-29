@@ -117,7 +117,7 @@ class AddressBookOperationPanel extends StatelessWidget {
                     translate(storageError),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: glass.statusAlert,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
@@ -159,7 +159,7 @@ class AddressBookOperationPanel extends StatelessWidget {
                       operation.operationId,
                       style: CamelliaTypography.tabular(
                         theme.textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ),
@@ -229,7 +229,7 @@ class _ReconcileOperationDialogState extends State<_ReconcileOperationDialog> {
         title: Text(
           translate('Manual operation reconciliation'),
           style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w400,
           ),
         ),
         child: Column(
@@ -262,7 +262,7 @@ class _ReconcileOperationDialogState extends State<_ReconcileOperationDialog> {
                   widget.operation.operationId,
                   style: CamelliaTypography.tabular(
                     theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),

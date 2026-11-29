@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:camellia_remote_app/common.dart';
 import 'package:camellia_remote_app/desktop/widgets/identity_board_widgets.dart';
 import '../harness/test_app_harness.dart';
 
@@ -28,12 +27,7 @@ class IdentityBoardsFixture extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      child: Column(
-        children: const [
-          IdBoardFixture(),
-          PasswordBoardFixture(),
-        ],
-      ),
+      child: Column(children: const [IdBoardFixture(), PasswordBoardFixture()]),
     );
   }
 }
@@ -86,7 +80,7 @@ void main() {
       await TestAppHarness.tearDown(tester);
     });
 
-    testWidgets('2. Double-tap on ID board copies server ID to clipboard', (
+    testWidgets('2. ID text selection does not silently copy credentials', (
       tester,
     ) async {
       await TestAppHarness.pumpWidget(
@@ -104,14 +98,12 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 4));
 
-      expect(clipboardLog, contains('888 999 111'));
+      expect(clipboardLog, isEmpty);
 
       await TestAppHarness.tearDown(tester);
     });
 
-    testWidgets('3. Password board displays one-time password', (
-      tester,
-    ) async {
+    testWidgets('3. Password board displays one-time password', (tester) async {
       await TestAppHarness.pumpWidget(
         tester,
         child: const IdentityBoardsFixture(),
@@ -125,7 +117,7 @@ void main() {
     });
 
     testWidgets(
-      '4. Double-tap on password board copies password to clipboard',
+      '4. Password text selection does not silently copy credentials',
       (tester) async {
         await TestAppHarness.pumpWidget(
           tester,
@@ -142,68 +134,48 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(seconds: 4));
 
-        expect(clipboardLog, contains('SecretPassword99'));
+        expect(clipboardLog, isEmpty);
 
         await TestAppHarness.tearDown(tester);
       },
     );
 
-    testWidgets(
-      '5. Refresh password button updates temporary password',
-      (tester) async {
-        await TestAppHarness.pumpWidget(
-          tester,
-          child: const IdentityBoardsFixture(),
-        );
+    testWidgets('5. Refresh password button updates temporary password', (
+      tester,
+    ) async {
+      await TestAppHarness.pumpWidget(
+        tester,
+        child: const IdentityBoardsFixture(),
+      );
 
-        expect(find.text('SecretPassword99'), findsOneWidget);
+      expect(find.text('SecretPassword99'), findsOneWidget);
 
-        final refreshBtn = find.byTooltip('Refresh Password');
-        expect(refreshBtn, findsOneWidget);
+      final refreshBtn = find.byTooltip('Refresh Password');
+      expect(refreshBtn, findsOneWidget);
 
-        // Tap refresh button
-        await tester.tap(refreshBtn);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
+      // Tap refresh button
+      await tester.tap(refreshBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
-        expect(
-          TestAppHarness.fakeBridge.refreshPasswordCallCount,
-          equals(1),
-        );
-        expect(find.text('UpdatedPass1'), findsOneWidget);
+      expect(TestAppHarness.fakeBridge.refreshPasswordCallCount, equals(1));
+      expect(find.text('UpdatedPass1'), findsOneWidget);
 
-        await TestAppHarness.tearDown(tester);
-      },
-    );
+      await TestAppHarness.tearDown(tester);
+    });
 
-    testWidgets(
-      '6. Change password action triggers settings safety navigation',
-      (tester) async {
-        await TestAppHarness.pumpWidget(
-          tester,
-          surfaceSize: const Size(1280, 800),
-          child: const IdentityBoardsFixture(),
-        );
-
-        final editBtn = find.byTooltip('Change Password');
-        expect(editBtn, findsOneWidget);
-
-        // Tapping Change Password triggers navigation
-        await tester.tap(editBtn);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 350));
-
-        // Safety settings should be opened
-        expect(find.text('Security'), findsWidgets);
-
-        // Dismiss settings overlay before tear down
-        Navigator.of(globalKey.currentContext!).pop();
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 350));
-
-        await TestAppHarness.tearDown(tester);
-      },
-    );
+    testWidgets('6. Password board keeps credential actions focused', (
+      tester,
+    ) async {
+      await TestAppHarness.pumpWidget(
+        tester,
+        child: const IdentityBoardsFixture(),
+      );
+      expect(find.byTooltip('Change Password'), findsNothing);
+      expect(find.byTooltip('Copy Password'), findsOneWidget);
+      expect(find.byTooltip('Refresh Password'), findsOneWidget);
+      await TestAppHarness.tearDown(tester);
+    });
 
     testWidgets(
       '7. One-click copy button on ID board copies ID to clipboard with checkmark transition',

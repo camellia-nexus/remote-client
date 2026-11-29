@@ -154,7 +154,7 @@ abstract class MenuEntryBase<T> {
         .copyWith(
           color: destructive ? glass.statusAlert : scheme.onSurface,
           fontSize: MenuConfig.fontSize,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w400,
         );
   }
 

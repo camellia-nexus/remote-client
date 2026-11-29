@@ -93,6 +93,15 @@ enum AppContentState {
   success,
 }
 
+/// One coordinated scroll flow for the home header and its active device view.
+class DeviceScrollScope extends InheritedWidget {
+  const DeviceScrollScope({super.key, required super.child});
+  static bool contains(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DeviceScrollScope>() != null;
+  @override
+  bool updateShouldNotify(DeviceScrollScope oldWidget) => false;
+}
+
 class AppStatePane extends StatelessWidget {
   const AppStatePane({
     super.key,
@@ -221,7 +230,7 @@ class AppStatePane extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         return SingleChildScrollView(
-          primary: false,
+          primary: DeviceScrollScope.contains(context),
           child: ConstrainedBox(
             constraints: BoxConstraints(
               minHeight: constraints.hasBoundedHeight

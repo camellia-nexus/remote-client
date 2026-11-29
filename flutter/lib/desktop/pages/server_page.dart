@@ -321,7 +321,7 @@ class ConnectionManagerState extends State<ConnectionManager>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
@@ -587,7 +587,7 @@ class _CmHeaderState extends State<_CmHeader>
                     Text(
                       client.name.isNotEmpty ? client.name : client.peerId,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w400,
                         color: scheme.onSurface,
                       ),
                       maxLines: 1,
@@ -710,7 +710,7 @@ class _CmHeaderState extends State<_CmHeader>
       child: Text(
         initial,
         style: Theme.of(context).textTheme.titleLarge?.copyWith(
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w400,
           color: scheme.onPrimaryContainer,
         ),
       ),
@@ -932,8 +932,8 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: fgColor,
                           fontWeight: active
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+                              ? FontWeight.w400
+                              : FontWeight.w400,
                         ),
                       ),
                     ),
@@ -981,7 +981,7 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
                 translate("Permissions"),
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ],
@@ -1504,7 +1504,7 @@ class __FileTransferLogPageState extends State<_FileTransferLogPage> {
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 color: info.color,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w400,
               ),
             ),
           ],
@@ -1602,7 +1602,7 @@ class __FileTransferLogPageState extends State<_FileTransferLogPage> {
                                 style: CamelliaTypography.tabular(
                                   theme.textTheme.bodySmall?.copyWith(
                                     color: scheme.primary,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w400,
                                   ),
                                 ),
                               ),
@@ -1643,7 +1643,7 @@ class __FileTransferLogPageState extends State<_FileTransferLogPage> {
                                 style: CamelliaTypography.tabular(
                                   theme.textTheme.labelSmall?.copyWith(
                                     color: scheme.onSurface,
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w400,
                                   ),
                                 ),
                               ),

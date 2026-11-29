@@ -106,7 +106,7 @@ class _ScanPageState extends State<ScanPage> {
                                 style: Theme.of(context).textTheme.titleSmall
                                     ?.copyWith(
                                       color: Colors.white,
-                                      fontWeight: FontWeight.w700,
+                                      fontWeight: FontWeight.w400,
                                     ),
                               ),
                             ],
@@ -136,7 +136,7 @@ class _ScanPageState extends State<ScanPage> {
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: Colors.white.withValues(alpha: 0.86),
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
@@ -412,7 +412,7 @@ class _ScanDockAction extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: fg,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
               ],

@@ -1,3 +1,4 @@
+import 'package:camellia_remote_app/common/widgets/adaptive_layout.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -121,10 +122,7 @@ class _SystemChecklistItem {
 }
 
 class _DesktopHomePageState extends State<DesktopHomePage>
-    with
-        AutomaticKeepAliveClientMixin,
-        WidgetsBindingObserver,
-        WindowListener {
+    with AutomaticKeepAliveClientMixin, WidgetsBindingObserver, WindowListener {
   @override
   bool get wantKeepAlive => true;
 
@@ -137,16 +135,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Timer? _updateTimer;
   Timer? _initialMaximizedTimer;
   bool _handlingClose = false;
+  final _connectCardKey = GlobalKey(debugLabel: 'home-connect-card');
+  final _identityCardKey = GlobalKey(debugLabel: 'home-identity-card');
   final RxBool _block = false.obs;
   DesktopNavDestination _currentDestination = DesktopNavDestination.connect;
-
-  void _openSecuritySettings() {
-    DesktopSettingPage.pendingInitialTabKey = SettingsTabKey.safety;
-    if (_currentDestination != DesktopNavDestination.settings) {
-      setState(() => _currentDestination = DesktopNavDestination.settings);
-    }
-    DesktopSettingPage.switch2page(SettingsTabKey.safety);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -192,11 +184,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         builder: (context, constraints) {
           final wideHero = constraints.maxWidth >= 900;
           final pad = constraints.maxWidth < 680 ? 16.0 : 24.0;
-          final hasSpaciousVertical =
-              !incomingOnly &&
-              constraints.maxHeight >= 580 &&
-              (wideHero || outgoingOnly || constraints.maxHeight >= 760) &&
-              PluginUiManager.instance.entries.isEmpty;
 
           final heroSection = _buildBentoHero(
             context,
@@ -238,40 +225,27 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             ],
           ];
 
-          if (hasSpaciousVertical) {
-            return Padding(
-              padding: EdgeInsets.fromLTRB(pad, 16, pad, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ...topBlocks,
-                  const SizedBox(height: 18),
-                  const Expanded(child: PeerTabPage()),
-                ],
+          return NestedScrollView(
+            key: const PageStorageKey('home-workspace-scroll'),
+            headerSliverBuilder: (context, innerScrolled) => [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(pad, 16, pad, 18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: topBlocks,
+                  ),
+                ),
               ),
-            );
-          }
-
-          final devicePanelHeight = (MediaQuery.sizeOf(context).height * 0.56)
-              .clamp(380.0, 620.0);
-
-          return SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              pad,
-              16,
-              pad,
-              MediaQuery.paddingOf(context).bottom + 24,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ...topBlocks,
-                if (!incomingOnly) ...[
-                  const SizedBox(height: 18),
-                  SizedBox(height: devicePanelHeight, child: const PeerTabPage()),
-                ],
-              ],
-            ),
+            ],
+            body: incomingOnly
+                ? const SizedBox.shrink()
+                : DeviceScrollScope(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(pad, 0, pad, 16),
+                      child: const PeerTabPage(),
+                    ),
+                  ),
           );
         },
       ),
@@ -288,10 +262,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       return Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
-          child: UnifiedIdentityCard(
-            showStatus: true,
-            onOpenSecuritySettings: _openSecuritySettings,
-          ),
+          child: UnifiedIdentityCard(showStatus: true),
         ),
       );
     }
@@ -303,13 +274,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     // Both Quick Connect Hero and Local Identity Card side-by-side on wide
     // canvases (flex 6 : flex 5), stacking cleanly below 900px.
     // Only UnifiedIdentityCard mounts OnlineStatusWidget -> single FFI timer!
-    final quickConnect = const ConnectionPage(
+    final quickConnect = ConnectionPage(
+      key: _connectCardKey,
       showDevices: false,
       showStatus: false,
     );
     final identityCard = UnifiedIdentityCard(
+      key: _identityCardKey,
       showStatus: true,
-      onOpenSecuritySettings: _openSecuritySettings,
     );
 
     if (wideHero) {
@@ -508,13 +480,17 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     final hasError = items.any((item) => item.tone == GlassBadgeTone.danger);
     return Tooltip(
       message: translate('Permissions'),
-      child: GlassIconButton(
+      child: IconButton(
         key: const ValueKey('desktop-sidebar-warning-badge'),
-        size: 30,
-        icon: hasError ? Icons.error_outline : Icons.warning_amber_rounded,
-        accentColor: hasError
-            ? CamelliaColors.statusAlertLight
-            : CamelliaColors.statusHighLatencyLight,
+        constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+        padding: EdgeInsets.zero,
+        icon: Icon(
+          hasError ? Icons.error_outline_rounded : Icons.warning_amber_rounded,
+          size: 20,
+        ),
+        color: hasError
+            ? Theme.of(context).colorScheme.error
+            : CamelliaGlassTokens.of(context).statusHighLatency,
         tooltip: translate('Permissions'),
         onPressed: () => _showPermissionsDialog(context, items),
       ),
@@ -558,7 +534,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         if (i > 0)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 10),
-                            child: Container(height: 0.85, color: tokens.border),
+                            child: Container(
+                              height: 0.85,
+                              color: tokens.border,
+                            ),
                           ),
                         _ChecklistRow(item: items[i]),
                       ],
@@ -1229,8 +1208,7 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
                             size: 18,
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
-                          onPressed: () =>
-                              setState(() => obscure0 = !obscure0),
+                          onPressed: () => setState(() => obscure0 = !obscure0),
                         ),
                         onChanged: (value) {
                           rxPass.value = value.trim();
@@ -1261,8 +1239,7 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
                             size: 18,
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
-                          onPressed: () =>
-                              setState(() => obscure1 = !obscure1),
+                          onPressed: () => setState(() => obscure1 = !obscure1),
                         ),
                         onChanged: (_) {
                           setState(() {

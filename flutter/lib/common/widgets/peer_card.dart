@@ -17,6 +17,8 @@ import '../../common/formatter/id_formatter.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 import '../../desktop/widgets/popup_menu.dart';
 import '../../models/peer_model.dart';
+import '../../models/user_model.dart';
+import 'login.dart';
 import '../../models/platform_model.dart';
 
 typedef PopupMenuEntryBuilder =
@@ -228,9 +230,7 @@ class _PeerCardState extends State<_PeerCard>
         curve: CamelliaMotion.springSnappy,
         transform: Matrix4.translationValues(
           0,
-          (_hovered &&
-                  !reduceMotion &&
-                  peerCardUiType.value == PeerUiType.grid)
+          (_hovered && !reduceMotion && peerCardUiType.value == PeerUiType.grid)
               ? -1.5
               : 0.0,
           0,
@@ -239,7 +239,8 @@ class _PeerCardState extends State<_PeerCard>
           borderRadius: BorderRadius.circular(
             peerCardUiType.value == PeerUiType.grid ? _cardRadius : _tileRadius,
           ),
-          boxShadow: (_focused &&
+          boxShadow:
+              (_focused &&
                   FocusManager.instance.highlightMode ==
                       FocusHighlightMode.traditional)
               ? [
@@ -322,7 +323,7 @@ class _PeerCardState extends State<_PeerCard>
     final pill = DecoratedBox(
       decoration: BoxDecoration(
         color: tokens.surfaceElevated.withValues(alpha: dark ? 0.92 : 0.96),
-        borderRadius: BorderRadius.circular(CamelliaRadius.pill),
+        borderRadius: BorderRadius.circular(glass.themeStyle.controlRadius),
         border: Border.all(color: tokens.border, width: 0.85),
         boxShadow: inline
             ? const []
@@ -425,14 +426,28 @@ class _PeerCardState extends State<_PeerCard>
     );
   }
 
-  Widget makeChild(bool isPortrait, Peer peer, bool isHovered) {
+  Widget makeChild(bool isPortrait, Peer peer, bool isHovered) => LayoutBuilder(
+    builder: (context, constraints) => _buildPeerRow(
+      isPortrait,
+      peer,
+      isHovered || _focused,
+      constraints.maxWidth,
+    ),
+  );
+
+  Widget _buildPeerRow(
+    bool isPortrait,
+    Peer peer,
+    bool isHovered,
+    double availableWidth,
+  ) {
     final name = hideUsernameOnCard == true
         ? peer.hostname
         : '${peer.username}${peer.username.isNotEmpty && peer.hostname.isNotEmpty ? '@' : ''}${peer.hostname}';
     final theme = Theme.of(context);
     final mutedStyle = theme.textTheme.bodySmall;
     final idStyle = CamelliaTypography.tabular(
-      theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+      theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w400),
     );
     final showNote = _showNote(peer);
     final platformBadge = _buildOsAvatarBadge(
@@ -451,7 +466,7 @@ class _PeerCardState extends State<_PeerCard>
               platformBadge,
               const SizedBox(width: 12),
               SizedBox(
-                width: 196,
+                width: math.min(196, availableWidth * 0.32),
                 child: Row(
                   children: [
                     getOnline(8, peer.online),
@@ -478,7 +493,7 @@ class _PeerCardState extends State<_PeerCard>
                   ),
                 ),
               ),
-              if (showNote && !isHovered)
+              if (showNote && !isHovered && availableWidth >= 800)
                 SizedBox(
                   width: 150,
                   child: Tooltip(
@@ -492,7 +507,7 @@ class _PeerCardState extends State<_PeerCard>
                     ),
                   ),
                 ),
-              if (isHovered) ...[
+              if (isHovered && availableWidth >= 520) ...[
                 _buildQuickActionOverlay(context, peer, true, inline: true),
                 const SizedBox(width: 6),
               ],
@@ -570,7 +585,7 @@ class _PeerCardState extends State<_PeerCard>
               ],
             ),
           ),
-          if (!isPortrait && isHovered) ...[
+          if (!isPortrait && isHovered && availableWidth >= 300) ...[
             _buildQuickActionOverlay(
               context,
               peer,
@@ -633,7 +648,11 @@ class _PeerCardState extends State<_PeerCard>
         curve: CamelliaMotion.standard,
         decoration: BoxDecoration(
           color: bgColor,
-          borderRadius: BorderRadius.circular(radius),
+          borderRadius: BorderRadius.circular(
+            CamelliaGlassTokens.of(context).themeStyle.layered
+                ? radius
+                : CamelliaGlassTokens.of(context).themeStyle.surfaceRadius,
+          ),
           border: Border.all(
             color: borderColor,
             width: highlighted ? 1.25 : 0.85,
@@ -737,66 +756,39 @@ class _PeerCardState extends State<_PeerCard>
               ],
             ),
 
-            // Middle / Bottom Metadata + Hover Quick-Action Pill Dock
-            Stack(
-              alignment: Alignment.bottomLeft,
+            Row(
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        children: [
-                          getOnline(7, peer.online),
-                          Expanded(
-                            child: Text(
-                              primaryTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: CamelliaTypography.tabular(
-                                theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.1,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Tooltip(
-                        message: [
-                          if (secondaryId.isNotEmpty) secondaryId,
-                          if (name.isNotEmpty) name,
-                          if (_showNote(peer)) peer.note,
-                        ].join(' · '),
-                        waitDuration: const Duration(seconds: 1),
-                        child: Text(
-                          [
-                            if (secondaryId.isNotEmpty) secondaryId,
-                            if (name.isNotEmpty) name,
-                            if (_showNote(peer)) peer.note,
-                          ].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: CamelliaTypography.tabular(
-                            theme.textTheme.bodySmall?.copyWith(
-                              color: tokens.muted,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                getOnline(7, peer.online),
+                Expanded(
+                  child: Text(
+                    primaryTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: CamelliaTypography.tabular(
+                      theme.textTheme.titleMedium,
+                    ),
                   ),
                 ),
-                Align(
-                  alignment: Alignment.bottomRight,
-                  child: _buildQuickActionOverlay(context, peer, isHovered),
-                ),
               ],
+            ),
+            Text(
+              [
+                if (secondaryId.isNotEmpty) secondaryId,
+                if (name.isNotEmpty) name,
+                if (_showNote(peer)) peer.note,
+              ].join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted),
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _buildQuickActionOverlay(
+                context,
+                peer,
+                isHovered || _focused || isMobile,
+                inline: true,
+              ),
             ),
           ],
         ),
@@ -833,7 +825,9 @@ class _PeerCardState extends State<_PeerCard>
       width: 20,
       height: 20,
       decoration: BoxDecoration(
-        color: selected ? accent : tokens.surfaceContainer.withValues(alpha: 0.75),
+        color: selected
+            ? accent
+            : tokens.surfaceContainer.withValues(alpha: 0.75),
         shape: BoxShape.circle,
         border: Border.all(
           color: selected ? accent : tokens.border,
@@ -859,11 +853,13 @@ class _PeerCardState extends State<_PeerCard>
     } else {
       return InkWell(
         borderRadius: BorderRadius.circular(CamelliaRadius.pill),
-        hoverColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.08),
+        hoverColor: Theme.of(
+          context,
+        ).colorScheme.primary.withValues(alpha: 0.08),
         highlightColor: Colors.transparent,
         splashColor: Colors.transparent,
         splashFactory: NoSplash.splashFactory,
-        focusColor: Colors.transparent,
+        focusColor: Theme.of(context).focusColor,
         onTapDown: (e) {
           _lastPointerPos = e.globalPosition;
         },
@@ -891,8 +887,9 @@ class _PeerCardState extends State<_PeerCard>
           padding: const EdgeInsets.all(2),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color:
-                Theme.of(context).colorScheme.primary.withValues(alpha: 0.14),
+            color: Theme.of(
+              context,
+            ).colorScheme.primary.withValues(alpha: 0.14),
           ),
           child: ring,
         ).marginOnly(right: right);
@@ -1074,19 +1071,20 @@ abstract class BasePeerCard extends StatelessWidget {
   Future<List<mod_menu.PopupMenuEntry<String>>> _buildPopupMenuEntry(
     BuildContext context, {
     Future<void> Function()? onFavoriteChanged,
-  }) async => (await _buildMenuItems(context, onFavoriteChanged: onFavoriteChanged))
-      .map(
-        (e) => e.build(
-          context,
-          const MenuConfig(
-            commonColor: CustomPopupMenuTheme.commonColor,
-            height: CustomPopupMenuTheme.height,
-            dividerHeight: CustomPopupMenuTheme.dividerHeight,
-          ),
-        ),
-      )
-      .expand((i) => i)
-      .toList();
+  }) async =>
+      (await _buildMenuItems(context, onFavoriteChanged: onFavoriteChanged))
+          .map(
+            (e) => e.build(
+              context,
+              const MenuConfig(
+                commonColor: CustomPopupMenuTheme.commonColor,
+                height: CustomPopupMenuTheme.height,
+                dividerHeight: CustomPopupMenuTheme.dividerHeight,
+              ),
+            ),
+          )
+          .expand((i) => i)
+          .toList();
 
   @protected
   Future<List<MenuEntryBase<String>>> _buildMenuItems(
@@ -1470,12 +1468,31 @@ abstract class BasePeerCard extends StatelessWidget {
   @protected
   MenuEntryBase<String> _addToAb(Peer peer) {
     return MenuEntryButton<String>(
-      childBuilder: (TextStyle? style) =>
-          Text(translate('Add to address book'), style: style),
-      proc: () {
-        () async {
-          addPeersToAbDialog([Peer.copy(peer)]);
-        }();
+      childBuilder: (TextStyle? style) => Text(
+        translate(
+          gFFI.userModel.isLogin
+              ? 'Add to address book'
+              : 'Sign in to add to address book',
+        ),
+        style: style,
+      ),
+      enabled:
+          (gFFI.userModel.accountState.value != UserAccountState.disabled).obs,
+      proc: () async {
+        final copy = Peer.copy(peer);
+        final needsLogin = !gFFI.userModel.isLogin;
+        if (needsLogin && await loginDialog() != true) return;
+        if (!gFFI.userModel.isLogin) return;
+        final account = UserModel.currentAccountGen;
+        await gFFI.abModel.pullAb(force: null, quiet: false);
+        if (account != UserModel.currentAccountGen || !gFFI.userModel.isLogin) {
+          return;
+        }
+        if (gFFI.abModel.abPullError.isNotEmpty) {
+          showToast(formatUserFriendlyError(gFFI.abModel.abPullError.value));
+          return;
+        }
+        await addPeersToAbDialog([copy], confirmTarget: needsLogin);
       },
       padding: menuPadding,
       dismissOnClicked: true,
@@ -1546,9 +1563,7 @@ class RecentPeerCard extends BasePeerCard {
       );
     }
 
-    if (gFFI.userModel.userName.isNotEmpty) {
-      menuItems.add(_addToAb(peer));
-    }
+    menuItems.add(_addToAb(peer));
 
     menuItems.add(MenuEntryDivider());
     menuItems.add(_removeAction(peer.id));
@@ -1600,18 +1615,12 @@ class FavoritePeerCard extends BasePeerCard {
       menuItems.add(_unrememberPasswordAction(peer.id));
     }
     menuItems.add(
-      _rmFavAction(
-        peer.id,
-        () async {
-          await bind.mainLoadFavPeers();
-        },
-        onFavoriteChanged: onFavoriteChanged,
-      ),
+      _rmFavAction(peer.id, () async {
+        await bind.mainLoadFavPeers();
+      }, onFavoriteChanged: onFavoriteChanged),
     );
 
-    if (gFFI.userModel.userName.isNotEmpty) {
-      menuItems.add(_addToAb(peer));
-    }
+    menuItems.add(_addToAb(peer));
 
     menuItems.add(MenuEntryDivider());
     menuItems.add(_removeAction(peer.id));
@@ -1673,9 +1682,7 @@ class DiscoveredPeerCard extends BasePeerCard {
       );
     }
 
-    if (gFFI.userModel.userName.isNotEmpty) {
-      menuItems.add(_addToAb(peer));
-    }
+    menuItems.add(_addToAb(peer));
 
     menuItems.add(MenuEntryDivider());
     menuItems.add(_removeAction(peer.id));
@@ -1906,9 +1913,7 @@ class MyGroupPeerCard extends BasePeerCard {
         ),
       );
     }
-    if (gFFI.userModel.userName.isNotEmpty) {
-      menuItems.add(_addToAb(peer));
-    }
+    menuItems.add(_addToAb(peer));
     return menuItems;
   }
 
@@ -1964,7 +1969,11 @@ void _rdpDialog(String id) async {
         );
         if (hasStoredPassword) {
           if (clearPassword.value) {
-            await bind.mainSetPeerOption(id: id, key: 'rdp_password', value: '');
+            await bind.mainSetPeerOption(
+              id: id,
+              key: 'rdp_password',
+              value: '',
+            );
           } else if (passwordVal.isNotEmpty) {
             await bind.mainSetPeerOption(
               id: id,

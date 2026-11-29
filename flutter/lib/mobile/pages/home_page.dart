@@ -272,7 +272,7 @@ class HomePageState extends State<HomePage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w400,
                           letterSpacing: -0.2,
                         ),
                       ),
@@ -519,7 +519,7 @@ class _MobileNavItem extends StatelessWidget {
                             const TextStyle(
                               color: Colors.white,
                               fontSize: 10,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w400,
                             ),
                           ),
                         ),
@@ -537,7 +537,7 @@ class _MobileNavItem extends StatelessWidget {
               style: theme.textTheme.labelSmall?.copyWith(
                 fontSize: 11,
                 color: selected ? activeColor : mutedColor,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                fontWeight: FontWeight.w400,
               ),
             ),
           ],

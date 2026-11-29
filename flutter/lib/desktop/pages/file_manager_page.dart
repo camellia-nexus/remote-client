@@ -312,7 +312,7 @@ class _FileManagerPageState extends State<FileManagerPage>
                       Text(
                         translate('Drop files here to transfer'),
                         style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ],
@@ -413,7 +413,7 @@ class _FileManagerPageState extends State<FileManagerPage>
                         Text(
                           translate('Transfer Queue'),
                           style: theme.textTheme.labelLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -458,7 +458,7 @@ class _FileManagerPageState extends State<FileManagerPage>
                               '${(aggregatePercent * 100).round()}%',
                               style: CamelliaTypography.tabular(
                                 theme.textTheme.labelSmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w400,
                                 ),
                               ),
                             ),
@@ -1068,7 +1068,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
               ),
@@ -1755,7 +1755,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                                                   ?.copyWith(
                                                     fontSize: 13,
                                                     fontWeight: isSelected
-                                                        ? FontWeight.w600
+                                                        ? FontWeight.w400
                                                         : FontWeight.w400,
                                                     color: theme
                                                         .colorScheme
@@ -1855,7 +1855,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.labelMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w400,
                                 ),
                               ),
                             ),
@@ -1906,7 +1906,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                                     translate('This folder is empty'),
                                     style: theme.textTheme.bodyMedium?.copyWith(
                                       color: theme.colorScheme.onSurfaceVariant,
-                                      fontWeight: FontWeight.w500,
+                                      fontWeight: FontWeight.w400,
                                     ),
                                   ),
                                 ],
@@ -2103,7 +2103,7 @@ class _FileManagerViewState extends State<FileManagerView> {
     final headerTextStyle =
         theme.textTheme.labelSmall?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w400,
           letterSpacing: 0.2,
         ) ??
         const TextStyle();

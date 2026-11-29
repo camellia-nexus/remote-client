@@ -112,7 +112,7 @@ class ChatPage extends StatelessWidget implements PageShape {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                   subtitle: Text(
@@ -249,7 +249,7 @@ class _ChatEmptyState extends StatelessWidget {
             Text(
               translate('No messages yet'),
               style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w400,
               ),
             ),
             const SizedBox(height: 4),

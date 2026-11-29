@@ -90,8 +90,7 @@ class GlassSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glass = CamelliaGlassTokens.of(context);
-    final radius =
-        borderRadius ?? BorderRadius.circular(CamelliaRadius.surface);
+    final radius = glass.themeStyle.shape(borderRadius, surface: true);
     final tint = tintColor ?? glass.tintFor(layer);
     final sigma = enableBlur ? (blurSigma ?? glass.blurFor(layer)) : 0.0;
     final shadowColor = elevated ? glass.elevatedShadow : glass.ambientShadow;
@@ -100,14 +99,22 @@ class GlassSurface extends StatelessWidget {
       decoration: BoxDecoration(
         color: tint,
         borderRadius: radius,
+        border: glass.themeStyle.layered
+            ? null
+            : Border.all(
+                color: Theme.of(context).colorScheme.outline,
+                width: strokeWidth,
+              ),
       ),
       child: CustomPaint(
-        foregroundPainter: SpecularEdgePainter(
-          borderRadius: radius,
-          topColor: borderTopColor ?? glass.specularTop,
-          bottomColor: borderBottomColor ?? glass.specularBottom,
-          strokeWidth: strokeWidth,
-        ),
+        foregroundPainter: glass.themeStyle.layered
+            ? SpecularEdgePainter(
+                borderRadius: radius,
+                topColor: borderTopColor ?? glass.specularTop,
+                bottomColor: borderBottomColor ?? glass.specularBottom,
+                strokeWidth: strokeWidth,
+              )
+            : null,
         child: Padding(padding: padding ?? EdgeInsets.zero, child: child),
       ),
     );
@@ -124,7 +131,7 @@ class GlassSurface extends StatelessWidget {
       surfaceBody = ClipRRect(borderRadius: radius, child: surfaceBody);
     }
 
-    if (showShadow) {
+    if (showShadow && glass.themeStyle.layered) {
       surfaceBody = DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: radius,
@@ -189,7 +196,10 @@ class GlassCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final hasHeader =
-        title != null || subtitle != null || leading != null || trailing != null;
+        title != null ||
+        subtitle != null ||
+        leading != null ||
+        trailing != null;
 
     final Widget body;
     if (!hasHeader) {
@@ -248,13 +258,16 @@ class GlassCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (trailing != null) ...[
-                  const SizedBox(width: 8),
-                  trailing!,
-                ],
+                if (trailing != null) ...[const SizedBox(width: 8), trailing!],
               ],
             ),
           ),
+          if (CamelliaGlassTokens.of(context).themeStyle !=
+              CamelliaThemeStyle.luminousSpace)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Divider(height: 1, color: theme.colorScheme.outline),
+            ),
           padding == EdgeInsets.zero
               ? child
               : Padding(padding: padding, child: child),
@@ -335,8 +348,7 @@ class _GlassButtonState extends State<GlassButton> {
     final theme = Theme.of(context);
     final glass = CamelliaGlassTokens.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final radius =
-        widget.borderRadius ?? BorderRadius.circular(CamelliaRadius.control);
+    final radius = glass.themeStyle.shape(widget.borderRadius);
     final reduceMotion = CamelliaMotion.reduceMotion(context);
     final height = widget.minHeight ?? 44.0;
 
@@ -344,18 +356,11 @@ class _GlassButtonState extends State<GlassButton> {
     Color fgColor;
     switch (widget.variant) {
       case GlassButtonVariant.primary:
-        if (glass.themeStyle == CamelliaThemeStyle.obsidianCyber) {
-          bgColor = dark ? const Color(0xFF10B981) : const Color(0xFF059669);
-        } else if (glass.themeStyle == CamelliaThemeStyle.nordicTitanium) {
-          bgColor = dark ? const Color(0xFFF59E0B) : const Color(0xFFB45309);
-        } else {
-          bgColor = theme.colorScheme.primary;
-        }
-        fgColor = Colors.white;
+        bgColor = theme.colorScheme.primary;
+        fgColor = theme.colorScheme.onPrimary;
       case GlassButtonVariant.danger:
-        // Ensure >= 4.7:1 WCAG AA contrast with white ink across all 3 themes.
-        bgColor = dark ? CamelliaColors.statusAlertLight : glass.statusAlert;
-        fgColor = Colors.white;
+        bgColor = theme.colorScheme.error;
+        fgColor = theme.colorScheme.onError;
       case GlassButtonVariant.subtle:
       case GlassButtonVariant.ghost:
         bgColor = _hovered && _enabled
@@ -363,16 +368,10 @@ class _GlassButtonState extends State<GlassButton> {
             : Colors.transparent;
         fgColor = theme.colorScheme.onSurface;
       case GlassButtonVariant.secondary:
-        if (glass.themeStyle == CamelliaThemeStyle.obsidianCyber) {
-          bgColor = dark ? const Color(0xD00D1522) : const Color(0xE0E2E8F0);
-          fgColor = dark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-        } else if (glass.themeStyle == CamelliaThemeStyle.nordicTitanium) {
-          bgColor = dark ? const Color(0xD0202026) : const Color(0xE0EDE9E3);
-          fgColor = dark ? const Color(0xFFFAF7F2) : const Color(0xFF1C1917);
-        } else {
-          bgColor = glass.floatingTint;
-          fgColor = theme.colorScheme.onSurface;
-        }
+        bgColor = glass.themeStyle == CamelliaThemeStyle.editorialPaper
+            ? Colors.transparent
+            : theme.colorScheme.surfaceContainer;
+        fgColor = theme.colorScheme.onSurface;
     }
 
     if (_hovered && _enabled) {
@@ -397,7 +396,7 @@ class _GlassButtonState extends State<GlassButton> {
     }
 
     final opacity = _enabled || widget.loading ? 1.0 : 0.46;
-    final scale = (!_enabled || reduceMotion)
+    final scale = (!_enabled || reduceMotion || !glass.themeStyle.layered)
         ? 1.0
         : _pressed
         ? 0.98
@@ -408,14 +407,14 @@ class _GlassButtonState extends State<GlassButton> {
         widget.variant == GlassButtonVariant.secondary ||
         widget.variant == GlassButtonVariant.danger;
     final Color rimTop = switch (widget.variant) {
-      GlassButtonVariant.primary || GlassButtonVariant.danger =>
-        Colors.white.withValues(alpha: 0.24),
+      GlassButtonVariant.primary ||
+      GlassButtonVariant.danger => Colors.white.withValues(alpha: 0.24),
       GlassButtonVariant.secondary => glass.specularTop,
       _ => Colors.transparent,
     };
     final Color rimBottom = switch (widget.variant) {
-      GlassButtonVariant.primary || GlassButtonVariant.danger =>
-        Colors.black.withValues(alpha: 0.16),
+      GlassButtonVariant.primary ||
+      GlassButtonVariant.danger => Colors.black.withValues(alpha: 0.16),
       GlassButtonVariant.secondary => glass.specularBottom,
       _ => Colors.transparent,
     };
@@ -448,9 +447,7 @@ class _GlassButtonState extends State<GlassButton> {
                 ),
               if (widget.variant == GlassButtonVariant.primary && _enabled)
                 BoxShadow(
-                  color: bgColor.withValues(
-                    alpha: _hovered ? 0.28 : 0.18,
-                  ),
+                  color: bgColor.withValues(alpha: _hovered ? 0.28 : 0.18),
                   blurRadius: _hovered ? 12 : 8,
                   offset: Offset(0, _hovered ? 4 : 2),
                 ),
@@ -479,7 +476,7 @@ class _GlassButtonState extends State<GlassButton> {
                 data: IconThemeData(color: fgColor, size: 18),
                 child: DefaultTextStyle(
                   style: (theme.textTheme.labelLarge ?? const TextStyle())
-                      .copyWith(color: fgColor, fontWeight: FontWeight.w600),
+                      .copyWith(color: fgColor, fontWeight: FontWeight.w400),
                   child: Row(
                     mainAxisSize: widget.expand
                         ? MainAxisSize.max
@@ -542,11 +539,7 @@ class _GlassButtonState extends State<GlassButton> {
         onTapUp: _enabled ? (_) => setState(() => _pressed = false) : null,
         onTapCancel: _enabled ? () => setState(() => _pressed = false) : null,
         onTap: _enabled ? _handleTap : null,
-        child: Semantics(
-          button: true,
-          enabled: _enabled,
-          child: content,
-        ),
+        child: Semantics(button: true, enabled: _enabled, child: content),
       ),
     );
 
@@ -606,7 +599,9 @@ class _GlassIconButtonState extends State<GlassIconButton> {
     final accent =
         widget.accentColor ??
         (dark ? theme.colorScheme.secondary : theme.colorScheme.primary);
-    final radius = BorderRadius.circular(widget.size / 2);
+    final radius = glass.themeStyle.layered
+        ? BorderRadius.circular(widget.size / 2)
+        : BorderRadius.circular(glass.themeStyle.controlRadius);
     final reduceMotion = CamelliaMotion.reduceMotion(context);
 
     final bg = widget.selected
@@ -658,7 +653,7 @@ class _GlassIconButtonState extends State<GlassIconButton> {
               }
             : null,
         child: AnimatedScale(
-          scale: (!_enabled || reduceMotion)
+          scale: (!_enabled || reduceMotion || !glass.themeStyle.layered)
               ? 1.0
               : (_pressed ? 0.94 : 1.0),
           duration: CamelliaMotion.resolve(context, CamelliaMotion.feedback),
@@ -670,12 +665,15 @@ class _GlassIconButtonState extends State<GlassIconButton> {
             decoration: BoxDecoration(
               color: bg,
               borderRadius: radius,
-              boxShadow: (_focused &&
+              boxShadow:
+                  (_focused &&
                       FocusManager.instance.highlightMode ==
                           FocusHighlightMode.traditional)
                   ? [
                       BoxShadow(
-                        color: glass.focusGlow.withValues(alpha: dark ? 0.35 : 0.25),
+                        color: glass.focusGlow.withValues(
+                          alpha: dark ? 0.35 : 0.25,
+                        ),
                         blurRadius: 8,
                         spreadRadius: 0.5,
                       ),
@@ -826,13 +824,15 @@ class TelemetryPill extends StatelessWidget {
       (compact ? theme.textTheme.labelSmall : theme.textTheme.labelMedium)
           ?.copyWith(
             color: theme.colorScheme.onSurface,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w400,
           ),
     );
 
     final pill = GlassSurface(
       layer: CamelliaGlassLayer.floating,
-      borderRadius: BorderRadius.circular(CamelliaRadius.pill),
+      borderRadius: BorderRadius.circular(
+        CamelliaGlassTokens.of(context).themeStyle.controlRadius,
+      ),
       showShadow: false,
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 8 : 11,
@@ -944,7 +944,9 @@ class GlassFloatingTabBar extends StatelessWidget {
           child: GlassSurface(
             layer: CamelliaGlassLayer.modal,
             elevated: true,
-            borderRadius: BorderRadius.circular(CamelliaRadius.pill),
+            borderRadius: BorderRadius.circular(
+              CamelliaGlassTokens.of(context).themeStyle.controlRadius,
+            ),
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
             child: Row(
               mainAxisSize: MainAxisSize.max,
@@ -1009,7 +1011,9 @@ class _FloatingTabButton extends StatelessWidget {
                     alpha: theme.brightness == Brightness.dark ? 0.22 : 0.13,
                   )
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(CamelliaRadius.pill),
+            borderRadius: BorderRadius.circular(
+              CamelliaGlassTokens.of(context).themeStyle.controlRadius,
+            ),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1043,7 +1047,7 @@ class _FloatingTabButton extends StatelessWidget {
                             const TextStyle(
                               color: Colors.white,
                               fontSize: 10,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w400,
                             ),
                           ),
                         ),
@@ -1059,7 +1063,7 @@ class _FloatingTabButton extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: selected ? primary : muted,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ],
@@ -1138,7 +1142,7 @@ Future<T?> showGlassBottomSheet<T>({
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w400,
                                   ),
                                 ),
                               if (subtitle != null) ...[
@@ -1333,8 +1337,7 @@ class _GlassInputState extends State<GlassInput> {
     final accent = dark
         ? theme.colorScheme.secondary
         : theme.colorScheme.primary;
-    final radius =
-        widget.borderRadius ?? BorderRadius.circular(CamelliaRadius.control);
+    final radius = glass.themeStyle.shape(widget.borderRadius);
 
     final baseBg = _hovered && widget.enabled
         ? Color.alphaBlend(glass.hoverOverlay, glass.floatingTint)
@@ -1396,9 +1399,7 @@ class _GlassInputState extends State<GlassInput> {
                 boxShadow: [
                   if (_focused && widget.enabled)
                     BoxShadow(
-                      color: (hasError
-                              ? glass.statusAlert
-                              : glass.focusGlow)
+                      color: (hasError ? glass.statusAlert : glass.focusGlow)
                           .withValues(alpha: dark ? 0.32 : 0.22),
                       blurRadius: 8,
                       spreadRadius: 0.5,
@@ -1451,6 +1452,9 @@ class _GlassInputState extends State<GlassInput> {
                           autofocus: widget.autofocus,
                           obscureText: widget.obscureText,
                           maxLines: widget.maxLines,
+                          textAlignVertical: widget.maxLines == 1
+                              ? TextAlignVertical.center
+                              : TextAlignVertical.top,
                           keyboardType: widget.keyboardType,
                           textInputAction: widget.textInputAction,
                           inputFormatters: widget.inputFormatters,
@@ -1460,7 +1464,7 @@ class _GlassInputState extends State<GlassInput> {
                           cursorColor: accent,
                           decoration: InputDecoration(
                             hintText: widget.hintText,
-                            hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                            hintStyle: textStyle?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant
                                   .withValues(alpha: 0.78),
                             ),
@@ -1472,8 +1476,11 @@ class _GlassInputState extends State<GlassInput> {
                             disabledBorder: InputBorder.none,
                             errorBorder: InputBorder.none,
                             focusedErrorBorder: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(
-                              vertical: 10,
+                            contentPadding: EdgeInsets.symmetric(
+                              vertical: widget.maxLines == 1 ? 0 : 10,
+                            ),
+                            constraints: BoxConstraints(
+                              minHeight: widget.minHeight - 4,
                             ),
                           ),
                         ),
@@ -1515,7 +1522,7 @@ class _GlassInputState extends State<GlassInput> {
               widget.errorText!,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: glass.statusAlert,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w400,
               ),
             ),
           ),
@@ -1546,12 +1553,14 @@ class _GlassInputSlotButton extends StatelessWidget {
         type: MaterialType.transparency,
         child: InkWell(
           onTap: onPressed,
-          borderRadius: BorderRadius.circular(CamelliaRadius.pill),
+          borderRadius: BorderRadius.circular(
+            CamelliaGlassTokens.of(context).themeStyle.controlRadius,
+          ),
           hoverColor: glass.hoverOverlay,
           highlightColor: Colors.transparent,
           splashColor: Colors.transparent,
           splashFactory: NoSplash.splashFactory,
-          focusColor: Colors.transparent,
+          focusColor: glass.focusGlow.withValues(alpha: 0.18),
           child: Padding(
             padding: const EdgeInsets.all(6),
             child: Icon(
@@ -1613,34 +1622,21 @@ class GlassSegmentedControl<T> extends StatelessWidget {
     final glass = CamelliaGlassTokens.of(context);
     final dark = theme.brightness == Brightness.dark;
     final reduceMotion = CamelliaMotion.reduceMotion(context);
-    final trackRadius = BorderRadius.circular(CamelliaRadius.control + 2);
-    final thumbRadius = BorderRadius.circular(CamelliaRadius.control);
-    final controlHeight = height ?? (compact ? 34.0 : 40.0);
+    final trackRadius = BorderRadius.circular(
+      glass.themeStyle.controlRadius + 2,
+    );
+    final thumbRadius = BorderRadius.circular(glass.themeStyle.controlRadius);
+    final controlHeight = math.max(
+      height ?? (compact ? 34.0 : 40.0),
+      MediaQuery.textScalerOf(context).scale(compact ? 11 : 12) * 1.35 + 14,
+    );
     const trackPadding = 3.0;
 
     final trackBg = dark
         ? theme.colorScheme.surfaceContainer.withValues(alpha: 0.78)
         : theme.colorScheme.surfaceContainer.withValues(alpha: 0.90);
-    final thumbBg = switch (glass.themeStyle) {
-      CamelliaThemeStyle.obsidianCyber => dark
-          ? const Color(0xFF142032)
-          : const Color(0xFFE2E8F0),
-      CamelliaThemeStyle.nordicTitanium => dark
-          ? const Color(0xFF2E2C28)
-          : const Color(0xFFEDE9E3),
-      _ => dark
-          ? theme.colorScheme.surfaceContainerHigh
-          : theme.colorScheme.surfaceContainerHighest,
-    };
-    final activeFg = switch (glass.themeStyle) {
-      CamelliaThemeStyle.obsidianCyber => dark
-          ? const Color(0xFF10B981)
-          : const Color(0xFF059669),
-      CamelliaThemeStyle.nordicTitanium => dark
-          ? const Color(0xFFF59E0B)
-          : const Color(0xFFB45309),
-      _ => dark ? theme.colorScheme.onSurface : theme.colorScheme.primary,
-    };
+    final thumbBg = theme.colorScheme.primaryContainer;
+    final activeFg = theme.colorScheme.onPrimaryContainer;
     final inactiveFg = theme.colorScheme.onSurfaceVariant;
 
     final selectedIndex = items
@@ -1651,10 +1647,7 @@ class GlassSegmentedControl<T> extends StatelessWidget {
       final fg = isSelected ? activeFg : inactiveFg;
       final labelStyle =
           (compact ? theme.textTheme.labelSmall : theme.textTheme.labelMedium)
-              ?.copyWith(
-                color: fg,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-              );
+              ?.copyWith(color: fg, fontWeight: FontWeight.w400);
 
       Widget content = AnimatedContainer(
         duration: reduceMotion ? Duration.zero : CamelliaMotion.state,
@@ -1669,7 +1662,9 @@ class GlassSegmentedControl<T> extends StatelessWidget {
                 color: thumbBg,
                 borderRadius: thumbRadius,
                 border: Border.all(
-                  color: glass.specularTop.withValues(alpha: dark ? 0.28 : 0.72),
+                  color: glass.specularTop.withValues(
+                    alpha: dark ? 0.28 : 0.72,
+                  ),
                   width: 0.85,
                 ),
                 boxShadow: [
@@ -1743,7 +1738,10 @@ class GlassSegmentedControl<T> extends StatelessWidget {
           );
         }
 
-        final innerWidth = math.max(0.0, constraints.maxWidth - trackPadding * 2);
+        final innerWidth = math.max(
+          0.0,
+          constraints.maxWidth - trackPadding * 2,
+        );
         final segmentWidth = innerWidth / items.length;
         final innerHeight = controlHeight - trackPadding * 2;
 
@@ -1815,7 +1813,8 @@ class _SegmentLabelRow<T> extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (item.icon != null) Icon(item.icon, size: compact ? 15 : 17, color: fg),
+        if (item.icon != null)
+          Icon(item.icon, size: compact ? 15 : 17, color: fg),
         if (item.icon != null && item.label != null)
           SizedBox(width: compact ? 5 : 6),
         if (item.label != null)
@@ -1880,7 +1879,8 @@ class _GlassSegmentTapTargetState extends State<_GlassSegmentTapTarget> {
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: widget.borderRadius,
-            boxShadow: (_focused &&
+            boxShadow:
+                (_focused &&
                     FocusManager.instance.highlightMode ==
                         FocusHighlightMode.traditional)
                 ? [
@@ -1981,12 +1981,12 @@ class GlassBadge extends StatelessWidget {
         dark ? const Color(0xFFFDA4AF) : const Color(0xFFBE123C),
       GlassBadgeTone.brand =>
         dark ? const Color(0xFFC7D2FE) : theme.colorScheme.primary,
-      GlassBadgeTone.offline || GlassBadgeTone.neutral =>
-        theme.colorScheme.onSurfaceVariant,
+      GlassBadgeTone.offline ||
+      GlassBadgeTone.neutral => theme.colorScheme.onSurfaceVariant,
     };
     final rawStyle =
         (compact ? theme.textTheme.labelSmall : theme.textTheme.labelMedium)
-            ?.copyWith(color: textColor, fontWeight: FontWeight.w600);
+            ?.copyWith(color: textColor, fontWeight: FontWeight.w400);
     final textStyle = tabularNums
         ? CamelliaTypography.tabular(rawStyle)
         : rawStyle;
@@ -1994,14 +1994,13 @@ class GlassBadge extends StatelessWidget {
     final badge = DecoratedBox(
       decoration: BoxDecoration(
         color: bg,
-        borderRadius:
-            borderRadius ?? BorderRadius.circular(CamelliaRadius.control),
+        borderRadius: glass.themeStyle.shape(borderRadius),
         border: Border.all(color: borderColor, width: 0.75),
       ),
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: compact ? 8 : 10,
-          vertical: compact ? 3 : 5,
+          vertical: compact ? 6 : 7,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -2064,7 +2063,8 @@ class _PulsingStatusDotState extends State<_PulsingStatusDot>
     with SingleTickerProviderStateMixin {
   AnimationController? _controller;
 
-  bool get _shouldPulse => widget.pulse && !CamelliaMotion.reduceMotion(context);
+  bool get _shouldPulse =>
+      widget.pulse && !CamelliaMotion.reduceMotion(context);
 
   void _syncPulse() {
     if (_shouldPulse) {
@@ -2106,10 +2106,7 @@ class _PulsingStatusDotState extends State<_PulsingStatusDot>
         color: widget.color,
         shape: BoxShape.circle,
         boxShadow: [
-          BoxShadow(
-            color: widget.color.withValues(alpha: 0.45),
-            blurRadius: 5,
-          ),
+          BoxShadow(color: widget.color.withValues(alpha: 0.45), blurRadius: 5),
         ],
       ),
     );
@@ -2203,12 +2200,7 @@ class GlassModalShell extends StatelessWidget {
     final resolvedContentPadding =
         contentPadding ??
         padding ??
-        EdgeInsets.fromLTRB(
-          24,
-          hasTitle ? 6 : 22,
-          24,
-          hasActions ? 16 : 22,
-        );
+        EdgeInsets.fromLTRB(24, hasTitle ? 6 : 22, 24, hasActions ? 16 : 22);
     final resolvedActionsPadding =
         actionsPadding ?? const EdgeInsets.fromLTRB(24, 6, 24, 20);
 
@@ -2243,7 +2235,7 @@ class GlassModalShell extends StatelessWidget {
                           theme.textTheme.titleLarge ??
                           const TextStyle(
                             fontSize: 20,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w400,
                           ),
                       child: title!,
                     ),
@@ -2470,36 +2462,125 @@ abstract final class CamelliaIcons {
   }
 
   static const Set<String> _imageExts = {
-    'png', 'jpg', 'jpeg', 'webp', 'svg', 'gif', 'heic', 'heif', 'bmp', 'ico',
-    'tiff', 'tif', 'avif',
+    'png',
+    'jpg',
+    'jpeg',
+    'webp',
+    'svg',
+    'gif',
+    'heic',
+    'heif',
+    'bmp',
+    'ico',
+    'tiff',
+    'tif',
+    'avif',
   };
   static const Set<String> _videoExts = {
-    'mp4', 'mov', 'mkv', 'avi', 'webm', 'm4v', 'flv', 'wmv', '3gp',
+    'mp4',
+    'mov',
+    'mkv',
+    'avi',
+    'webm',
+    'm4v',
+    'flv',
+    'wmv',
+    '3gp',
   };
   static const Set<String> _audioExts = {
-    'mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg', 'opus', 'wma',
+    'mp3',
+    'wav',
+    'flac',
+    'aac',
+    'm4a',
+    'ogg',
+    'opus',
+    'wma',
   };
   static const Set<String> _archiveExts = {
-    'zip', 'tar', 'gz', 'tgz', 'bz2', '7z', 'rar', 'xz', 'zst',
+    'zip',
+    'tar',
+    'gz',
+    'tgz',
+    'bz2',
+    '7z',
+    'rar',
+    'xz',
+    'zst',
   };
   static const Set<String> _codeExts = {
-    'dart', 'rs', 'py', 'js', 'ts', 'jsx', 'tsx', 'json', 'yaml', 'yml',
-    'toml', 'xml', 'md', 'html', 'htm', 'css', 'scss', 'c', 'h', 'cpp', 'cc',
-    'hpp', 'go', 'java', 'kt', 'swift', 'sh', 'bash', 'zsh', 'sql', 'rb',
-    'php', 'lua', 'zig', 'gradle', 'cmake',
+    'dart',
+    'rs',
+    'py',
+    'js',
+    'ts',
+    'jsx',
+    'tsx',
+    'json',
+    'yaml',
+    'yml',
+    'toml',
+    'xml',
+    'md',
+    'html',
+    'htm',
+    'css',
+    'scss',
+    'c',
+    'h',
+    'cpp',
+    'cc',
+    'hpp',
+    'go',
+    'java',
+    'kt',
+    'swift',
+    'sh',
+    'bash',
+    'zsh',
+    'sql',
+    'rb',
+    'php',
+    'lua',
+    'zig',
+    'gradle',
+    'cmake',
   };
   static const Set<String> _documentExts = {
-    'doc', 'docx', 'txt', 'rtf', 'odt', 'pages', 'log',
+    'doc',
+    'docx',
+    'txt',
+    'rtf',
+    'odt',
+    'pages',
+    'log',
   };
   static const Set<String> _spreadsheetExts = {
-    'xls', 'xlsx', 'csv', 'tsv', 'ods', 'numbers',
+    'xls',
+    'xlsx',
+    'csv',
+    'tsv',
+    'ods',
+    'numbers',
   };
-  static const Set<String> _presentationExts = {
-    'ppt', 'pptx', 'key', 'odp',
-  };
+  static const Set<String> _presentationExts = {'ppt', 'pptx', 'key', 'odp'};
   static const Set<String> _executableExts = {
-    'exe', 'msi', 'dmg', 'pkg', 'appimage', 'deb', 'rpm', 'apk', 'ipa', 'bin',
-    'bat', 'cmd', 'ps1', 'so', 'dll', 'dylib',
+    'exe',
+    'msi',
+    'dmg',
+    'pkg',
+    'appimage',
+    'deb',
+    'rpm',
+    'apk',
+    'ipa',
+    'bin',
+    'bat',
+    'cmd',
+    'ps1',
+    'so',
+    'dll',
+    'dylib',
   };
 
   static IconData fileTypeIcon(
@@ -2712,12 +2793,7 @@ class _KeyboardLayoutPainter extends CustomPainter {
         ..lineTo(rightEdge - rad, y0)
         ..quadraticBezierTo(rightEdge, y0, rightEdge, y0 + rad)
         ..lineTo(rightEdge, y1 + rowH - rad)
-        ..quadraticBezierTo(
-          rightEdge,
-          y1 + rowH,
-          rightEdge - rad,
-          y1 + rowH,
-        )
+        ..quadraticBezierTo(rightEdge, y1 + rowH, rightEdge - rad, y1 + rowH)
         ..lineTo(enterLowerLeft + rad, y1 + rowH)
         ..quadraticBezierTo(
           enterLowerLeft,

@@ -227,50 +227,16 @@ class ColorThemeExtension extends ThemeExtension<ColorThemeExtension> {
     Brightness brightness, {
     bool oledMidnight = false,
   }) {
-    if (oledMidnight) {
-      return midnight;
-    }
-    final isDark = brightness == Brightness.dark;
-    switch (style) {
-      case CamelliaThemeStyle.obsidianCyber:
-        return ColorThemeExtension(
-          border: isDark ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1),
-          border2: isDark ? const Color(0xFF334155) : const Color(0xFF94A3B8),
-          border3: (isDark ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1))
-              .withValues(alpha: 0.7),
-          highlight: isDark ? const Color(0xFF080D15) : const Color(0xFFE2E8F0),
-          drag_indicator: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-          shadow: Colors.black,
-          errorBannerBg: isDark
-              ? CamelliaColors.darkErrorBanner
-              : CamelliaColors.lightErrorBanner,
-          me: isDark ? const Color(0xFF10B981) : const Color(0xFF059669),
-          toastBg: (isDark ? const Color(0xFF141F30) : const Color(0xFFF8FAFC))
-              .withValues(alpha: 0.90),
-          toastText: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
-          divider: isDark ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1),
-        );
-      case CamelliaThemeStyle.nordicTitanium:
-        return ColorThemeExtension(
-          border: isDark ? const Color(0xFF383840) : const Color(0xFFD4D4D8),
-          border2: isDark ? const Color(0xFF4B4B54) : const Color(0xFFA1A1AA),
-          border3: (isDark ? const Color(0xFF383840) : const Color(0xFFD4D4D8))
-              .withValues(alpha: 0.7),
-          highlight: isDark ? const Color(0xFF1B1B1E) : const Color(0xFFEAEBED),
-          drag_indicator: isDark ? const Color(0xFFA8A29E) : const Color(0xFF78716C),
-          shadow: Colors.black,
-          errorBannerBg: isDark
-              ? CamelliaColors.darkErrorBanner
-              : CamelliaColors.lightErrorBanner,
-          me: isDark ? const Color(0xFFF59E0B) : const Color(0xFFD97706),
-          toastBg: (isDark ? const Color(0xFF2A2A30) : const Color(0xFFFAF9F6))
-              .withValues(alpha: 0.90),
-          toastText: isDark ? const Color(0xFFF5F5F7) : const Color(0xFF1C1917),
-          divider: isDark ? const Color(0xFF383840) : const Color(0xFFD4D4D8),
-        );
-      case CamelliaThemeStyle.auroraFrost:
-        return isDark ? dark : light;
-    }
+    final theme = CamelliaTheme.build(brightness: brightness, desktopDensity: true,
+      oledMidnight: oledMidnight, themeStyle: style);
+    final scheme = theme.colorScheme;
+    return ColorThemeExtension(
+      border: scheme.outline, border2: scheme.onSurfaceVariant, border3: scheme.outlineVariant,
+      highlight: scheme.surfaceContainer, drag_indicator: scheme.onSurfaceVariant,
+      shadow: Colors.black, errorBannerBg: scheme.errorContainer,
+      me: scheme.primary, toastBg: scheme.surfaceContainerHighest,
+      toastText: scheme.onSurface, divider: scheme.outline,
+    );
   }
 
   @override
@@ -440,70 +406,21 @@ class AppDesignTokens extends ThemeExtension<AppDesignTokens> {
     Brightness brightness, {
     bool oledMidnight = false,
   }) {
-    if (oledMidnight) {
-      return midnight;
-    }
-    final isDark = brightness == Brightness.dark;
-    switch (style) {
-      case CamelliaThemeStyle.obsidianCyber:
-        return AppDesignTokens(
-          page: isDark ? const Color(0xFF05080E) : const Color(0xFFF1F5F9),
-          surface: isDark ? const Color(0xFF0D1522) : Colors.white,
-          surfaceContainer:
-              isDark ? const Color(0xFF080D15) : const Color(0xFFE2E8F0),
-          surfaceElevated:
-              isDark ? const Color(0xFF141F30) : const Color(0xFFF8FAFC),
-          border: isDark ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1),
-          muted: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-          accentContainer:
-              isDark ? const Color(0xFF064E3B) : const Color(0xFFD1FAE5),
-          secondary:
-              isDark ? const Color(0xFF06B6D4) : const Color(0xFF0284C7),
-          success: const Color(0xFF10B981),
-          warning: const Color(0xFFF59E0B),
-          danger: const Color(0xFFEF4444),
-          info: const Color(0xFF06B6D4),
-          focusRing: isDark ? const Color(0xFF10B981) : const Color(0xFF059669),
-          radiusSmall: CamelliaRadius.control,
-          radiusMedium: CamelliaRadius.surface,
-          controlHeight: 44,
-          touchTarget: 48,
-          shadow: isDark ? CamelliaColors.shadowDark : CamelliaColors.shadowLight,
-          shadowStrong: isDark
-              ? CamelliaColors.shadowDarkStrong
-              : CamelliaColors.shadowLightStrong,
-        );
-      case CamelliaThemeStyle.nordicTitanium:
-        return AppDesignTokens(
-          page: isDark ? const Color(0xFF161618) : const Color(0xFFF4F4F6),
-          surface: isDark ? const Color(0xFF202024) : Colors.white,
-          surfaceContainer:
-              isDark ? const Color(0xFF1B1B1E) : const Color(0xFFEAEBED),
-          surfaceElevated:
-              isDark ? const Color(0xFF2A2A30) : const Color(0xFFFAF9F6),
-          border: isDark ? const Color(0xFF383840) : const Color(0xFFD4D4D8),
-          muted: isDark ? const Color(0xFFA8A29E) : const Color(0xFF78716C),
-          accentContainer:
-              isDark ? const Color(0xFF451A03) : const Color(0xFFFEF3C7),
-          secondary:
-              isDark ? const Color(0xFFE2E8F0) : const Color(0xFFD97706),
-          success: const Color(0xFF10B981),
-          warning: const Color(0xFFF59E0B),
-          danger: const Color(0xFFEF4444),
-          info: const Color(0xFFD97706),
-          focusRing: isDark ? const Color(0xFFF59E0B) : const Color(0xFFD97706),
-          radiusSmall: CamelliaRadius.control,
-          radiusMedium: CamelliaRadius.surface,
-          controlHeight: 44,
-          touchTarget: 48,
-          shadow: isDark ? CamelliaColors.shadowDark : CamelliaColors.shadowLight,
-          shadowStrong: isDark
-              ? CamelliaColors.shadowDarkStrong
-              : CamelliaColors.shadowLightStrong,
-        );
-      case CamelliaThemeStyle.auroraFrost:
-        return isDark ? dark : light;
-    }
+    final theme = CamelliaTheme.build(brightness: brightness, desktopDensity: true,
+      oledMidnight: oledMidnight, themeStyle: style);
+    final scheme = theme.colorScheme;
+    final glass = theme.extension<CamelliaGlassTokens>()!;
+    return AppDesignTokens(
+      page: theme.scaffoldBackgroundColor, surface: scheme.surface,
+      surfaceContainer: scheme.surfaceContainer, surfaceElevated: scheme.surfaceContainerHighest,
+      border: scheme.outline, muted: scheme.onSurfaceVariant,
+      accentContainer: scheme.primaryContainer, secondary: scheme.secondary,
+      success: glass.statusOnline, warning: glass.statusHighLatency,
+      danger: scheme.error, info: glass.statusConnecting, focusRing: scheme.primary,
+      radiusSmall: style.controlRadius, radiusMedium: style.surfaceRadius,
+      controlHeight: 44, touchTarget: 48,
+      shadow: glass.ambientShadow, shadowStrong: glass.elevatedShadow,
+    );
   }
 
   @override
@@ -763,7 +680,7 @@ class MyTheme {
   }
 
   static final ValueNotifier<CamelliaThemeStyle> themeStyleNotifier =
-      ValueNotifier<CamelliaThemeStyle>(CamelliaThemeStyle.auroraFrost);
+      ValueNotifier<CamelliaThemeStyle>(CamelliaThemeStyle.luminousSpace);
 
   static CamelliaThemeStyle getThemeStyle() {
     if (!_themeHydrated) {
@@ -803,7 +720,6 @@ class MyTheme {
     fontFamily: _fontFamily,
     extensions: <ThemeExtension<dynamic>>[
       ColorThemeExtension.resolve(getThemeStyle(), Brightness.light),
-      TabbarTheme.light,
       AppDesignTokens.resolve(getThemeStyle(), Brightness.light),
     ],
   );
@@ -815,7 +731,6 @@ class MyTheme {
     fontFamily: _fontFamily,
     extensions: <ThemeExtension<dynamic>>[
       ColorThemeExtension.resolve(getThemeStyle(), Brightness.dark),
-      TabbarTheme.dark,
       AppDesignTokens.resolve(getThemeStyle(), Brightness.dark),
     ],
   );
@@ -832,7 +747,6 @@ class MyTheme {
         Brightness.dark,
         oledMidnight: true,
       ),
-      midnightTabbarTheme,
       AppDesignTokens.resolve(
         getThemeStyle(),
         Brightness.dark,
@@ -1161,7 +1075,7 @@ class AppSectionHeader extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontSize: 17,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
               if (subtitle != null) ...[
@@ -1246,7 +1160,7 @@ class AppStatusPill extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w400,
                 color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
@@ -2044,7 +1958,7 @@ class ModernToastPill extends StatelessWidget {
                             .textTheme
                             .bodyMedium
                             ?.copyWith(
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w400,
                               color: Theme.of(context).colorScheme.onSurface,
                               decoration: TextDecoration.none,
                             ),
@@ -2341,7 +2255,7 @@ class _HandshakeLoadingCardState extends State<_HandshakeLoadingCard>
           widget.translatedText,
           textAlign: TextAlign.center,
           style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w400,
             color: theme.colorScheme.onSurface,
           ),
         ),
@@ -2441,7 +2355,7 @@ class _HandshakePhaseChip extends StatelessWidget {
               color: (completed || active)
                   ? theme.colorScheme.onSurface
                   : theme.colorScheme.onSurfaceVariant,
-              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              fontWeight: FontWeight.w400,
             ),
           ),
         ],
@@ -3039,7 +2953,7 @@ Widget msgboxContent(String type, String title, String text) {
                     child: Text(
                       translate(title),
                       style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w400,
                         letterSpacing: -0.2,
                       ),
                     ),
@@ -3067,7 +2981,7 @@ void msgBoxCommon(
         builder: (context) => Text(
           translate(title),
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w400,
                 letterSpacing: -0.2,
               ),
         ),
@@ -5158,7 +5072,7 @@ Widget unreadMessageCountBuilder(
               TextStyle(
                 color: Colors.white,
                 fontSize: fontSize ?? 10,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w400,
               ),
             ),
           ),
@@ -5228,7 +5142,7 @@ Widget buildErrorBanner(
                     message,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurface,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
@@ -5247,7 +5161,7 @@ Widget buildErrorBanner(
                     translate('Retry'),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: alertColor,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
@@ -5754,7 +5668,7 @@ class ComboBox extends StatelessWidget {
               borderRadius: BorderRadius.circular(CamelliaRadius.control),
               style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
                 color: fgColor,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w400,
               ),
               icon: Padding(
                 padding: const EdgeInsets.only(right: 12),
@@ -5879,7 +5793,7 @@ Widget _buildPresetPasswordWarning() {
                     translate("Security Alert"),
                     style: theme.textTheme.titleSmall?.copyWith(
                       color: warningColor,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                   const SizedBox(height: 3),

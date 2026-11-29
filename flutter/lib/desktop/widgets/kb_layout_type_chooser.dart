@@ -130,8 +130,8 @@ class _KBOptionCardState extends State<_KBOptionCard> {
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.labelLarge?.copyWith(
                           fontWeight: selected
-                              ? FontWeight.w700
-                              : FontWeight.w600,
+                              ? FontWeight.w400
+                              : FontWeight.w400,
                           color: selected
                               ? accent
                               : theme.colorScheme.onSurface,

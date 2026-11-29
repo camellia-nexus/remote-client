@@ -130,7 +130,7 @@ class _FirstRunWizardDialogState extends State<FirstRunWizardDialog> {
                 Text(
                   translate('Welcome to Camellia Remote'),
                   style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w400,
                     letterSpacing: -0.2,
                   ),
                 ),
@@ -169,7 +169,7 @@ class _FirstRunWizardDialogState extends State<FirstRunWizardDialog> {
                     Text(
                       translate('Network Status'),
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     GlassBadge(
@@ -277,7 +277,7 @@ class _FeatureCard extends StatelessWidget {
                 Text(
                   title,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
                 const SizedBox(height: 2),

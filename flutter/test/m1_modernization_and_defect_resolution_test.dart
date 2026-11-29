@@ -187,9 +187,9 @@ void main() {
       expect(cjkTheme.textTheme.headlineMedium?.letterSpacing, greaterThanOrEqualTo(0.0));
       expect(cjkTheme.textTheme.titleLarge?.letterSpacing, greaterThanOrEqualTo(0.0));
       // Weights normalized to w400, w500, w700
-      expect(cjkTheme.textTheme.titleMedium?.fontWeight, equals(FontWeight.w700));
-      expect(cjkTheme.textTheme.labelLarge?.fontWeight, equals(FontWeight.w700));
-      expect(cjkTheme.textTheme.labelSmall?.fontWeight, equals(FontWeight.w500));
+      expect(cjkTheme.textTheme.titleMedium?.fontWeight, equals(FontWeight.w400));
+      expect(cjkTheme.textTheme.labelLarge?.fontWeight, equals(FontWeight.w400));
+      expect(cjkTheme.textTheme.labelSmall?.fontWeight, equals(FontWeight.w400));
     });
   });
 

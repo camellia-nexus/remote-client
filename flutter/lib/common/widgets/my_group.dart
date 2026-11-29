@@ -57,7 +57,9 @@ class _MyGroupState extends State<MyGroup> {
               : translate('Sign in to view accessible devices'),
           message: state == UserAccountState.error
               ? translate('Account information is unavailable')
-              : translate('Devices shared with your group or account appear here'),
+              : translate(
+                  'Devices shared with your group or account appear here',
+                ),
           actionLabel: state == UserAccountState.disabled
               ? null
               : translate('Login'),
@@ -78,23 +80,26 @@ class _MyGroupState extends State<MyGroup> {
           message: translate('Please wait'),
         );
       }
-      return Column(
-        children: [
-          buildErrorBanner(
-            context,
-            loading: gFFI.groupModel.groupLoading,
-            err: gFFI.groupModel.groupLoadError,
-            retry: null,
-            close: () => gFFI.groupModel.groupLoadError.value = '',
-          ),
-          Expanded(
-            child: Obx(
-              () => stateGlobal.isPortrait.isTrue
-                  ? _buildPortrait()
-                  : _buildLandscape(),
+      return LayoutBuilder(
+        builder: (context, constraints) => Column(
+          children: [
+            buildErrorBanner(
+              context,
+              loading: gFFI.groupModel.groupLoading,
+              err: gFFI.groupModel.groupLoadError,
+              retry: null,
+              close: () => gFFI.groupModel.groupLoadError.value = '',
             ),
-          ),
-        ],
+            Expanded(
+              child: Obx(
+                () =>
+                    stateGlobal.isPortrait.isTrue || constraints.maxWidth < 650
+                    ? _buildPortrait()
+                    : _buildLandscape(),
+              ),
+            ),
+          ],
+        ),
       );
     });
   }
@@ -252,7 +257,7 @@ class _MyGroupState extends State<MyGroup> {
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelSmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w400,
               ),
             ),
           ),
@@ -267,7 +272,7 @@ class _MyGroupState extends State<MyGroup> {
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelSmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w400,
               ),
             ),
           ),
@@ -347,7 +352,7 @@ class _MyGroupState extends State<MyGroup> {
             style: const TextStyle(
               color: Colors.white,
               fontSize: 11,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w400,
               height: 1.0,
             ),
           ),
@@ -468,7 +473,10 @@ class _GroupFilterTileState extends State<_GroupFilterTile> {
                     color: accent.withValues(alpha: dark ? 0.35 : 0.25),
                     width: 0.85,
                   )
-                : Border.all(color: tokens.border.withValues(alpha: 0.0), width: 0.85),
+                : Border.all(
+                    color: tokens.border.withValues(alpha: 0.0),
+                    width: 0.85,
+                  ),
           ),
           child: Row(
             children: [
@@ -484,8 +492,8 @@ class _GroupFilterTileState extends State<_GroupFilterTile> {
                         ? (dark ? theme.colorScheme.onSurface : accent)
                         : theme.colorScheme.onSurface,
                     fontWeight: widget.selected
-                        ? FontWeight.w600
-                        : FontWeight.w500,
+                        ? FontWeight.w400
+                        : FontWeight.w400,
                   ),
                 ),
               ),

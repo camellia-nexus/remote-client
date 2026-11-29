@@ -17,17 +17,7 @@ import 'dragable_divider.dart';
 /// Theme-aware active brand accent guaranteeing WCAG AA+ contrast across
 /// Light, Dark, and OLED Midnight across all three Camellia theme styles.
 Color _shellActiveAccent(BuildContext context) {
-  final theme = Theme.of(context);
-  final glass = CamelliaGlassTokens.of(context);
-  final style = glass.themeStyle != CamelliaThemeStyle.auroraFrost
-      ? glass.themeStyle
-      : MyTheme.themeStyleNotifier.value;
-  if (style == CamelliaThemeStyle.auroraFrost) {
-    return theme.brightness == Brightness.dark
-        ? CamelliaColors.indigoDark
-        : CamelliaColors.indigo;
-  }
-  return theme.colorScheme.primary;
+  return Theme.of(context).colorScheme.primary;
 }
 
 /// Navigation destinations available in the Camellia Remote desktop shell.
@@ -365,7 +355,8 @@ class CamelliaDesktopShellState extends State<CamelliaDesktopShell> {
         final collapsed = baseCollapsed && !_hoverExpanded;
         final effectiveWidth = collapsed ? widget.railWidth : _sidebarWidth;
 
-        final visibleDestinations = widget.destinations ??
+        final visibleDestinations =
+            widget.destinations ??
             ((widget.devicesBuilder != null ||
                     widget.addressBookBuilder != null)
                 ? DesktopNavDestination.values
@@ -388,7 +379,10 @@ class CamelliaDesktopShellState extends State<CamelliaDesktopShell> {
                   RepaintBoundary(
                     child: AnimatedContainer(
                       key: const ValueKey('desktop-nav-sidebar'),
-                      duration: CamelliaMotion.resolve(context, CamelliaMotion.state),
+                      duration: CamelliaMotion.resolve(
+                        context,
+                        CamelliaMotion.state,
+                      ),
                       curve: CamelliaMotion.springSnappy,
                       width: effectiveWidth,
                       clipBehavior: Clip.antiAlias,
@@ -411,17 +405,22 @@ class CamelliaDesktopShellState extends State<CamelliaDesktopShell> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 _buildSidebarHeader(context, renderCollapsed),
-                                _buildCommandPaletteTrigger(context, renderCollapsed),
+                                _buildCommandPaletteTrigger(
+                                  context,
+                                  renderCollapsed,
+                                ),
                                 const SizedBox(height: 8),
                                 // Destination list
                                 Expanded(
                                   child: ListView(
-                                    padding: const EdgeInsets.symmetric(vertical: 2),
-                                    children: visibleDestinations.map((
-                                      dest,
-                                    ) {
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 2,
+                                    ),
+                                    children: visibleDestinations.map((dest) {
                                       return _DesktopNavItem(
-                                        key: ValueKey('desktop-nav-${dest.name}'),
+                                        key: ValueKey(
+                                          'desktop-nav-${dest.name}',
+                                        ),
                                         destination: dest,
                                         isSelected: dest == activeDestination,
                                         isCollapsed: renderCollapsed,
@@ -447,7 +446,9 @@ class CamelliaDesktopShellState extends State<CamelliaDesktopShell> {
                       thickness: 0.85,
                       padding: const EdgeInsets.symmetric(horizontal: 3.575),
                       color: tokens.border,
-                      activeColor: _shellActiveAccent(context).withValues(alpha: 0.82),
+                      activeColor: _shellActiveAccent(
+                        context,
+                      ).withValues(alpha: 0.82),
                       onDragStart: _onDividerDragStart,
                       onDragEnd: _onDividerDragEnd,
                       onEnter: _onDividerEnter,
@@ -551,7 +552,7 @@ class CamelliaDesktopShellState extends State<CamelliaDesktopShell> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w400,
                   letterSpacing: -0.2,
                 ),
               ),
@@ -628,10 +629,15 @@ class CamelliaDesktopShellState extends State<CamelliaDesktopShell> {
         children: [
           Row(
             children: [
-              Expanded(
-                child: widget.statusWidget != null
-                    ? widget.statusWidget!
-                    : const _DefaultStatusPill(),
+              Flexible(
+                fit: FlexFit.loose,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 176),
+                  child: Tooltip(
+                    message: translate('Status'),
+                    child: widget.statusWidget ?? const _DefaultStatusPill(),
+                  ),
+                ),
               ),
               if (widget.warningWidget != null) ...[
                 const SizedBox(width: 6),
@@ -705,7 +711,7 @@ class CamelliaDesktopShellState extends State<CamelliaDesktopShell> {
           Text(
             title,
             style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w400,
             ),
           ),
           const SizedBox(height: 6),
@@ -749,7 +755,7 @@ class _CommandPaletteTriggerPillState
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final glass = widget.glass;
-    final radius = BorderRadius.circular(CamelliaRadius.control);
+    final radius = BorderRadius.circular(glass.themeStyle.controlRadius);
     final reduceMotion = CamelliaMotion.reduceMotion(context);
 
     final bg = _hovered
@@ -791,7 +797,8 @@ class _CommandPaletteTriggerPillState
             decoration: BoxDecoration(
               color: bg,
               borderRadius: radius,
-              boxShadow: (_focused &&
+              boxShadow:
+                  (_focused &&
                       FocusManager.instance.highlightMode ==
                           FocusHighlightMode.traditional)
                   ? [
@@ -898,24 +905,15 @@ class _DesktopNavItemState extends State<_DesktopNavItem> {
     final scheme = theme.colorScheme;
     final glass = CamelliaGlassTokens.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final themeStyle = glass.themeStyle != CamelliaThemeStyle.auroraFrost
-        ? glass.themeStyle
-        : MyTheme.themeStyleNotifier.value;
     final accent = _shellActiveAccent(context);
     final isSelected = widget.isSelected;
     final isCollapsed = widget.isCollapsed;
     final reduceMotion = CamelliaMotion.reduceMotion(context);
-    final radius = BorderRadius.circular(CamelliaRadius.control);
+    final radius = BorderRadius.circular(glass.themeStyle.controlRadius);
 
     final Color backgroundColor;
     if (isSelected) {
-      if (themeStyle == CamelliaThemeStyle.auroraFrost) {
-        backgroundColor = dark
-            ? CamelliaColors.indigoDark.withValues(alpha: 0.20)
-            : CamelliaColors.indigo.withValues(alpha: 0.12);
-      } else {
-        backgroundColor = scheme.primary.withValues(alpha: 0.14);
-      }
+      backgroundColor = scheme.primary.withValues(alpha: dark ? 0.20 : 0.12);
     } else if (_hovered) {
       backgroundColor = glass.hoverOverlay;
     } else {
@@ -932,8 +930,7 @@ class _DesktopNavItemState extends State<_DesktopNavItem> {
 
     final List<BoxShadow> shadows = [
       if (_focused &&
-          FocusManager.instance.highlightMode ==
-              FocusHighlightMode.traditional)
+          FocusManager.instance.highlightMode == FocusHighlightMode.traditional)
         BoxShadow(
           color: glass.focusGlow.withValues(alpha: 0.30),
           blurRadius: 8,
@@ -1069,8 +1066,8 @@ class _DesktopNavItemState extends State<_DesktopNavItem> {
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: isSelected ? accent : scheme.onSurface,
                       fontWeight: isSelected
-                          ? FontWeight.w600
-                          : FontWeight.w500,
+                          ? FontWeight.w400
+                          : FontWeight.w400,
                     ),
                   ),
                 ),
@@ -1203,7 +1200,7 @@ class _DefaultStatusPill extends StatelessWidget {
                   translate('Ready'),
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w400,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1454,8 +1451,8 @@ class _CamelliaCommandPaletteDialogState
     }
 
     // Score and rank matching peers
-    final normalizedQuery = strippedId.isNotEmpty &&
-            RegExp(r'^\d+$').hasMatch(strippedId)
+    final normalizedQuery =
+        strippedId.isNotEmpty && RegExp(r'^\d+$').hasMatch(strippedId)
         ? strippedId
         : rawQuery;
     final scoredPeers = <(int, _CommandEntry)>[];
@@ -1524,7 +1521,8 @@ class _CamelliaCommandPaletteDialogState
         const SingleActivator(LogicalKeyboardKey.arrowUp): () {
           if (entries.isNotEmpty) {
             setState(() {
-              _selectedIndex = (safeIndex - 1 + entries.length) % entries.length;
+              _selectedIndex =
+                  (safeIndex - 1 + entries.length) % entries.length;
             });
           }
         },
@@ -1624,8 +1622,8 @@ class _CamelliaCommandPaletteDialogState
                             final titleStyle = theme.textTheme.bodyMedium
                                 ?.copyWith(
                                   fontWeight: active
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
+                                      ? FontWeight.w400
+                                      : FontWeight.w400,
                                 );
                             return Material(
                               color: active
