@@ -42,14 +42,33 @@ class ReleaseAuthorizationTests(unittest.TestCase):
             ],
         }
 
-    def authorize(self, ref="refs/tags/v1.0.1"):
+    def authorize(self, ref="refs/tags/v1.0.1", *, verify_ci=True, verify_tag_alignment=True, tag="v1.0.1"):
         with patch.object(MODULE, "api", side_effect=lambda path, **kwargs: self.responses[path]):
-            return MODULE.authorize(REPO, SHA, "v1.0.1", ref)
+            return MODULE.authorize(
+                REPO,
+                SHA,
+                tag,
+                ref,
+                verify_ci=verify_ci,
+                verify_tag_alignment=verify_tag_alignment,
+                canonical_tag="v1.0.1",
+            )
+
+    def test_ci_is_not_a_publication_prerequisite_by_default(self):
+        with patch.object(MODULE, "api") as api:
+            self.assertIsNone(MODULE.authorize(REPO, SHA, "v1.0.1", "refs/heads/main"))
+            api.assert_not_called()
+
+    def test_opted_in_cancelled_ci_has_an_actionable_error(self):
+        run = self.responses[f"repos/{REPO}/actions/workflows/ci.yml/runs?head_sha={SHA}&per_page=100"][0]["workflow_runs"][0]
+        run["conclusion"] = "cancelled"
+        with self.assertRaisesRegex(ValueError, "latest CI is cancelled.*disable verify_ci"):
+            self.authorize()
 
     def test_exact_reviewed_successful_source_is_accepted(self):
         self.assertEqual(self.authorize(), 1)
 
-    def test_branch_dispatch_is_rejected(self):
+    def test_strict_policy_rejects_branch_dispatch(self):
         with self.assertRaises(ValueError):
             self.authorize("refs/heads/main")
 
@@ -65,10 +84,18 @@ class ReleaseAuthorizationTests(unittest.TestCase):
                     self.authorize()
                 self.responses[path] = original
 
-    def test_existing_release_on_later_page_is_rejected(self):
+    def test_existing_release_does_not_block_a_rebuild(self):
         self.responses[f"repos/{REPO}/releases?per_page=100"] = [[], [{"tag_name": "v1.0.1", "draft": True}]]
-        with self.assertRaises(ValueError):
-            self.authorize()
+        self.assertEqual(self.authorize(), 1)
+
+    def test_relaxed_policy_accepts_branch_and_unaligned_tag(self):
+        self.responses[f"repos/{REPO}/commits/v1.0.1"] = {"sha": "c" * 40}
+        self.assertEqual(self.authorize("refs/heads/main", verify_tag_alignment=False), 1)
+        self.assertEqual(self.authorize("refs/tags/v2.0.0", verify_tag_alignment=False, tag="v2.0.0"), 1)
+
+    def test_strict_policy_rejects_version_mismatch(self):
+        with self.assertRaisesRegex(ValueError, "component version"):
+            self.authorize("refs/tags/v2.0.0", tag="v2.0.0")
 
     def test_ci_must_match_exact_default_branch_source_and_event(self):
         run = self.responses[f"repos/{REPO}/actions/workflows/ci.yml/runs?head_sha={SHA}&per_page=100"][0][

@@ -57,10 +57,10 @@ Useful component paths:
 - Opt-in incoming-session recording upload uses only Management protocol v2. Before creating or mutating remote state, the Client persists a two-slot, checksummed sidecar containing the create/upload identity, committed offset/revision, and any pending chunk or finalize intent. Sidecars use mode 0600 on Unix and the recording directory's ACL on Windows; they contain no bearer token. Create, pending chunk/status, and terminal requests respectively use the persisted create, chunk, or upload UUID as their stable event/trace identity and generate a fresh span for each network attempt. Lost responses are resolved from Management status, and an advanced offset is accepted only when the server confirms the exact pending chunk ID, range, revision, length, and SHA-256 receipt. A completed local file is published remotely only after full-size and full-digest finalize succeeds; an interrupted recorder is aborted rather than presented as complete. The legacy header-overwrite `tail` protocol is intentionally unsupported.
 - Desktop application data uses the `com.camellia.remote` identity. No old application directory is scanned or migrated.
 - The application contains no version service or background updater and never
-  discovers or downloads releases. Obtain an immutable reviewed Release,
+  discovers or downloads releases. Obtain a reviewed Release,
   verify its checksum and signing evidence, then invoke the platform installer
   on that user-selected local package.
-- Web assets embedded by the management server are accepted only from the full commit in `web-client.lock` after a successful client push CI run.
+- Web assets embedded by the management server are accepted only from the full commit in `web-client.lock`, with manifest/hash verification; prior client push CI is optional.
 
 Report vulnerabilities through GitHub private vulnerability reporting as described in [SECURITY.md](SECURITY.md).
 
@@ -79,7 +79,7 @@ device RIDs/usernames are never guessed to be database identifiers; use
 
 Pull requests and `main` run metadata/provenance checks, automation lint, Rust/Flutter/Web quality, Windows native checks, Apple build checks, and the `CI / Required` aggregate. Pinned `cargo-audit` reports dependency advisories without blocking CI; findings and maintenance warnings require review before publication. Apple CI resolves the committed CocoaPods locks, builds the iOS Rust library and an unsigned iOS archive, and checks for tracked source mutation. CI also verifies the protocol gitlink against `SOURCE_PROVENANCE.json`.
 
-Release uses the existing job token and an exact version tag whose source has passed default-branch CI. It builds Linux x64, Windows x64, macOS universal, Android ARM64 and Web packages, records native signing modes, publishes checksums and GitHub attestations, and verifies downloaded draft assets before publication. Existing Releases are never overwritten. A dedicated Release App, extra policy token, protected environment, and GitHub immutability are not mandatory.
+Release uses the existing job token and the selected source; prior successful CI and strict version/tag/source alignment are independent optional checks, both off by default. It builds Linux x64, Windows x64, macOS universal, Android ARM64 and Web packages, records native signing modes, publishes checksums and GitHub attestations, and verifies downloaded draft assets before publication. Existing Releases can be rebuilt and their assets replaced after validation. A dedicated Release App, extra policy token and protected environment are not mandatory; keep GitHub immutability disabled to allow replacement.
 
 Native signing is optional in complete groups; partial groups fail. Missing credentials produce clearly documented unsigned/ad-hoc or re-signing outputs. Windows ARM64 and iOS packages are not currently published by this workflow. See [release policy](docs/releasing.md) and [signing configuration](docs/release-signing.md).
 

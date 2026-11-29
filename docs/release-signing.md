@@ -317,5 +317,5 @@ verification, and repository documentation consistent during rotation.
 - Download the published asset and verify checksum, attestation, native
   signature, exact identity, installation, upgrade, rollback, and uninstall on
   the target platform.
-- A release with an unexpected signing mode remains a no-go. Do not re-sign or
-  relabel already-published immutable bytes.
+- A release with an unexpected signing mode remains a no-go. Rebuild with the intended signing identity and verify
+  replacement assets before updating the Release.

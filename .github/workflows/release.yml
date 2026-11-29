@@ -7,9 +7,19 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Optional assertion of the selected existing version tag'
+        description: 'Release tag (defaults to the pushed tag or component version)'
         required: false
         type: string
+      verify_ci:
+        description: 'Require successful exact-source CI before publishing (optional)'
+        required: false
+        type: boolean
+        default: false
+      verify_tag_alignment:
+        description: 'Require the existing tag to match the version and source commit'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,7 +52,7 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       app_version: ${{ steps.release.outputs.app_version }}
       build_number: ${{ steps.release.outputs.build_number }}
-      tag: ${{ steps.release.outputs.tag }}
+      tag: ${{ steps.authorization.outputs.tag }}
       source_date_epoch: ${{ steps.source.outputs.source_date_epoch }}
       ci_run_id: ${{ steps.authorization.outputs.ci_run_id }}
     steps:
@@ -57,14 +67,15 @@ jobs:
           python3 .github/scripts/tests/test_release_metadata.py
           python3 .github/scripts/release_metadata.py --github-output
 
-      - name: Authorize exact release source
+      - name: Verify source and optional CI
         id: authorization
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ steps.release.outputs.tag }}
-          INPUT_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || steps.release.outputs.tag }}
+          CANONICAL_TAG: ${{ steps.release.outputs.tag }}
+          VERIFY_CI: ${{ inputs.verify_ci || false }}
+          VERIFY_TAG_ALIGNMENT: ${{ inputs.verify_tag_alignment || false }}
         run: |
-          [[ -z "$INPUT_TAG" || "$INPUT_TAG" == "$RELEASE_TAG" ]] || exit 1
           python3 .github/scripts/verify_release_source.py --tag "$RELEASE_TAG"
 
       - name: Resolve reproducible source timestamp
@@ -728,6 +739,9 @@ jobs:
           retention-days: 1
 
   publish:
+    concurrency:
+      group: release-publish-${{ needs.metadata.outputs.tag }}
+      cancel-in-progress: false
     name: Publish GitHub Release
     needs: [metadata, build_linux, build_windows, build_macos, build_android, build_web]
     runs-on: ubuntu-24.04
@@ -764,10 +778,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
+          CANONICAL_TAG: v${{ needs.metadata.outputs.version }}
+          VERIFY_CI: ${{ inputs.verify_ci || false }}
+          VERIFY_TAG_ALIGNMENT: ${{ inputs.verify_tag_alignment || false }}
         run: python3 .github/scripts/verify_release_source.py --tag "$RELEASE_TAG"
 
-      - name: Publish new release and verify readback
+      - name: Publish or update release and verify readback
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ needs.metadata.outputs.tag }}
+          VERIFY_TAG_ALIGNMENT: ${{ inputs.verify_tag_alignment || false }}
         run: bash .github/scripts/publish-release.sh release-assets
