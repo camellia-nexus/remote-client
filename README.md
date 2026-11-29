@@ -12,6 +12,8 @@ Use Camellia Remote only on systems you own or are explicitly authorized to admi
 
 All four repositories start from clean root histories. Camellia Remote is prelaunch: only the current application identifiers and data layout are supported; obsolete development-build data is not migrated. Protocol parsing that remains in the runtime is a network safety/interoperability boundary, not a local data-compatibility promise.
 
+The Chinese [remote connectivity, adaptive quality, and LAN research](docs/research/remote-connectivity-performance.md) maps the four repositories, compares public technical evidence, and defines proposed improvements and experiments. It distinguishes current behavior from proposed designs and records verification limits.
+
 ## Development
 
 Validated toolchains are Rust 1.99.1, Flutter 3.44.9, Node.js 24.22.1, and the locked package managers/dependencies in this repository. Apple CI and release builds use the `macos-15` hosted image and its installed Xcode; an exact Xcode version is not currently pinned. Platform builds also require the native SDK, compiler, and vcpkg dependencies declared by CI.
