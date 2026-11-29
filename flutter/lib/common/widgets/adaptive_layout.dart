@@ -150,7 +150,7 @@ class AppStatePane extends StatelessWidget {
       _ => false,
     };
     final showProgress = isBusy && !AppMotion.isReduced(context);
-    return AnimatedSwitcher(
+    final content = AnimatedSwitcher(
       duration: AppMotion.duration(context, AppMotion.contentSwap),
       switchInCurve: AppMotion.enterCurve,
       switchOutCurve: AppMotion.exitCurve,
@@ -217,6 +217,21 @@ class AppStatePane extends StatelessWidget {
           ),
         ),
       ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          primary: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: constraints.hasBoundedHeight
+                  ? constraints.maxHeight
+                  : 0,
+            ),
+            child: content,
+          ),
+        );
+      },
     );
   }
 }

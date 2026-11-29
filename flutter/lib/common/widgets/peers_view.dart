@@ -107,6 +107,9 @@ class _PeersViewState extends State<_PeersView>
   bool _isActive = true;
 
   final _scrollController = ScrollController();
+  Future<List<Peer>>? _matching;
+  Object? _matchingKey;
+  Peers? _matchingSource;
 
   _PeersViewState() {
     _startCheckOnlines();
@@ -222,7 +225,10 @@ class _PeersViewState extends State<_PeersView>
       child: Consumer<Peers>(
         builder: (context, peers, child) {
           if (peers.peers.isEmpty) {
-            gFFI.peerTabModel.setCurrentTabCachedPeers([]);
+            _matching = null;
+            _matchingKey = null;
+            _matchingSource = null;
+            _publishPeers(const []);
             if (peers.isLoading && !peers.hasLoaded) {
               return AppStatePane(
                 state: AppContentState.loading,
@@ -259,14 +265,21 @@ class _PeersViewState extends State<_PeersView>
   String _peerId(String cardId) => cardId.replaceAll(widget.peers.name, '');
 
   Widget _buildPeersView(Peers peers) {
-    final updateEvent = peers.event;
     final body = ObxValue<RxList>((filters) {
       return FutureBuilder<List<Peer>>(
+        key: ValueKey((widget.peerTabIndex, gFFI.userModel.userName.value)),
         builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return AppStatePane(
+              state: AppContentState.error,
+              title: translate('Connection Error'),
+              message: translate('Please try again'),
+              actionLabel: translate('Retry'),
+              onAction: () => setState(() => _matchingKey = null),
+            );
+          }
           if (snapshot.hasData) {
-            var peers = snapshot.data!;
-            if (peers.length > 1000) peers = peers.sublist(0, 1000);
-            gFFI.peerTabModel.setCurrentTabCachedPeers(peers);
+            final peers = snapshot.data!;
             if (peers.isEmpty) {
               return _buildStudioEmptyState(
                 glyph: CamelliaGlyph.search,
@@ -292,6 +305,8 @@ class _PeersViewState extends State<_PeersView>
             final Widget child = Obx(() {
               if (stateGlobal.isPortrait.isTrue) {
                 return ListView.builder(
+                  controller: _scrollController,
+                  key: PageStorageKey(widget.peers.name),
                   padding: const EdgeInsets.only(bottom: 12),
                   itemCount: peers.length,
                   itemBuilder: (BuildContext context, int index) {
@@ -308,10 +323,10 @@ class _PeersViewState extends State<_PeersView>
                   padding: const EdgeInsets.only(bottom: 12),
                   itemCount: peers.length,
                   itemBuilder: (BuildContext context, int index) {
-                    return buildOnePeer(peers[index], false).marginOnly(
-                      top: index == 0 ? 0 : 4,
-                      bottom: 4,
-                    );
+                    return buildOnePeer(
+                      peers[index],
+                      false,
+                    ).marginOnly(top: index == 0 ? 0 : 4, bottom: 4);
                   },
                 );
               }
@@ -347,11 +362,6 @@ class _PeersViewState extends State<_PeersView>
               );
             });
 
-            if (updateEvent == UpdateEvent.load) {
-              _curPeers.clear();
-              _curPeers.addAll(peers.map((e) => e.id));
-              _queryOnlines(true);
-            }
             return child;
           } else {
             return AppStatePane(
@@ -361,7 +371,7 @@ class _PeersViewState extends State<_PeersView>
             );
           }
         },
-        future: matchPeers(filters[0].value, filters[1].value, peers.peers),
+        future: _matchCached(peers, filters[0].value, filters[1].value),
       );
     }, obslist);
 
@@ -414,6 +424,51 @@ class _PeersViewState extends State<_PeersView>
     } else {
       _lastQueryTime = DateTime.now().subtract(_queryInterval);
     }
+  }
+
+  void _publishPeers(List<Peer> peers, {Object? signature}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || gFFI.peerTabModel.currentTab != widget.peerTabIndex.index)
+        return;
+      gFFI.peerTabModel.setCurrentTabCachedPeers(peers);
+    });
+  }
+
+  Future<List<Peer>> _matchCached(Peers peers, String search, String sorting) {
+    final filterKey = switch (widget.peerTabIndex) {
+      PeerTabIndex.ab => (
+        gFFI.abModel.selectedTags.join('\u0000'),
+        gFFI.abModel.filterByIntersection.value,
+      ).toString(),
+      PeerTabIndex.group => (
+        gFFI.groupModel.searchAccessibleItemNameText.value,
+        gFFI.groupModel.selectedAccessibleItemName.value,
+        gFFI.groupModel.isSelectedDeviceGroup.value,
+      ).toString(),
+      _ => '',
+    };
+    final key = (
+      peers.revision,
+      search,
+      sorting,
+      filterKey,
+      gFFI.userModel.userName.value,
+    );
+    if (_matching == null ||
+        _matchingKey != key ||
+        !identical(_matchingSource, peers)) {
+      _matchingKey = key;
+      _matchingSource = peers;
+      late final Future<List<Peer>> operation;
+      operation = matchPeers(search, sorting, peers.peers)!.then((result) {
+        if (mounted && identical(_matching, operation)) {
+          _publishPeers(result, signature: key);
+        }
+        return result;
+      });
+      _matching = operation;
+    }
+    return _matching!;
   }
 
   Future<List<Peer>>? matchPeers(

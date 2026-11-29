@@ -229,6 +229,14 @@ class Peers extends ChangeNotifier {
   List<String> restPeerIds = List.empty(growable: true);
   final GetInitPeers? getInitPeers;
   UpdateEvent event = UpdateEvent.load;
+  int revision = 0;
+
+  @override
+  void notifyListeners() {
+    revision += 1;
+    super.notifyListeners();
+  }
+
   bool hasLoaded = false;
   bool isLoading = false;
   static const _cbQueryOnlines = 'callback_query_onlines';
@@ -273,30 +281,18 @@ class Peers extends ChangeNotifier {
   }
 
   void _updateOnlineState(Map<String, dynamic> evt) {
-    int changedCount = 0;
-    evt['onlines'].split(',').forEach((online) {
-      for (var i = 0; i < peers.length; i++) {
-        if (peers[i].id == online) {
-          if (!peers[i].online) {
-            changedCount += 1;
-            peers[i].online = true;
-          }
+    final byId = {for (final peer in peers) peer.id: peer};
+    var changed = false;
+    for (final (field, online) in [('onlines', true), ('offlines', false)]) {
+      for (final id in (evt[field] as String).split(',')) {
+        final peer = byId[id];
+        if (peer != null && peer.online != online) {
+          peer.online = online;
+          changed = true;
         }
       }
-    });
-
-    evt['offlines'].split(',').forEach((offline) {
-      for (var i = 0; i < peers.length; i++) {
-        if (peers[i].id == offline) {
-          if (peers[i].online) {
-            changedCount += 1;
-            peers[i].online = false;
-          }
-        }
-      }
-    });
-
-    if (changedCount > 0) {
+    }
+    if (changed) {
       event = UpdateEvent.online;
       notifyListeners();
     }

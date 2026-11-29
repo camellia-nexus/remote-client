@@ -134,6 +134,36 @@ void main() {
     }
   });
 
+  testWidgets('a short account pane keeps its login action reachable', (
+    tester,
+  ) async {
+    var opened = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 260,
+              height: 150,
+              child: AppStatePane(
+                state: AppContentState.empty,
+                title: 'Sign in to address book',
+                message: 'Your shared devices and contacts appear here',
+                actionLabel: 'Login',
+                onAction: () => opened = true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.ensureVisible(find.text('Login'));
+    await tester.tap(find.text('Login'));
+    expect(opened, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('visual motion is disabled when requested by the platform', (
     tester,
   ) async {
