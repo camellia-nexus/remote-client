@@ -594,9 +594,10 @@ test('RES-057: VideoPipeline coalesces multiple worker need_refresh requests wit
   (pipeline as any).activeDisplay = 0;
 
   // First need_refresh from worker should trigger onNeedRefresh
-  (pipeline as any).handleWorkerMessage({ type: 'need_refresh', display: 0 });
+  (pipeline as any).handleWorkerMessage({ type: 'need_refresh', display: 0, overloaded: true });
   assert.equal(refreshCount, 1, 'First need_refresh must be delivered');
   assert.equal(lastRefreshedDisplay, 0);
+  assert.deepEqual([...pipeline.takeDecoderOverload()], [0]);
 
   // Subsequent need_refresh within 900ms must be coalesced and dropped
   (pipeline as any).handleWorkerMessage({ type: 'need_refresh', display: 0 });

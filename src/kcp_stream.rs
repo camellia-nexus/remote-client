@@ -9,6 +9,7 @@ use camellia_remote_protocol::{
 };
 use kcp_sys::{
     endpoint::KcpEndpoint,
+    ffi_safe::KcpConfig,
     packet_def::{KcpPacket, KcpPacketHeader},
     stream,
 };
@@ -20,6 +21,15 @@ pub struct KcpStream {
 }
 
 impl KcpStream {
+    fn endpoint() -> KcpEndpoint {
+        let mut endpoint = KcpEndpoint::new();
+        endpoint.set_kcp_config_factory(Box::new(|conv| KcpConfig {
+            sndwnd: Some(128),
+            ..KcpConfig::new_turbo(conv)
+        }));
+        endpoint
+    }
+
     fn create_framed(stream: stream::KcpStream, local_addr: Option<SocketAddr>) -> Stream {
         Stream::Tcp(FramedStream(
             tokio_util::codec::Framed::new(
@@ -37,7 +47,7 @@ impl KcpStream {
         timeout: std::time::Duration,
         init_packet: Option<BytesMut>,
     ) -> ResultType<(Self, Stream)> {
-        let mut endpoint = KcpEndpoint::new();
+        let mut endpoint = Self::endpoint();
         endpoint.run().await;
 
         let (input, output) = (
@@ -72,7 +82,7 @@ impl KcpStream {
         udp_socket: Arc<UdpSocket>,
         timeout: std::time::Duration,
     ) -> ResultType<(Self, Stream)> {
-        let mut endpoint = KcpEndpoint::new();
+        let mut endpoint = Self::endpoint();
         endpoint.run().await;
 
         let (input, output) = (
@@ -197,5 +207,78 @@ mod tests {
         assert_eq!(drain.len(), 1);
         stop.send(()).unwrap();
         assert!(drain.recv().await.is_some());
+    }
+
+    #[tokio::test]
+    #[ignore = "use an isolated namespace to compare real TCP and KCP under netem"]
+    async fn core_udp_transport_replay() {
+        use tokio::{
+            net::{TcpListener, TcpStream},
+            time::Instant,
+        };
+
+        async fn measure(path: &str, mut viewer: Stream, mut host: Stream, setup_ms: u128) {
+            let ack = Bytes::from_static(b"received");
+            for (size, runs) in [(96, 12), (64 * 1024, 6)] {
+                let payload = Bytes::from(vec![42; size]);
+                let mut samples = Vec::new();
+                for _ in 0..runs {
+                    let start = Instant::now();
+                    tokio::time::timeout(Duration::from_secs(5), async {
+                        tokio::join!(
+                            async {
+                                viewer.send_bytes(payload.clone()).await.unwrap();
+                                let received = viewer.next().await.unwrap().unwrap();
+                                assert_eq!(received, ack);
+                            },
+                            async {
+                                let received = host.next().await.unwrap().unwrap();
+                                assert_eq!(received, payload);
+                                host.send_bytes(ack.clone()).await.unwrap();
+                            }
+                        );
+                    })
+                    .await
+                    .unwrap();
+                    samples.push(start.elapsed().as_millis());
+                }
+                samples.sort_unstable();
+                println!(
+                    "transport {path} setup_ms={setup_ms} payload={size} median_ms={} max_ms={}",
+                    samples[samples.len() / 2],
+                    samples[samples.len() - 1]
+                );
+            }
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let start = Instant::now();
+        let (viewer, host) = tokio::join!(TcpStream::connect(addr), listener.accept());
+        let (viewer, host) = (viewer.unwrap(), host.unwrap().0);
+        viewer.set_nodelay(true).unwrap();
+        host.set_nodelay(true).unwrap();
+        let viewer_addr = viewer.local_addr().unwrap();
+        measure(
+            "TCP",
+            Stream::from(viewer, viewer_addr),
+            Stream::from(host, addr),
+            start.elapsed().as_millis(),
+        )
+        .await;
+
+        let viewer = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let host = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        viewer.connect(host.local_addr().unwrap()).await.unwrap();
+        host.connect(viewer.local_addr().unwrap()).await.unwrap();
+        let start = Instant::now();
+        let deadline = Duration::from_secs(5);
+        let (viewer, host) = tokio::join!(
+            KcpStream::connect(viewer, deadline),
+            KcpStream::accept(host, deadline, None),
+        );
+        let (_viewer_endpoint, viewer) = viewer.unwrap();
+        let (_host_endpoint, host) = host.unwrap();
+        measure("KCP", viewer, host, start.elapsed().as_millis()).await;
     }
 }

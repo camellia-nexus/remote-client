@@ -233,34 +233,99 @@ pub(super) fn browse(deadline: Instant, tx: Sender<PeerDiscoveryResult>) -> Resu
 mod tests {
     use super::*;
     use std::{
-        net::{TcpListener, TcpStream},
+        net::{IpAddr, TcpListener, TcpStream},
         time::Duration,
     };
 
     #[test]
-    #[ignore = "run in two connected, isolated IPv6 network namespaces"]
-    fn lan_dns_sd_ipv6() {
+    #[ignore = "run with performance/lan_discovery_lab.sh"]
+    fn lan_dns_sd_paths() {
         const ID: &str = "camellia-mdns-smoke";
+        let mode = std::env::var("CAMELLIA_MDNS_TEST_NETWORK").unwrap();
+        let (ipv4, ipv6) = match mode.as_str() {
+            "ipv4" | "broadcast" => (true, false),
+            "ipv6" => (false, true),
+            "dual" => (true, true),
+            "blocked" => (false, false),
+            _ => panic!("unknown LAN lab profile: {mode}"),
+        };
         match std::env::var("CAMELLIA_MDNS_TEST_ROLE").as_deref() {
             Ok("host") => {
                 let listener = TcpListener::bind("[::]:0").unwrap();
                 let _advertisement =
                     Publisher::new(ID.to_owned(), listener.local_addr().unwrap().port()).unwrap();
-                let (_, remote) = listener.accept().unwrap();
-                assert!(remote.ip().is_ipv6());
+                if mode == "broadcast" {
+                    use camellia_remote_protocol::config::{keys, BUILTIN_SETTINGS};
+                    Config::set_id(ID);
+                    BUILTIN_SETTINGS
+                        .write()
+                        .unwrap()
+                        .insert(keys::OPTION_REGISTER_DEVICE.to_owned(), "N".to_owned());
+                    Config::set_option("enable-lan-discovery".to_owned(), "Y".to_owned());
+                    crate::lan::set_direct_listen_port(listener.local_addr().unwrap().port());
+                    crate::common::set_server_running(true);
+                    let broadcast = std::thread::spawn(crate::lan::start_listening);
+                    assert!(listener.accept().unwrap().1.ip().to_canonical().is_ipv4());
+                    crate::common::set_server_running(false);
+                    broadcast.join().unwrap().unwrap();
+                    return;
+                }
+                if mode == "blocked" {
+                    std::thread::sleep(Duration::from_secs(4));
+                } else {
+                    let families: Vec<_> = (0..usize::from(ipv4) + usize::from(ipv6))
+                        .map(|_| listener.accept().unwrap().1.ip().to_canonical())
+                        .collect();
+                    assert_eq!(families.iter().any(IpAddr::is_ipv4), ipv4);
+                    assert_eq!(families.iter().any(IpAddr::is_ipv6), ipv6);
+                }
             }
             Ok("viewer") => {
+                let started = Instant::now();
+                if mode == "broadcast" {
+                    crate::lan::discover().unwrap();
+                    let scan_ms = started.elapsed().as_millis();
+                    let endpoints = crate::lan::endpoints_for(ID);
+                    assert_eq!(endpoints.len(), 1);
+                    assert!(endpoints[0].addr.is_ipv4());
+                    let dial = Instant::now();
+                    TcpStream::connect_timeout(&endpoints[0].addr, Duration::from_secs(1)).unwrap();
+                    println!(
+                        "LAN {mode} scan_ms={scan_ms} tcp_ms={} ipv4=true",
+                        dial.elapsed().as_millis(),
+                    );
+                    return;
+                }
                 let (tx, mut rx) = camellia_remote_protocol::tokio::sync::mpsc::channel(64);
-                browse(Instant::now() + Duration::from_secs(3), tx).unwrap();
-                let candidate = std::iter::from_fn(|| rx.try_recv().ok())
+                browse(started + Duration::from_secs(3), tx).unwrap();
+                let scan_ms = started.elapsed().as_millis();
+                let endpoints: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok())
                     .filter(|result| result.peer.id == ID)
                     .filter_map(|result| result.endpoint)
-                    .find(|endpoint| {
-                        matches!(endpoint.addr, SocketAddr::V6(addr)
+                    .map(|endpoint| endpoint.addr)
+                    .collect();
+                let v4 = endpoints.iter().find(|addr| addr.is_ipv4());
+                let v6 = endpoints.iter().find(|&&addr| {
+                    matches!(addr, SocketAddr::V6(addr)
                         if addr.ip().is_unicast_link_local() && addr.scope_id() != 0)
-                    })
-                    .expect("the IPv6 candidate must preserve the receiving interface scope");
-                TcpStream::connect_timeout(&candidate.addr, Duration::from_secs(1)).unwrap();
+                });
+                assert_eq!(v4.is_some(), ipv4, "endpoints: {endpoints:?}");
+                assert_eq!(v6.is_some(), ipv6, "endpoints: {endpoints:?}");
+                if mode == "blocked" {
+                    assert!(endpoints.is_empty(), "{endpoints:?}");
+                }
+                for addr in [v4, v6].into_iter().flatten() {
+                    let dial = Instant::now();
+                    TcpStream::connect_timeout(addr, Duration::from_secs(1)).unwrap();
+                    println!(
+                        "LAN {mode} scan_ms={scan_ms} tcp_ms={} ipv4={}",
+                        dial.elapsed().as_millis(),
+                        addr.is_ipv4(),
+                    );
+                }
+                if mode == "blocked" {
+                    println!("LAN {mode} scan_ms={scan_ms} endpoints=0");
+                }
             }
             _ => panic!("set CAMELLIA_MDNS_TEST_ROLE to host or viewer"),
         }

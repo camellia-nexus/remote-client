@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     future::Future,
-    net::{SocketAddr, ToSocketAddrs},
+    net::SocketAddr,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex, RwLock,
@@ -1279,8 +1279,7 @@ pub fn is_public(_url: &str) -> bool {
 }
 
 pub fn get_udp_punch_enabled() -> bool {
-    // Honor the global "Disable UDP" switch by short-circuiting all UDP punch logic.
-    !is_udp_disabled()
+    direct_datagrams_allowed()
         && config::option2bool(
             keys::OPTION_ENABLE_UDP_PUNCH,
             &get_local_option(keys::OPTION_ENABLE_UDP_PUNCH),
@@ -1288,10 +1287,15 @@ pub fn get_udp_punch_enabled() -> bool {
 }
 
 pub fn get_ipv6_punch_enabled() -> bool {
-    config::option2bool(
-        keys::OPTION_ENABLE_IPV6_PUNCH,
-        &get_local_option(keys::OPTION_ENABLE_IPV6_PUNCH),
-    )
+    direct_datagrams_allowed()
+        && config::option2bool(
+            keys::OPTION_ENABLE_IPV6_PUNCH,
+            &get_local_option(keys::OPTION_ENABLE_IPV6_PUNCH),
+        )
+}
+
+fn direct_datagrams_allowed() -> bool {
+    !is_udp_disabled() && !Config::is_proxy() && !use_ws()
 }
 
 pub fn get_local_option(key: &str) -> String {
@@ -2454,28 +2458,17 @@ async fn stun_ipv6_test(stun_server: &str) -> ResultType<(SocketAddr, String)> {
     })
 }
 
-async fn stun_ipv4_test(stun_server: &str) -> ResultType<(SocketAddr, String)> {
-    use std::net::ToSocketAddrs;
-    use stunclient::StunClient;
-    let local_addr = SocketAddr::from(([0u8; 4], 0));
-    let socket = UdpSocket::bind(&local_addr).await?;
-    let Some(stun_addr) = stun_server
-        .to_socket_addrs()?
-        .filter(|x| x.is_ipv4())
-        .next()
-    else {
-        bail!(
-            "Failed to resolve STUN ipv4 server address: {}",
-            stun_server
-        );
-    };
-    let client = StunClient::new(stun_addr);
-    let addr = client.query_external_address_async(&socket).await?;
-    Ok(if addr.ip().is_ipv4() {
-        (addr, stun_server.to_owned())
-    } else {
-        bail!("STUN server returned non-IPv6 address: {}", addr)
-    })
+pub(crate) const MAX_VIDEO_BUFFER_BYTES: usize = 24 * 1024 * 1024;
+
+pub(crate) fn video_starts_with_keyframe(frame: &VideoFrame) -> bool {
+    use video_frame::Union::*;
+    match &frame.union {
+        Some(Vp8s(frames) | Vp9s(frames) | Av1s(frames) | H264s(frames) | H265s(frames)) => {
+            frames.frames.first().is_some_and(|frame| frame.key)
+        }
+        Some(Rgb(_) | Yuv(_)) => true,
+        _ => false,
+    }
 }
 
 static STUNS_V4: [&str; 3] = [
@@ -2490,33 +2483,33 @@ static STUNS_V6: [&str; 3] = [
     "stun.nextcloud.com:3478",
 ];
 
-pub async fn test_nat_ipv4() -> ResultType<(SocketAddr, String)> {
-    use camellia_remote_protocol::futures::future::{select_ok, FutureExt};
-    let tests = STUNS_V4
-        .iter()
-        .map(|&stun| stun_ipv4_test(stun).boxed())
-        .collect::<Vec<_>>();
-
-    match select_ok(tests).await {
-        Ok(res) => {
-            return Ok(res.0);
+pub(crate) async fn test_nat_ipv4(socket: &UdpSocket) -> ResultType<u16> {
+    for stun_server in STUNS_V4 {
+        let probe = async {
+            let addr = tokio::net::lookup_host(stun_server)
+                .await?
+                .find(SocketAddr::is_ipv4)
+                .context("No IPv4 address for STUN server")?;
+            let client = stunclient::StunClient::new(addr);
+            let mapped = client.query_external_address_async(socket).await?;
+            if !mapped.is_ipv4() || mapped.port() == 0 {
+                bail!("Invalid IPv4 mapping");
+            }
+            Ok::<_, camellia_remote_protocol::anyhow::Error>(mapped.port())
+        };
+        if let Ok(Ok(port)) = tokio::time::timeout(Duration::from_millis(450), probe).await {
+            return Ok(port);
         }
-        Err(e) => {
-            bail!(
-                "Failed to get public IPv4 address via public STUN servers: {}",
-                e
-            );
-        }
-    };
+    }
+    bail!("No UDP mapping for this connection")
 }
 
 async fn test_bind_ipv6() -> ResultType<SocketAddr> {
     let local_addr = SocketAddr::from(([0u16; 8], 0)); // [::]:0
     let socket = UdpSocket::bind(local_addr).await?;
-    let addr = STUNS_V6[0]
-        .to_socket_addrs()?
-        .filter(|x| x.is_ipv6())
-        .next()
+    let addr = tokio::net::lookup_host(STUNS_V6[0])
+        .await?
+        .find(SocketAddr::is_ipv6)
         .ok_or_else(|| {
             anyhow!(
                 "Failed to resolve STUN ipv6 server address: {}",
@@ -2619,37 +2612,37 @@ pub async fn punch_udp(
     let mut retry_interval = Duration::from_millis(20);
     const MAX_INTERVAL: Duration = Duration::from_millis(200);
     const MAX_TIME: Duration = Duration::from_secs(20);
-    let mut packets_sent = 0;
+    const RESPONDER_REFUSAL_GRACE: Duration = Duration::from_millis(1_500);
+    let started = Instant::now();
+    let deadline = started + MAX_TIME;
+    let mut next_probe = started + retry_interval;
     socket.send(&[]).await.ok();
-    packets_sent += 1;
-    let mut last_send_time = Instant::now();
-    let tm = Instant::now();
+    let mut packets_sent = 1;
     let mut data = [0u8; 1500];
 
     loop {
         tokio::select! {
-            _ = camellia_remote_protocol::sleep(retry_interval.as_secs_f32()) => {
-                if tm.elapsed() > MAX_TIME {
-                    bail!("UDP punch is timed out, stop sending packets after {:?} packets", packets_sent);
-                }
-                let elapsed = last_send_time.elapsed();
-
-                if elapsed >= retry_interval {
-                    socket.send(&[]).await.ok();
-                    packets_sent += 1;
-
-                    // Exponentially increase interval to reduce network pressure
-                    retry_interval = std::cmp::min(
-                        Duration::from_millis((retry_interval.as_millis() as f64 * 1.5) as u64),
-                        MAX_INTERVAL
-                    );
-                    last_send_time = Instant::now();
-                }
+            biased;
+            _ = tokio::time::sleep_until(deadline) => {
+                bail!("UDP punch timed out after {packets_sent} packets");
+            }
+            _ = tokio::time::sleep_until(next_probe) => {
+                socket.send(&[]).await.ok();
+                packets_sent += 1;
+                retry_interval = (retry_interval + retry_interval / 2).min(MAX_INTERVAL);
+                next_probe = Instant::now() + retry_interval;
             }
             res = socket.recv(&mut data) => match res {
+                // The requester opens its peer mapping after learning the
+                // responder's endpoint. The first probe may arrive before then.
+                Err(e) if listen
+                    && started.elapsed() < RESPONDER_REFUSAL_GRACE
+                    && matches!(e.kind(), std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::ConnectionReset) =>
+                {
+                    continue;
+                }
                 Err(e) => bail!("UDP punch failed, {packets_sent} packets sent: {e}"),
                 Ok(n) => {
-                    // log::debug!("UDP punch succeeded after sending {} packets after {:?}", packets_sent, tm.elapsed());
                     if listen {
                         if n == 0 {
                             continue;

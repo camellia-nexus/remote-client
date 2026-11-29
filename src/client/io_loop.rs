@@ -230,6 +230,50 @@ impl ParsedPeerInfo {
 }
 
 impl<T: InvokeUiSession> Remote<T> {
+    fn report_transport_loss(
+        &self,
+        round: u32,
+        conn_type: ConnType,
+        code: ErrorCode,
+        transport: Option<&'static str>,
+    ) -> bool {
+        if self
+            .handler
+            .connection_round_state
+            .lock()
+            .unwrap()
+            .is_round_gt(round)
+        {
+            return true;
+        }
+        if !cfg!(feature = "flutter")
+            || conn_type != ConnType::DEFAULT_CONN
+            || !matches!(
+                code,
+                ErrorCode::CONNECTION_RESET
+                    | ErrorCode::CONNECTION_TIMEOUT
+                    | ErrorCode::CONNECTION_OFFLINE
+            )
+            || self.handler.is_restarting_remote_device()
+        {
+            return false;
+        }
+        {
+            let mut login = self.handler.lc.write().unwrap();
+            if !login.desktop_recovery_active && login.peer_info.is_none() {
+                return false;
+            }
+            login.desktop_recovery_active = true;
+            if let Some(transport) = transport {
+                login.failed_transport = Some(transport);
+            }
+        }
+        let reason = camellia_remote_protocol::error::for_code(code).display_key;
+        self.handler
+            .msgbox("transport-lost", "Connection Error", &reason, "");
+        true
+    }
+
     pub fn new(
         handler: Session<T>,
         receiver: OutboundReceiver,
@@ -401,6 +445,7 @@ impl<T: InvokeUiSession> Remote<T> {
 
                 let _keep_it = client::hc_connection(feedback, rendezvous_server, token).await;
                 let mut last_recv_time = Instant::now();
+                let mut transport_failed = false;
 
                 loop {
                     tokio::select! {
@@ -412,10 +457,11 @@ impl<T: InvokeUiSession> Remote<T> {
                             if let Some(res) = res {
                                 match res {
                                     Err(err) => {
-                                        self.handler
-                                            .on_establish_connection_error(client::classify_io_error(
-                                                &err,
-                                            ));
+                                        transport_failed = true;
+                                        let code = client::classify_io_error(&err);
+                                        if !self.report_transport_loss(round, conn_type, code, Some(stream_type)) {
+                                            self.handler.on_establish_connection_error(code);
+                                        }
                                         break;
                                     }
                                     Ok(ref bytes) => {
@@ -431,10 +477,13 @@ impl<T: InvokeUiSession> Remote<T> {
                                     }
                                 }
                             } else {
+                                transport_failed = true;
                                 if self.handler.is_restarting_remote_device() {
                                     log::info!("Restart remote device");
                                     self.handler.msgbox("restarting", "Restarting remote device", "Connection in progress. Please wait.", "");
-                                } else {
+                                } else if !self.report_transport_loss(
+                                    round, conn_type, ErrorCode::CONNECTION_RESET, Some(stream_type),
+                                ) {
                                     log::info!("Reset by the peer");
                                     self.handler.msgbox("error", "Connection Error", "Reset by the peer", "");
                                 }
@@ -457,15 +506,6 @@ impl<T: InvokeUiSession> Remote<T> {
                             self.handle_local_clipboard_msg(&mut peer, _msg).await;
                         }
                         _ = self.timer.tick() => {
-                            if last_recv_time.elapsed() >= SEC30 {
-                                self.handler.msgbox(
-                                    "error",
-                                    "Connection Error",
-                                    "connection_timeout",
-                                    "",
-                                );
-                                break;
-                            }
                             if !self.read_jobs.is_empty() {
                                 if fs::handle_read_jobs(&mut self.read_jobs, &mut peer)
                                     .await
@@ -489,6 +529,15 @@ impl<T: InvokeUiSession> Remote<T> {
                                 && last_recv_time.elapsed() >= RESTART_REMOTE_DEVICE_NO_DATA_TIMEOUT
                             {
                                 self.handler.msgbox("restarting-show", "Restarting remote device", "Connection in progress. Please wait.", "");
+                                break;
+                            }
+                            if last_recv_time.elapsed() >= SEC30 {
+                                transport_failed = true;
+                                if !self.report_transport_loss(
+                                    round, conn_type, ErrorCode::CONNECTION_TIMEOUT, Some(stream_type),
+                                ) {
+                                    self.handler.msgbox("error", "Connection Error", "connection_timeout", "");
+                                }
                                 break;
                             }
                             let elapsed = fps_instant.elapsed().as_millis();
@@ -536,7 +585,7 @@ impl<T: InvokeUiSession> Remote<T> {
                     worker.stop();
                 }
                 self.teardown_video_threads();
-                if kcp.is_some() {
+                if kcp.is_some() && !transport_failed && !cancel_token.is_cancelled() {
                     // Send the close reason if it hasn't been sent yet, as KCP cannot detect the socket close event.
                     self.send_close_reason(&mut peer, ErrorCode::CONNECTION_RESET)
                         .await;
@@ -546,8 +595,10 @@ impl<T: InvokeUiSession> Remote<T> {
                 }
             }
             Err(err) => {
-                self.handler
-                    .on_establish_connection_error(client::classify_connection_error(&err));
+                let code = client::classify_connection_error(&err);
+                if !self.report_transport_loss(round, conn_type, code, None) {
+                    self.handler.on_establish_connection_error(code);
+                }
             }
         }
         self.handle_disconnected(round);
@@ -1475,17 +1526,6 @@ impl<T: InvokeUiSession> Remote<T> {
         }
     }
 
-    fn contains_key_frame(vf: &VideoFrame) -> bool {
-        use video_frame::Union::*;
-        match &vf.union {
-            Some(vf) => match vf {
-                Vp8s(f) | Vp9s(f) | Av1s(f) | H264s(f) | H265s(f) => f.frames.iter().any(|e| e.key),
-                _ => false,
-            },
-            None => false,
-        }
-    }
-
     fn report_decoder_pressure(&mut self, rendered_fps: &HashMap<usize, i32>) {
         const MAX_FPS: u32 = 120;
         let mut measured_limit = None;
@@ -1606,17 +1646,21 @@ impl<T: InvokeUiSession> Remote<T> {
                     }
                     self.video_format = CodecFormat::from(&vf);
 
-                    if !self.video_threads.contains_key(&display) {
+                    let new_decoder = !self.video_threads.contains_key(&display);
+                    if new_decoder {
                         self.new_video_thread(display);
                     }
                     let Some(thread) = self.video_threads.get_mut(&display) else {
                         return true;
                     };
 
-                    let is_key = Self::contains_key_frame(&vf);
+                    let is_key = crate::common::video_starts_with_keyframe(&vf);
                     match thread.queue.push_frame(Box::new(vf), is_key) {
                         VideoQueuePushResult::DroppedOverloadNeedRefresh => {
                             thread.overloaded = true;
+                            self.handler.refresh_video(display as _);
+                        }
+                        VideoQueuePushResult::DroppedWaitingForKeyframe if new_decoder => {
                             self.handler.refresh_video(display as _);
                         }
                         _ => {}
@@ -1683,6 +1727,7 @@ impl<T: InvokeUiSession> Remote<T> {
                             }
                         }
                         self.update_allowed_displays(&pi.displays);
+                        self.handler.lc.write().unwrap().desktop_recovery_active = false;
                         self.handler.handle_peer_info(pi);
                         if self.handler.is_default() {
                             #[cfg(feature = "flutter")]

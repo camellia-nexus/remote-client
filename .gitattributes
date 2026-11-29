@@ -4,3 +4,7 @@
 # intentional trailing whitespace as source-code whitespace errors.
 *.patch -whitespace
 *.diff -whitespace
+
+# Keep the pinned upstream KCP C sources byte-for-byte.
+libs/kcp-sys/kcp/ikcp.c -text -whitespace
+libs/kcp-sys/kcp/ikcp.h -text -whitespace

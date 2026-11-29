@@ -23,7 +23,13 @@ type RgbaSink = (
   width: number,
   height: number
 ) => void;
-type DecodedFrameSink = (display: number, width: number, height: number) => void;
+type DecodedFrameSink = (
+  display: number,
+  width: number,
+  height: number,
+  count: number,
+  windowMs: number
+) => void;
 type NeedRefreshSink = (display: number) => void;
 
 type Canvas2dContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -43,6 +49,8 @@ type WorkerFrameMessage = {
   consecutiveSlowRenders?: number;
   droppedBackpressure?: number;
   droppedStale?: number;
+  submittedFrames: number;
+  submitWindowMs: number;
 };
 type WorkerReadyMessage = {
   type: 'ready';
@@ -57,6 +65,7 @@ type WorkerLogMessage = {
 type WorkerNeedRefreshMessage = {
   type: 'need_refresh';
   display: number;
+  overloaded?: boolean;
 };
 type WorkerSetActiveDisplayMessage = {
   type: 'set_active_display';
@@ -222,6 +231,7 @@ export class VideoPipeline {
   private decoderOverloaded = new Set<number>();
   private isClosed = false;
   private workerInFlightFrames = 0;
+  private readonly workerNeedsKeyFrame = new Set<string>();
   private workerInFlightBytes = 0;
   private readonly decoders = new Map<string, VideoDecoder>();
   private readonly softwareDecoders = new Map<string, Promise<SoftwareDecoder>>();
@@ -847,7 +857,7 @@ export class VideoPipeline {
     }
   }
 
-  private notifyFrame(display: number, width: number, height: number): void {
+  private notifyFrame(display: number, width: number, height: number, count = 1, windowMs = 0): void {
     this.lastFrameRenderedAt.set(display, Date.now());
     this.maybeCompleteDirectSurfaceRecovery(display);
     if (!this.adaptiveStartupUntil.has(display)) {
@@ -862,7 +872,7 @@ export class VideoPipeline {
     }
     const sizeKey = `${width}x${height}`;
     if (this.onFrameDecoded) {
-      this.onFrameDecoded(display, width, height);
+      this.onFrameDecoded(display, width, height, count, windowMs);
     }
     if (this.notifiedFrameSize.get(display) === sizeKey) {
       return;
@@ -1621,16 +1631,23 @@ export class VideoPipeline {
       return false;
     }
     const inputBytes = input.data.byteLength;
-    if (
+    const key = this.decoderKey(input.display, input.codec);
+    if (!input.key && this.workerNeedsKeyFrame.has(key)) {
+      this.requestRefresh(input.display, key);
+      return true;
+    }
+    // An isolated keyframe can exceed the routine window without making
+    // subsequent packets bypass the in-flight byte budget.
+    const largeKeyframe = input.key && this.workerInFlightFrames === 0 &&
+      inputBytes <= 24 * 1024 * 1024;
+    if (!largeKeyframe && (
       this.workerInFlightFrames >= MAX_WORKER_IN_FLIGHT_FRAMES ||
       this.workerInFlightBytes + inputBytes > MAX_WORKER_IN_FLIGHT_BYTES
-    ) {
-      if (!input.key) {
-        this.markDisplayBackpressureDrop(input.display);
-        const key = this.decoderKey(input.display, input.codec);
-        this.requestRefresh(input.display, key);
-        return true;
-      }
+    )) {
+      this.workerNeedsKeyFrame.add(key);
+      this.markDisplayBackpressureDrop(input.display);
+      this.requestRefresh(input.display, key);
+      return true;
     }
     const payload = this.toTransferablePayload(input.data);
     this.workerInFlightFrames++;
@@ -1652,6 +1669,9 @@ export class VideoPipeline {
         },
         [payload.buffer]
       );
+      if (input.key) {
+        this.workerNeedsKeyFrame.delete(key);
+      }
       return true;
     } catch (err) {
       this.workerInFlightFrames = Math.max(0, this.workerInFlightFrames - 1);
@@ -1900,7 +1920,9 @@ export class VideoPipeline {
       this.directSurfaceSourceHeight = Math.max(1, Math.floor(message.height || 0));
       this.mergeWorkerFramePerf(message);
       this.refreshDirectSurfaceSizing(true);
-      this.notifyFrame(message.display, message.width, message.height);
+      this.notifyFrame(
+        message.display, message.width, message.height, message.submittedFrames, message.submitWindowMs
+      );
       return;
     }
     if (message.type === 'need_refresh') {
@@ -1908,6 +1930,7 @@ export class VideoPipeline {
         const display = Number(message.display);
         const normDisplay =
           Number.isFinite(display) && display >= 0 ? Math.floor(display) : 0;
+        if (message.overloaded) this.decoderOverloaded.add(normDisplay);
         this.requestRefresh(normDisplay, `worker:${normDisplay}`);
       }
       return;
@@ -1953,6 +1976,7 @@ export class VideoPipeline {
     this.directSurfaceUseWorker = false;
     this.workerInFlightFrames = 0;
     this.workerInFlightBytes = 0;
+    this.workerNeedsKeyFrame.clear();
     this.workerDecodeFailureWindowStart = 0;
     this.workerDecodeFailureCount = 0;
   }
@@ -2461,6 +2485,9 @@ export class VideoPipeline {
   }
 
   private resetDisplayState(display: number): void {
+    for (const key of this.workerNeedsKeyFrame) {
+      if (key.startsWith(`${display}:`)) this.workerNeedsKeyFrame.delete(key);
+    }
     this.clearPendingFrame(display);
     this.clearDisplayCodecState(display);
     this.displayPerf.delete(display);

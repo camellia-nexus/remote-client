@@ -358,13 +358,20 @@ fn test_video_unified_queue_keyframe_purge_res_015() {
     assert_eq!(queue.len(), 0);
     assert_eq!(queue.generation(), 1);
 
-    // Push 10 delta frames
-    for _ in 0..10 {
+    let mut delta = VideoFrame::new();
+    delta.set_vp8s(create_encoded_frame(500));
+    assert_eq!(
+        queue.push_frame(Box::new(delta), false),
+        VideoQueuePushResult::DroppedWaitingForKeyframe
+    );
+
+    // Start a GOP, then queue dependent frames.
+    for index in 0..10 {
         let mut vf = VideoFrame::new();
         vf.display = 0;
         vf.set_vp8s(create_encoded_frame(500));
 
-        let res = queue.push_frame(Box::new(vf), false);
+        let res = queue.push_frame(Box::new(vf), index == 0);
         assert_eq!(res, VideoQueuePushResult::Pushed);
     }
 
@@ -383,7 +390,7 @@ fn test_video_unified_queue_keyframe_purge_res_015() {
     assert_eq!(queue.len(), 1);
     assert_eq!(queue.total_bytes(), 2000);
     // Generation advanced
-    assert_eq!(queue.generation(), 2);
+    assert_eq!(queue.generation(), 3);
 }
 
 #[test]
@@ -391,12 +398,12 @@ fn test_video_unified_queue_overload_and_refresh_res_015() {
     let queue = VideoQueue::new();
 
     // Fill queue to MAX_VIDEO_QUEUE_FRAMES (30) with delta frames
-    for _ in 0..MAX_VIDEO_QUEUE_FRAMES {
+    for index in 0..MAX_VIDEO_QUEUE_FRAMES {
         let mut vf = VideoFrame::new();
         vf.display = 0;
         vf.set_vp8s(create_encoded_frame(100));
 
-        let res = queue.push_frame(Box::new(vf), false);
+        let res = queue.push_frame(Box::new(vf), index == 0);
         assert_eq!(res, VideoQueuePushResult::Pushed);
     }
     assert_eq!(queue.len(), MAX_VIDEO_QUEUE_FRAMES);
@@ -437,11 +444,11 @@ fn test_video_queue_request_refresh_res_015() {
     let queue = VideoQueue::new();
 
     // Push delta frames
-    for _ in 0..5 {
+    for index in 0..5 {
         let mut vf = VideoFrame::new();
         vf.display = 0;
         vf.set_vp8s(create_encoded_frame(200));
-        queue.push_frame(Box::new(vf), false);
+        queue.push_frame(Box::new(vf), index == 0);
     }
     assert_eq!(queue.len(), 5);
 

@@ -53,6 +53,8 @@ rmp-serde = "1.3.0"
 cfg-if = "1.0"
 lazy_static = "1.4"
 sha2 = "0.10"
+flate2 = "1.1"
+tempfile = "3.27"
 repng = "0.2"
 parity-tokio-ipc = { git = "https://github.com/rustdesk-org/parity-tokio-ipc" }
 magnum-opus = { path = "libs/magnum-opus" }
@@ -77,8 +79,7 @@ fon = "0.6"
 shutdown_hooks = "0.1"
 totp-rs = { version = "5.4", default-features = false, features = ["gen_secret", "otpauth"] }
 stunclient = "0.4"
-# Preserve bounded segmentation and fallible transport handling; review KCP 2 with mixed-peer tests.
-kcp-sys= { git = "https://github.com/rustdesk-org/kcp-sys", rev = "32a6c09fc6223f54aea83981a6aa8995931d29be" }
+kcp-sys = { path = "libs/kcp-sys" }
 reqwest = { version = "0.12", features = ["blocking", "socks", "json", "rustls-tls", "rustls-tls-native-roots", "gzip"], default-features=false }
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
@@ -201,7 +202,7 @@ whoami = { version = "2", features = ["force-stub"] }
 
 [workspace]
 members = ["libs/scrap", "libs/camellia_remote_protocol", "libs/enigo", "libs/clipboard", "libs/virtual_display", "libs/virtual_display/dylib", "libs/portable", "libs/remote_printer", "libs/platform_power", "libs/windows-bootstrap", "libs/printing"]
-exclude = ["vdi/host", "examples/custom_plugin", "libs/glib", "libs/magnum-opus", "libs/hwcodec"]
+exclude = ["vdi/host", "examples/custom_plugin", "libs/glib", "libs/magnum-opus", "libs/hwcodec", "libs/kcp-sys"]
 
 # Patch libxdo-sys to use a stub implementation that doesn't require libxdo
 # This allows building and running on systems without libxdo installed (e.g., Wayland-only)

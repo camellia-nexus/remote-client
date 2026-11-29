@@ -56,8 +56,10 @@ type WorkerResponse =
       consecutiveSlowRenders: number;
       droppedBackpressure: number;
       droppedStale: number;
+      submittedFrames: number;
+      submitWindowMs: number;
     }
-  | { type: 'need_refresh'; display: number }
+  | { type: 'need_refresh'; display: number; overloaded: boolean }
   | { type: 'log'; level: 'warn' | 'error'; message: string }
   | WorkerAckMessage;
 
@@ -93,6 +95,7 @@ const renderScheduled = new Set<number>();
 const displayPerf = new Map<number, DisplayPerf>();
 const notifiedFrameSize = new Map<number, string>();
 const lastPerfReportAt = new Map<number, number>();
+const submittedFrames = new Map<number, number>();
 
 let surfaceCanvas: OffscreenCanvas | null = null;
 let surfaceContext: OffscreenCanvasRenderingContext2D | null = null;
@@ -254,30 +257,18 @@ function enqueueWorkerDecode(message: DecodeMessage): void {
     }
   }
 
-  // Enforce queue capacity bounds strictly
-  while (
+  const isolatedKeyframe = message.key && workerDecodeQueue.length === 0 &&
+    byteLength <= 24 * 1024 * 1024;
+  if (!isolatedKeyframe && (
     workerDecodeQueue.length >= MAX_WORKER_QUEUE_FRAMES ||
     workerDecodeQueueBytes + byteLength > MAX_WORKER_QUEUE_BYTES
-  ) {
-    if (!message.key) {
-      markDisplayBackpressureDrop(message.display);
-      const key = decoderKey(message.display, message.codec);
-      requestRefresh(message.display, key);
-      postAck(message.display, byteLength, true);
-      return;
-    }
-    // For keyframes under queue pressure, drop the oldest queued non-key frame or oldest frame to enforce bounds
-    let droppedIdx = workerDecodeQueue.findIndex((f) => !f.key);
-    if (droppedIdx < 0) {
-      droppedIdx = 0;
-    }
-    const dropped = workerDecodeQueue.splice(droppedIdx, 1)[0];
-    if (dropped) {
-      workerDecodeQueueBytes = Math.max(0, workerDecodeQueueBytes - dropped.data.byteLength);
-      postAck(dropped.display, dropped.data.byteLength, true);
-    } else {
-      break;
-    }
+  )) {
+    markDisplayBackpressureDrop(message.display);
+    const key = decoderKey(message.display, message.codec);
+    decoderNeedsKeyFrame.set(key, true);
+    requestRefresh(message.display, key, true);
+    postAck(message.display, byteLength, true);
+    return;
   }
 
   workerDecodeQueue.push(message);
@@ -389,7 +380,7 @@ function shouldDropFrame(
   markDisplayBackpressureDrop(display);
   decoderNeedsKeyFrame.set(decoderStateKey, true);
   needRefreshLastSentAt.delete(decoderStateKey);
-  requestRefresh(display, decoderStateKey);
+  requestRefresh(display, decoderStateKey, true);
   if (now - lastQueueOverflowLogMs > 1500) {
     lastQueueOverflowLogMs = now;
     postLog(
@@ -569,14 +560,18 @@ function notifyFrame(display: number, width: number, height: number): void {
   if (sizeChanged) {
     notifiedFrameSize.set(display, key);
   }
-  const now = Date.now();
-  const lastReport = lastPerfReportAt.get(display) ?? 0;
-  const perfDue = now - lastReport >= 1200;
-  if (!sizeChanged && !perfDue) {
-    return;
-  }
-  if (perfDue) {
+  const now = performance.now();
+  const lastReport = lastPerfReportAt.get(display);
+  const previousFrames = submittedFrames.get(display) ?? 0;
+  const count = previousFrames + 1;
+  const elapsed = lastReport === undefined ? 0 : now - lastReport;
+  const perfDue = lastReport === undefined || elapsed >= 1000;
+  if (!perfDue) {
+    submittedFrames.set(display, count);
+    if (!sizeChanged) return;
+  } else {
     lastPerfReportAt.set(display, now);
+    submittedFrames.delete(display);
   }
   const perf = getDisplayPerf(display);
   const payload: WorkerResponse = {
@@ -587,7 +582,9 @@ function notifyFrame(display: number, width: number, height: number): void {
     avgRenderMs: perf.avgRenderMs,
     consecutiveSlowRenders: perf.consecutiveSlowRenders,
     droppedBackpressure: perf.droppedBackpressure,
-    droppedStale: perf.droppedStale
+    droppedStale: perf.droppedStale,
+    submittedFrames: perfDue ? count : 0,
+    submitWindowMs: perfDue ? elapsed : 0
   };
   workerSelf.postMessage(payload);
 }
@@ -705,6 +702,7 @@ function resetDisplayState(display: number): void {
   displayPerf.delete(display);
   notifiedFrameSize.delete(display);
   lastPerfReportAt.delete(display);
+  submittedFrames.delete(display);
 }
 
 function clearInactiveDisplayState(targetDisplay: number): void {
@@ -734,6 +732,7 @@ function clearInactiveDisplayState(targetDisplay: number): void {
   for (const display of [...lastPerfReportAt.keys()]) {
     if (display !== targetDisplay) {
       lastPerfReportAt.delete(display);
+      submittedFrames.delete(display);
     }
   }
   const prefix = `${targetDisplay}:`;
@@ -796,6 +795,7 @@ function detachSurface(): void {
   surfaceCanvas = null;
   notifiedFrameSize.clear();
   lastPerfReportAt.clear();
+  submittedFrames.clear();
 }
 
 function closeWorker(): void {
@@ -828,11 +828,12 @@ function closeWorker(): void {
   displayPerf.clear();
   notifiedFrameSize.clear();
   lastPerfReportAt.clear();
+  submittedFrames.clear();
   surfaceContext = null;
   surfaceCanvas = null;
 }
 
-function requestRefresh(display: number, decoderStateKey: string): void {
+function requestRefresh(display: number, decoderStateKey: string, overloaded = false): void {
   if (!shouldRenderDisplay(display)) {
     return;
   }
@@ -844,7 +845,8 @@ function requestRefresh(display: number, decoderStateKey: string): void {
   needRefreshLastSentAt.set(decoderStateKey, now);
   const payload: WorkerResponse = {
     type: 'need_refresh',
-    display
+    display,
+    overloaded
   };
   workerSelf.postMessage(payload);
 }

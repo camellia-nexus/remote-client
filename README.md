@@ -91,6 +91,9 @@ device RIDs/usernames are never guessed to be database identifiers; use
 
 ## CI and release
 
+The [pre-release inventory](docs/release-readiness.md) records the four-component
+verification and deployment handoff.
+
 Pull requests and `main` run metadata/provenance checks, automation lint, Rust/Flutter/Web quality, Windows native checks, Apple build checks, and the `CI / Required` aggregate. Pinned `cargo-audit` reports dependency advisories without blocking CI; findings and maintenance warnings require review before publication. Apple CI resolves the committed CocoaPods locks, builds the iOS Rust library and an unsigned iOS archive, and checks for tracked source mutation. CI also verifies the protocol gitlink against `SOURCE_PROVENANCE.json`.
 
 Release uses the existing job token and the selected source; prior successful CI and strict version/tag/source alignment are independent optional checks, both off by default. It builds Linux x64, Windows x64, macOS universal, Android ARM64 and Web packages, records native signing modes, publishes checksums and GitHub attestations, and verifies downloaded draft assets before publication. Existing Releases can be rebuilt and their assets replaced after validation. A dedicated Release App, extra policy token and protected environment are not mandatory; keep GitHub immutability disabled to allow replacement.

@@ -342,7 +342,7 @@ impl ServiceTmpl<ConnInner> {
     pub(super) fn send_video_frame(&self, message: Message) {
         use camellia_remote_protocol::message_proto::message;
         let keyframe = matches!(&message.union, Some(message::Union::VideoFrame(frame))
-            if super::video_outbox::starts_with_keyframe(frame));
+            if crate::common::video_starts_with_keyframe(frame));
         let mut service = self.0.write().unwrap();
         if keyframe {
             service.swap_new_subscribes();

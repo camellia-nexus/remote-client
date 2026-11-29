@@ -111,6 +111,22 @@ pub(crate) fn endpoints_for(id: &str) -> Vec<LanEndpoint> {
         .unwrap_or_default()
 }
 
+pub(crate) async fn refresh_expired_endpoints(id: &str) -> Vec<LanEndpoint> {
+    let expired = LAN_ENDPOINTS
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|(at, known)| at.elapsed() > ENDPOINT_TTL && known.contains_key(id));
+    if expired {
+        match tokio::task::spawn_blocking(discover).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => log::debug!("LAN rescan failed: {error}"),
+            Err(error) => log::debug!("LAN rescan stopped: {error}"),
+        }
+    }
+    endpoints_for(id)
+}
+
 pub(crate) fn endpoint_for_address(address: SocketAddr) -> Option<(String, LanEndpoint)> {
     let state = LAN_ENDPOINTS.lock().unwrap();
     let (_, endpoints) = state

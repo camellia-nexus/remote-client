@@ -16,6 +16,8 @@ const RTT_HISTORY: Duration = Duration::from_secs(30);
 const FEEDBACK_AGE: Duration = Duration::from_secs(3);
 const DECODER_CAP_AGE: Duration = Duration::from_secs(5);
 const MAX_RTT_SAMPLES: usize = 32;
+const RTT_PLATEAU_SPREAD: Duration = Duration::from_millis(20);
+const RTT_STEP_MIN: Duration = Duration::from_millis(80);
 const MIN_RATIO: f32 = 0.12;
 const ACTIVE_FPS: [u32; 11] = [1, 4, 8, 12, 15, 24, 30, 45, 60, 90, 120];
 
@@ -50,7 +52,7 @@ impl LinkFeedback {
         self.replies.push_back((now, rtt));
     }
 
-    fn pressure(&self, now: Instant) -> Pressure {
+    fn pressure(&self, now: Instant, timely_writes: bool) -> Pressure {
         if self.stalled {
             return Pressure::Severe;
         }
@@ -70,6 +72,18 @@ impl LinkFeedback {
         let excess = latest.saturating_sub(baseline);
         let previous = self.replies[self.replies.len() - 2].1;
         let previous_excess = previous.saturating_sub(baseline);
+        if timely_writes && excess >= RTT_STEP_MIN {
+            if let Some(samples) = self.abrupt_plateau_samples(now, baseline, *latest) {
+                // A sudden RTT step with timely media writes is ambiguous.
+                // Allow a small bitrate cut while two replies agree, then hold
+                // settings while the plateau persists or more pressure arrives.
+                return if samples == 2 {
+                    Pressure::Moderate
+                } else {
+                    Pressure::Unknown
+                };
+            }
+        }
         // One delayed reply can be an encoder, OS, or network scheduling spike.
         // Use two independently completed probes unless the outstanding probe stalls.
         if excess >= Duration::from_millis(180) && previous_excess >= Duration::from_millis(80) {
@@ -84,6 +98,26 @@ impl LinkFeedback {
             Pressure::Unknown
         }
     }
+
+    fn abrupt_plateau_samples(
+        &self,
+        now: Instant,
+        baseline: Duration,
+        latest: Duration,
+    ) -> Option<usize> {
+        for (samples, (at, rtt)) in self.replies.iter().rev().enumerate() {
+            if now.duration_since(*at) > RTT_HISTORY {
+                break;
+            }
+            if rtt.abs_diff(latest) > RTT_PLATEAU_SPREAD {
+                return (samples >= 2
+                    && rtt.saturating_sub(baseline) <= RTT_PLATEAU_SPREAD
+                    && latest.saturating_sub(*rtt) >= RTT_STEP_MIN)
+                    .then_some(samples);
+            }
+        }
+        None
+    }
 }
 
 #[derive(Default)]
@@ -91,6 +125,7 @@ struct Viewer {
     link: LinkFeedback,
     decoder_cap: Option<(Instant, u32)>,
     send_queue: HashMap<(VideoSource, usize), (Instant, Duration)>,
+    send_in_flight: Option<((VideoSource, usize), Instant)>,
     record: bool,
 }
 
@@ -149,8 +184,15 @@ impl VideoQoS {
         }
     }
 
+    pub fn begin_video_send(&mut self, id: i32, source: (VideoSource, usize), started: Instant) {
+        if let Some(viewer) = self.viewers.get_mut(&id) {
+            viewer.send_in_flight = Some((source, started));
+        }
+    }
+
     pub fn observe_send_queue(&mut self, id: i32, source: (VideoSource, usize), queued: Duration) {
         if let Some(viewer) = self.viewers.get_mut(&id) {
+            viewer.send_in_flight = None;
             viewer.send_queue.insert(source, (Instant::now(), queued));
         }
     }
@@ -167,15 +209,22 @@ impl VideoQoS {
             let Some(viewer) = self.viewers.get(&id) else {
                 continue;
             };
-            let mut pressure = viewer.link.pressure(now);
-            if let Some((at, age)) = viewer.send_queue.get(&source) {
-                if now.duration_since(*at) <= FEEDBACK_AGE {
-                    if *age >= Duration::from_millis(120) {
-                        pressure = Pressure::Severe;
-                    } else if *age >= Duration::from_millis(45) {
-                        pressure = pressure.max(Pressure::Moderate);
-                    }
-                }
+            let last_write = viewer
+                .send_queue
+                .get(&source)
+                .filter(|(at, _)| now.saturating_duration_since(*at) <= FEEDBACK_AGE);
+            let last_age = last_write.map_or(Duration::ZERO, |(_, age)| *age);
+            let in_flight_age = viewer
+                .send_in_flight
+                .filter(|(sending, _)| *sending == source)
+                .map_or(Duration::ZERO, |(_, at)| now.saturating_duration_since(at));
+            let age = last_age.max(in_flight_age);
+            let timely_writes = last_write.is_some() && age <= RTT_PLATEAU_SPREAD;
+            let mut pressure = viewer.link.pressure(now, timely_writes);
+            if age >= Duration::from_millis(120) {
+                pressure = Pressure::Severe;
+            } else if age >= Duration::from_millis(45) {
+                pressure = pressure.max(Pressure::Moderate);
             }
             // Missing feedback from a participant must prevent an upgrade.
             link = Some(match (link, pressure) {
@@ -315,7 +364,14 @@ impl VideoController {
             return self.target;
         }
         self.next_update = now + UPDATE_INTERVAL;
-        if std::mem::take(&mut self.motion_samples) >= 2 {
+        // A throttled capture loop may only have one opportunity per window.
+        // Requiring two moving windows still filters isolated changes.
+        let motion_threshold = if self.target.frame_period() * 2 >= UPDATE_INTERVAL {
+            1
+        } else {
+            2
+        };
+        if std::mem::take(&mut self.motion_samples) >= motion_threshold {
             self.moving_windows = self.moving_windows.saturating_add(1);
             self.quiet_windows = 0;
             if self.moving_windows >= 2 {
@@ -406,12 +462,26 @@ impl VideoController {
             self.healthy_since = Some(now);
             return self.target;
         }
-        if can_change_fps && (self.motion || self.target.quality >= BR_BALANCED) {
-            if let Some(next_fps) = ACTIVE_FPS
-                .iter()
-                .copied()
-                .find(|&fps| fps > self.target.fps && fps <= fps_cap)
-            {
+        // Once motion is usable again, alternate detail and cadence probes.
+        // A long recovery should not run at high refresh with the minimum detail.
+        let restore_detail = self.motion
+            && self.target.fps >= FIRST_FPS
+            && self.target.quality < quality_limit
+            && encode_count > 0
+            && self.last_fps_change > self.last_quality_change;
+        if can_change_fps && !restore_detail && (self.motion || self.target.quality >= BR_BALANCED)
+        {
+            let higher_cadences = ACTIVE_FPS
+                .into_iter()
+                .filter(|&fps| fps > self.target.fps && fps <= fps_cap);
+            // When the link is healthy again, reuse the current encoder budget
+            // to restore motion without waiting through equivalent bitrate steps.
+            let current_scale = fps_bitrate_scale(self.target.fps);
+            let same_budget = higher_cadences
+                .clone()
+                .take_while(|&fps| fps_bitrate_scale(fps) <= current_scale)
+                .last();
+            if let Some(next_fps) = same_budget.or_else(|| higher_cadences.clone().next()) {
                 self.target.fps = next_fps;
                 self.last_fps_change = now;
                 self.healthy_since = Some(now);
@@ -433,6 +503,10 @@ impl VideoController {
 }
 
 #[cfg(test)]
+#[path = "../../performance/video_qos_replay.rs"]
+mod replay;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -443,24 +517,46 @@ mod tests {
         link.reply(start, Duration::from_millis(180));
         link.reply(start + Duration::from_secs(1), Duration::from_millis(180));
         assert_eq!(
-            link.pressure(start + Duration::from_secs(1)),
+            link.pressure(start + Duration::from_secs(1), false),
             Pressure::Healthy
         );
         link.reply(start + Duration::from_secs(2), Duration::from_millis(600));
         assert_eq!(
-            link.pressure(start + Duration::from_secs(2)),
+            link.pressure(start + Duration::from_secs(2), false),
             Pressure::Unknown
         );
         link.stalled = true;
         assert_eq!(
-            link.pressure(start + Duration::from_secs(3)),
+            link.pressure(start + Duration::from_secs(3), false),
             Pressure::Severe
         );
         link.reply(start + Duration::from_secs(4), Duration::from_millis(180));
         assert_eq!(
-            link.pressure(start + Duration::from_secs(4)),
+            link.pressure(start + Duration::from_secs(4), false),
             Pressure::Healthy
         );
+    }
+
+    #[test]
+    fn a_flat_rtt_step_holds_quality_only_with_timely_writes() {
+        let start = Instant::now();
+        let mut qos = VideoQoS::default();
+        let display = (VideoSource::Monitor, 0);
+        qos.on_connection_open(1);
+        for (second, rtt_ms) in [35, 36, 236, 234, 237].into_iter().enumerate() {
+            let now = start + Duration::from_secs(second as u64);
+            qos.probe_reply(1, now, Duration::from_millis(rtt_ms));
+        }
+        let now = start + Duration::from_secs(4);
+        assert_eq!(qos.feedback(now, display, [1]).link, Pressure::Severe);
+        qos.viewers
+            .get_mut(&1)
+            .unwrap()
+            .send_queue
+            .insert(display, (now, Duration::from_millis(4)));
+        assert_eq!(qos.feedback(now, display, [1]).link, Pressure::Unknown);
+        qos.begin_video_send(1, display, now - Duration::from_millis(150));
+        assert_eq!(qos.feedback(now, display, [1]).link, Pressure::Severe);
     }
 
     #[test]
@@ -489,6 +585,21 @@ mod tests {
     }
 
     #[test]
+    fn write_in_progress_reports_pressure_only_for_its_display() {
+        let mut qos = VideoQoS::default();
+        let source = (VideoSource::Monitor, 0);
+        let started = Instant::now();
+        qos.on_connection_open(1);
+        qos.begin_video_send(1, source, started);
+        let now = started + Duration::from_millis(150);
+        assert_eq!(qos.feedback(now, source, [1]).link, Pressure::Severe);
+        assert_eq!(
+            qos.feedback(now, (source.0, 1), [1]).link,
+            Pressure::Unknown
+        );
+    }
+
+    #[test]
     fn a_slow_decoder_reduces_cadence_without_reducing_detail_target() {
         let start = Instant::now();
         let mut controller = VideoController::new(start);
@@ -503,5 +614,43 @@ mod tests {
         let target = controller.update(start + UPDATE_INTERVAL * 2, feedback);
         assert_eq!(target.fps, 8);
         assert_eq!(target.quality, BR_BALANCED);
+    }
+
+    #[test]
+    fn sustained_motion_remains_detectable_at_one_frame_per_second() {
+        let start = Instant::now();
+        let mut controller = VideoController::new(start);
+        controller.target.fps = 1;
+        let feedback = Feedback {
+            link: Pressure::Healthy,
+            decoder_cap: MAX_FPS,
+        };
+        controller.observe_encode(Duration::from_millis(3), true);
+        controller.update(start + Duration::from_secs(1), feedback);
+        assert!(!controller.motion);
+        controller.observe_encode(Duration::from_millis(3), true);
+        controller.update(start + Duration::from_secs(2), feedback);
+        assert!(controller.motion);
+    }
+
+    #[test]
+    fn recovering_motion_reuses_the_same_bitrate_without_exceeding_decoder_cap() {
+        let start = Instant::now();
+        for (decoder_cap, recovered_fps) in [(MAX_FPS, 8), (6, 4)] {
+            let mut controller = VideoController::new(start);
+            controller.target.fps = MIN_FPS;
+            controller.target.quality = MIN_RATIO;
+            let bitrate = controller.target.encoder_ratio();
+            let healthy = Feedback {
+                link: Pressure::Healthy,
+                decoder_cap,
+            };
+            for second in 1..=3 {
+                controller.observe_encode(Duration::from_millis(2), true);
+                let target = controller.update(start + Duration::from_secs(second), healthy);
+                assert_eq!(target.encoder_ratio(), bitrate);
+                assert_eq!(target.fps, if second < 3 { MIN_FPS } else { recovered_fps });
+            }
+        }
     }
 }

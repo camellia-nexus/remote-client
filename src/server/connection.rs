@@ -1240,6 +1240,12 @@ impl Connection {
                         _ => None,
                     };
                     let send_started = Instant::now();
+                    let source = video_display.map(|display| (conn.video_source(), display));
+                    if let Some(source) = source {
+                        video_service::VIDEO_QOS.lock().unwrap().begin_video_send(
+                            id, source, send_started.into_std(),
+                        );
+                    }
                     let sent = if video_display.is_some() && conn.lan_video_plaintext
                         && conn.is_authed_remote_conn() {
                         conn.stream.send_lan_video(&value).await
@@ -1251,9 +1257,9 @@ impl Connection {
                         break;
                     }
                     video.sent();
-                    if let Some(display) = video_display {
+                    if let Some(source) = source {
                         video_service::VIDEO_QOS.lock().unwrap().observe_send_queue(
-                            id, (conn.video_source(), display), queue_age.max(send_started.elapsed()),
+                            id, source, queue_age.max(send_started.elapsed()),
                         );
                     }
                 },

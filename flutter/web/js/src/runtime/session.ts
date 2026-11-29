@@ -182,6 +182,8 @@ export class WebSession {
   private readonly downloadJobs = new Map<number, DownloadJob>();
   private readonly activeDownloadUrls = new Map<string, number>();
   private readonly qualityStats = new Map<number, { frames: number; bytes: number }>();
+  private readonly submittedFrames = new Map<number, number>();
+  private readonly workerFps = new Map<number, { fps: number; at: number }>();
   private readonly peerInfoSnapshot: PeerInfoSnapshot = {
     version: '',
     username: '',
@@ -194,7 +196,7 @@ export class WebSession {
     resolutions: {},
     fileTransferProtocolVersion: 0
   };
-  private qualityTickTs = Date.now();
+  private qualityTickTs = performance.now();
   private decoderLimit = 0;
   private decoderQuietWindows = 0;
   private displayIds: number[] = [0];
@@ -243,9 +245,17 @@ export class WebSession {
           window.onRgba(display, rgba, width, height);
         }
       },
-      (display, _width, _height) => {
-        if (this.shouldRenderDisplay(display) && !this.firstDecodedVideoFrameSeen &&
-          this.videoStartup.firstPacket !== undefined) {
+      (display, _width, _height, count, windowMs) => {
+        if (!this.shouldRenderDisplay(display) || this.videoStartup.authorized === undefined) {
+          return;
+        }
+        if (windowMs > 0) {
+          this.workerFps.set(display, { fps: count * 1000 / windowMs, at: performance.now() });
+        } else if (count > 0) {
+          this.submittedFrames.set(display, (this.submittedFrames.get(display) ?? 0) + count);
+          this.workerFps.delete(display);
+        }
+        if (!this.firstDecodedVideoFrameSeen && this.videoStartup.firstPacket !== undefined) {
           this.firstDecodedVideoFrameSeen = true;
           this.stopInitialVideoRefreshLoop();
           this.recordFirstVideoSubmission();
@@ -363,9 +373,15 @@ export class WebSession {
     this.peerInfoSnapshot.fileTransferProtocolVersion = 0;
     this.firstDecodedVideoFrameSeen = false;
     this.videoStartup = { started: performance.now() };
+    this.qualityTickTs = this.videoStartup.started;
     if (reconnecting) {
       this.video.resetStream(this.displayIds);
       this.qualityStats.clear();
+      this.submittedFrames.clear();
+      this.workerFps.clear();
+      this.lastDelayMs = undefined;
+      this.lastTargetBitrate = undefined;
+      this.events.emit({ name: 'update_quality_status', target_bitrate: '0' });
       this.decoderLimit = 0;
       this.decoderQuietWindows = 0;
     }
@@ -1821,12 +1837,10 @@ export class WebSession {
   private handleVideoFrame(frame: Record<string, unknown>): void {
     const f = frame as any;
     const display = Number(f.display ?? 0);
-    if (!this.shouldRenderDisplay(display)) {
+    if (this.videoStartup.authorized === undefined || !this.shouldRenderDisplay(display)) {
       return;
     }
-    if (this.videoStartup.authorized !== undefined) {
-      this.videoStartup.firstPacket ??= performance.now();
-    }
+    this.videoStartup.firstPacket ??= performance.now();
     if (f.vp8s) {
       const frames = (f.vp8s as any).frames as Array<Record<string, unknown>>;
       this.decodeFrames('vp8', display, frames);
@@ -2862,8 +2876,7 @@ export class WebSession {
     this.events.emit({
       name: 'update_quality_status',
       delay: this.lastDelayMs !== undefined ? String(this.lastDelayMs) : '',
-      target_bitrate:
-        this.lastTargetBitrate !== undefined ? String(this.lastTargetBitrate) : ''
+      target_bitrate: String(this.lastTargetBitrate ?? 0)
     });
     if (!this.proto) {
       return;
@@ -2885,15 +2898,20 @@ export class WebSession {
     });
   }
 
-  private reportDecodePressure(fpsByDisplay: Record<string, number>): void {
+  private reportDecodePressure(
+    fpsByDisplay: Record<string, number>,
+    receivedFps: Record<string, number>
+  ): void {
     if (!this.isVideoSession() || this.state !== 'connected') {
       return;
     }
     let capacity: number | undefined;
     for (const display of this.video.takeDecoderOverload()) {
-      const fps = fpsByDisplay[String(display)] ?? 0;
-      if (fps >= 4) {
-        const pacedFps = Math.min(120, Math.floor(fps * 0.8));
+      const id = String(display);
+      const received = receivedFps[id] ?? 0;
+      if (received >= 4 && this.shouldRenderDisplay(display)) {
+        const fps = fpsByDisplay[id] || received / 2;
+        const pacedFps = Math.max(4, Math.min(120, Math.floor(fps * 0.8)));
         capacity = Math.min(capacity ?? pacedFps, pacedFps);
       }
     }
@@ -2927,7 +2945,7 @@ export class WebSession {
     this.qualityStats.set(display, current);
     this.lastCodecFormat = codec.toUpperCase();
 
-    const now = Date.now();
+    const now = performance.now();
     const elapsedMs = now - this.qualityTickTs;
     if (elapsedMs < 1000) {
       return;
@@ -2946,10 +2964,10 @@ export class WebSession {
       fpsByDisplay[String(this.currentDisplay)] = 0;
     }
 
+    const receivedFps: Record<string, number> = {};
     let totalBytes = 0;
     for (const [displayId, stats] of this.qualityStats.entries()) {
-      const fps = Math.max(0, Math.round((stats.frames * 1000) / elapsedMs));
-      fpsByDisplay[String(displayId)] = fps;
+      receivedFps[String(displayId)] = Math.round(stats.frames * 1000 / elapsedMs);
       totalBytes += stats.bytes;
       stats.frames = 0;
       stats.bytes = 0;
@@ -2959,7 +2977,18 @@ export class WebSession {
       fpsByDisplay['0'] = 0;
     }
 
-    this.reportDecodePressure(fpsByDisplay);
+    for (const [display, count] of this.submittedFrames) {
+      fpsByDisplay[String(display)] = Math.round(count * 1000 / elapsedMs);
+    }
+    this.submittedFrames.clear();
+    for (const [display, record] of this.workerFps) {
+      if (now - record.at <= 2_000) {
+        fpsByDisplay[String(display)] = Math.round(record.fps);
+      } else {
+        this.workerFps.delete(display);
+      }
+    }
+    this.reportDecodePressure(fpsByDisplay, receivedFps);
     const speed = `${((totalBytes * 1000) / elapsedMs / 1024).toFixed(2)}kB/s`;
     const event: any = {
       name: 'update_quality_status',
@@ -2973,15 +3002,8 @@ export class WebSession {
     if (this.lastDelayMs !== undefined) {
       event.delay = String(this.lastDelayMs);
     }
-    if (this.lastTargetBitrate !== undefined && this.lastTargetBitrate > 0) {
+    if (this.lastTargetBitrate) {
       event.target_bitrate = String(this.lastTargetBitrate);
-    } else if (totalBytes > 0) {
-      // Fallback to measured stream throughput when peer does not report target bitrate.
-      const estimatedKbps = Math.max(
-        1,
-        Math.round((totalBytes * 8 * 1000) / elapsedMs / 1024)
-      );
-      event.target_bitrate = String(estimatedKbps);
     }
     this.events.emit(event);
   }

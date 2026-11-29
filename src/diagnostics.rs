@@ -8,25 +8,20 @@
 //! - Bounded resource caps (max 10 MiB uncompressed, max 2 MiB compressed `.tar.gz`).
 //! - Strict Unix permissions (`0600` for archive file, `0700` for temporary directories).
 //! - Secondary fail-closed canary scanner scanning the final payload before completion;
-//!   if a canary pattern matches, the bundle is deleted immediately and the command fails closed.
+//!   the archive is published only after it passes the scan.
 
 use std::{
-    fs::{self, File, Permissions},
-    io::{Read, Write},
-    net::{IpAddr, SocketAddr},
+    fs,
+    io::Write,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
     time::{SystemTime, UNIX_EPOCH},
 };
-
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
 
 use camellia_remote_protocol::{
     anyhow::Context as _,
     bail,
     config::Config,
-    observability::{mask_ip, mask_socket_addr},
+    observability::{read_diagnostic_tail, sanitize_support_log_line},
     sha2::{Digest, Sha256},
     ResultType,
 };
@@ -107,15 +102,6 @@ pub fn export_client_support_bundle(
         target_dir.join(format!("camellia_remote_client_support_bundle_{ts}.tar.gz"))
     };
 
-    if let Some(parent) = output_archive.parent() {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("Failed to create parent dir: {}", parent.display()))?;
-        #[cfg(unix)]
-        {
-            let _ = fs::set_permissions(parent, Permissions::from_mode(0o700));
-        }
-    }
-
     // 2. Collect individual bundle components in-memory
     let system_info_bytes = collect_system_info()?;
     let config_audit_bytes = collect_config_audit(options.config_file.as_deref())?;
@@ -167,6 +153,10 @@ pub fn export_client_support_bundle(
 
     // 5. Construct Tar archive in-memory
     let tar_bytes = build_tar_archive(&files_to_pack)?;
+    if tar_bytes.len() > uncompressed_limit {
+        bail!("Uncompressed archive exceeds the {uncompressed_limit} byte limit");
+    }
+    scan_for_canaries(&tar_bytes, options)?;
 
     // 6. Compress with gzip (max 2 MiB limit)
     let gzip_bytes = compress_gzip(&tar_bytes).context("Failed to compress support bundle")?;
@@ -178,10 +168,7 @@ pub fn export_client_support_bundle(
         );
     }
 
-    // 7. Fail-closed canary scanner
-    scan_for_canaries(&gzip_bytes, &tar_bytes, options)?;
-
-    // 8. Write archive with 0600 permissions
+    // Publish the complete, verified archive with private permissions.
     write_secure_file(&output_archive, &gzip_bytes)?;
 
     Ok(output_archive)
@@ -214,9 +201,9 @@ fn collect_config_audit(custom_config: Option<&Path>) -> ResultType<Vec<u8>> {
     #[derive(Serialize)]
     struct ConfigAudit {
         config_path_present: bool,
-        custom_rendezvous_server: String,
-        custom_relay_server: String,
-        api_server: String,
+        custom_rendezvous_configured: bool,
+        custom_relay_configured: bool,
+        api_configured: bool,
         allow_remove: bool,
         enable_record_session: bool,
     }
@@ -227,11 +214,9 @@ fn collect_config_audit(custom_config: Option<&Path>) -> ResultType<Vec<u8>> {
 
     let audit = ConfigAudit {
         config_path_present: config_path.exists(),
-        custom_rendezvous_server: mask_text_secrets(&Config::get_option(
-            "custom-rendezvous-server",
-        )),
-        custom_relay_server: mask_text_secrets(&Config::get_option("relay-server")),
-        api_server: mask_text_secrets(&Config::get_option("api-server")),
+        custom_rendezvous_configured: !Config::get_option("custom-rendezvous-server").is_empty(),
+        custom_relay_configured: !Config::get_option("relay-server").is_empty(),
+        api_configured: !Config::get_option("api-server").is_empty(),
         allow_remove: Config::get_option("allow-remove") == "Y",
         enable_record_session: Config::get_option("enable-record-session") == "Y",
     };
@@ -253,98 +238,45 @@ fn collect_recent_logs(custom_log_dir: Option<&Path>) -> ResultType<Vec<u8>> {
     if let Ok(entries) = fs::read_dir(&log_dir) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.is_file() {
-                if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
-                    if ext == "log" || ext.starts_with("log") {
-                        if let Ok(meta) = entry.metadata() {
-                            log_files
-                                .push((path, meta.modified().unwrap_or(SystemTime::UNIX_EPOCH)));
-                        }
-                    }
+            if path.extension().is_some_and(|extension| extension == "log")
+                && entry.file_type().is_ok_and(|kind| kind.is_file())
+            {
+                if let Ok(metadata) = entry.metadata() {
+                    log_files.push((
+                        path,
+                        metadata.modified().unwrap_or(UNIX_EPOCH),
+                        metadata.len(),
+                    ));
                 }
             }
         }
     }
+    log_files.sort_by_key(|(_, modified, _)| std::cmp::Reverse(*modified));
 
-    // Sort by modification time ascending (oldest to newest)
-    log_files.sort_by_key(|(_, mtime)| *mtime);
-
-    let mut combined = Vec::new();
-    for (path, _) in log_files {
-        if let Ok(mut f) = File::open(&path) {
-            let mut buf = Vec::new();
-            if f.read_to_end(&mut buf).is_ok() {
-                if combined.len() + buf.len() > MAX_LOG_READ_BYTES {
-                    let allowed = MAX_LOG_READ_BYTES.saturating_sub(combined.len());
-                    combined.extend_from_slice(&buf[buf.len().saturating_sub(allowed)..]);
-                    break;
-                } else {
-                    combined.extend_from_slice(&buf);
-                }
-            }
+    let mut remaining = MAX_LOG_READ_BYTES as u64;
+    let mut logs = Vec::new();
+    for (path, _, size) in log_files {
+        if remaining == 0 {
+            break;
+        }
+        let budget = size.min(remaining);
+        if let Ok(tail) = read_diagnostic_tail(&path, budget) {
+            remaining -= budget;
+            logs.push(tail);
         }
     }
-
-    let raw_text = String::from_utf8_lossy(&combined);
-    let sanitized = mask_text_secrets(&raw_text);
+    let mut sanitized = String::new();
+    for tail in logs.iter().rev() {
+        for line in tail.lines() {
+            sanitized.push_str(&sanitize_support_log_line(line));
+            sanitized.push('\n');
+        }
+    }
     Ok(sanitized.into_bytes())
 }
 
-/// Multi-pass secret masking covering IPs, tokens, passwords, and private keys.
-pub fn mask_text_secrets(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-
-    for line in text.lines() {
-        // Redact authorization headers
-        let mut line_str = line.to_string();
-        if let Some(idx) = line_str.to_lowercase().find("authorization: bearer ") {
-            let prefix = &line_str[..idx + 22];
-            line_str = format!("{prefix}[REDACTED_BEARER_TOKEN]");
-        }
-        if let Some(idx) = line_str.to_lowercase().find("token=") {
-            let prefix = &line_str[..idx + 6];
-            let end_idx = line_str[idx + 6..]
-                .find(['&', ' ', '\n'])
-                .map(|e| idx + 6 + e)
-                .unwrap_or(line_str.len());
-            line_str = format!("{prefix}[REDACTED_TOKEN]{}", &line_str[end_idx..]);
-        }
-        if let Some(idx) = line_str.to_lowercase().find("password=") {
-            let prefix = &line_str[..idx + 9];
-            let end_idx = line_str[idx + 9..]
-                .find(['&', ' ', '\n'])
-                .map(|e| idx + 9 + e)
-                .unwrap_or(line_str.len());
-            line_str = format!("{prefix}[REDACTED_PASSWORD]{}", &line_str[end_idx..]);
-        }
-
-        // Mask IP addresses and SocketAddrs
-        let words: Vec<&str> = line_str.split_whitespace().collect();
-        let mut masked_line = Vec::new();
-        for word in words {
-            let clean = word.trim_matches(|c: char| !c.is_alphanumeric() && c != ':' && c != '.');
-            if let Ok(addr) = clean.parse::<SocketAddr>() {
-                masked_line.push(mask_socket_addr(addr));
-            } else if let Ok(ip) = clean.parse::<IpAddr>() {
-                masked_line.push(mask_ip(ip));
-            } else {
-                masked_line.push(word.to_string());
-            }
-        }
-
-        out.push_str(&masked_line.join(" "));
-        out.push('\n');
-    }
-
-    out
-}
-
 /// Scan payload for private keys or sensitive canaries.
-fn scan_for_canaries(
-    _gzip_bytes: &[u8],
-    tar_bytes: &[u8],
-    options: &ClientSupportBundleOptions,
-) -> ResultType<()> {
+fn scan_for_canaries(tar_bytes: &[u8], options: &ClientSupportBundleOptions) -> ResultType<()> {
     let text = String::from_utf8_lossy(tar_bytes);
 
     for pattern in CANARY_SECRET_PATTERNS {
@@ -354,10 +286,8 @@ fn scan_for_canaries(
     }
 
     for custom in &options.custom_secret_canaries {
-        if text.contains(custom) {
-            bail!(
-                "Canary leak detected: support bundle contains custom sensitive canary '{custom}'"
-            );
+        if !custom.is_empty() && text.contains(custom) {
+            bail!("Canary leak detected: support bundle contains a custom sensitive marker");
         }
     }
 
@@ -421,87 +351,81 @@ pub fn build_tar_archive(files: &[(String, Vec<u8>)]) -> ResultType<Vec<u8>> {
 
 /// Compress an uncompressed byte buffer using gzip.
 pub fn compress_gzip(uncompressed: &[u8]) -> ResultType<Vec<u8>> {
-    // Attempt system `gzip -c`
-    if let Ok(mut child) = Command::new("gzip")
-        .arg("-c")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-    {
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = stdin.write_all(uncompressed);
-            drop(stdin);
-            if let Ok(output) = child.wait_with_output() {
-                if output.status.success() && !output.stdout.is_empty() {
-                    return Ok(output.stdout);
-                }
-            }
-        }
-    }
-
-    // Pure Rust RFC 1952 gzip stored-block compression fallback
-    let mut out = Vec::new();
-    // 10-byte Gzip Header: ID1, ID2, CM (deflate), FLG, MTIME (4), XFL, OS (Unix 3)
-    out.extend_from_slice(&[0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03]);
-
-    // Deflate stream using stored blocks (BTYPE = 00)
-    let chunks = uncompressed.chunks(65535);
-    let chunk_count = chunks.len();
-    for (idx, chunk) in chunks.enumerate() {
-        let is_last = idx + 1 == chunk_count;
-        let bfinal_btype = if is_last { 0x01 } else { 0x00 };
-        out.push(bfinal_btype);
-        let len = chunk.len() as u16;
-        let nlen = !len;
-        out.extend_from_slice(&len.to_le_bytes());
-        out.extend_from_slice(&nlen.to_le_bytes());
-        out.extend_from_slice(chunk);
-    }
-    if chunk_count == 0 {
-        out.push(0x01); // bfinal = 1, btype = 00
-        out.extend_from_slice(&0u16.to_le_bytes());
-        out.extend_from_slice(&(!0u16).to_le_bytes());
-    }
-
-    // Gzip trailer: 4-byte CRC-32 + 4-byte uncompressed size modulo 2^32
-    let crc = compute_crc32(uncompressed);
-    out.extend_from_slice(&crc.to_le_bytes());
-    let isize = (uncompressed.len() as u32).to_le_bytes();
-    out.extend_from_slice(&isize);
-
-    Ok(out)
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(uncompressed)?;
+    Ok(encoder.finish()?)
 }
 
-/// Standard IEEE 802.3 / gzip CRC32 computation.
-pub fn compute_crc32(data: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for &byte in data {
-        crc ^= byte as u32;
-        for _ in 0..8 {
-            if crc & 1 != 0 {
-                crc = (crc >> 1) ^ 0xEDB8_8320;
-            } else {
-                crc >>= 1;
-            }
-        }
-    }
-    !crc
-}
-
-/// Write bytes to a file with strict Unix permissions 0600.
 fn write_secure_file(path: &Path, content: &[u8]) -> ResultType<()> {
-    let mut file =
-        File::create(path).with_context(|| format!("Failed to create file: {}", path.display()))?;
-    file.write_all(content)
-        .with_context(|| format!("Failed to write content to: {}", path.display()))?;
-    file.sync_all().ok();
-
-    #[cfg(unix)]
-    {
-        fs::set_permissions(path, Permissions::from_mode(0o600))
-            .with_context(|| format!("Failed to set 0600 permissions on: {}", path.display()))?;
-    }
-
+    let parent = path
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent)?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    file.write_all(content)?;
+    file.as_file().sync_all()?;
+    file.persist_noclobber(path)
+        .map_err(|error| error.error)
+        .with_context(|| format!("Failed to publish support bundle at {}", path.display()))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    #[test]
+    fn exports_redacted_archive_without_changing_destination() {
+        let root = tempfile::tempdir().unwrap();
+        let logs = root.path().join("logs");
+        let output = root.path().join("output");
+        fs::create_dir(&logs).unwrap();
+        fs::create_dir(&output).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&output, fs::Permissions::from_mode(0o750)).unwrap();
+        }
+        fs::write(
+            logs.join("camellia-remote.log"),
+            "source=[2001:db8:4::5]:21116 password=first password=second unlock_pin=123456\n",
+        )
+        .unwrap();
+
+        let destination = output.join("support.tar.gz");
+        let options = ClientSupportBundleOptions {
+            output_path: Some(destination.clone()),
+            log_dir: Some(logs),
+            ..Default::default()
+        };
+        export_client_support_bundle(root.path(), &options).unwrap();
+        let original = fs::read(&destination).unwrap();
+        assert!(export_client_support_bundle(root.path(), &options).is_err());
+        assert_eq!(fs::read(destination).unwrap(), original);
+
+        let mut tar = Vec::new();
+        flate2::read::GzDecoder::new(original.as_slice())
+            .read_to_end(&mut tar)
+            .unwrap();
+        let report = String::from_utf8_lossy(&tar);
+        assert!(report.contains("[REDACTED]"));
+        for sensitive in [
+            "password=first",
+            "password=second",
+            "123456",
+            "2001:db8:4::5",
+        ] {
+            assert!(!report.contains(sensitive));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(output).unwrap().permissions().mode() & 0o777,
+                0o750
+            );
+        }
+    }
 }

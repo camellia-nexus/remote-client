@@ -1,5 +1,5 @@
 use camellia_remote_protocol::{
-    message_proto::{message, misc, video_frame, Message, VideoFrame},
+    message_proto::{message, misc, Message},
     protobuf::Message as _,
     tokio::{sync::Notify, time::Instant},
 };
@@ -9,8 +9,9 @@ use std::{
     time::Duration,
 };
 
+use crate::common::{video_starts_with_keyframe, MAX_VIDEO_BUFFER_BYTES};
+
 const MAX_VIDEO_FRAMES: usize = 8;
-const MAX_VIDEO_BYTES: usize = 24 * 1024 * 1024;
 const MAX_FRAME_AGE: Duration = Duration::from_millis(180);
 
 #[derive(Default)]
@@ -49,7 +50,7 @@ impl State {
     }
 
     fn has_room(&self, bytes: usize) -> bool {
-        self.video_frames < MAX_VIDEO_FRAMES && self.video_bytes + bytes <= MAX_VIDEO_BYTES
+        self.video_frames < MAX_VIDEO_FRAMES && self.video_bytes + bytes <= MAX_VIDEO_BUFFER_BYTES
     }
 
     fn expire_frames(&mut self, now: Instant) {
@@ -63,20 +64,6 @@ impl State {
     }
 }
 
-pub(super) fn starts_with_keyframe(frame: &VideoFrame) -> bool {
-    match &frame.union {
-        Some(
-            video_frame::Union::Vp8s(frames)
-            | video_frame::Union::Vp9s(frames)
-            | video_frame::Union::Av1s(frames)
-            | video_frame::Union::H264s(frames)
-            | video_frame::Union::H265s(frames),
-        ) => frames.frames.first().is_some_and(|frame| frame.key),
-        Some(video_frame::Union::Rgb(_) | video_frame::Union::Yuv(_)) => true,
-        _ => false,
-    }
-}
-
 impl VideoOutbox {
     pub(super) fn send(&self, message: Arc<Message>) {
         let mut state = self.state.lock().unwrap();
@@ -86,11 +73,13 @@ impl VideoOutbox {
             Some(message::Union::VideoFrame(frame)) => {
                 let display = frame.display;
                 let bytes = message.compute_size() as usize;
-                let key = starts_with_keyframe(frame);
+                let key = video_starts_with_keyframe(frame);
                 if !state.has_room(bytes) {
                     state.discard_display(display);
                 }
-                if bytes > MAX_VIDEO_BYTES || (!key && state.needs_keyframe.contains(&display)) {
+                if bytes > MAX_VIDEO_BUFFER_BYTES
+                    || (!key && state.needs_keyframe.contains(&display))
+                {
                     return;
                 }
                 while !state.has_room(bytes) {
@@ -168,7 +157,10 @@ impl VideoOutbox {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use camellia_remote_protocol::{message_proto::EncodedVideoFrames, tokio};
+    use camellia_remote_protocol::{
+        message_proto::{EncodedVideoFrames, VideoFrame},
+        tokio,
+    };
 
     fn frame(key: bool) -> Arc<Message> {
         let mut frame = VideoFrame::new();

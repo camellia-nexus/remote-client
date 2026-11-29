@@ -423,6 +423,7 @@ class FfiModel with ChangeNotifier {
         handleMultipleWindowsSession(evt, sessionId, peerId);
       } else if (name == 'peer_info') {
         await handlePeerInfo(evt, peerId, false);
+        if (_retryKind == 'transport-lost') resetReconnectRetry();
       } else if (name == 'sync_peer_info') {
         await handleSyncPeerInfo(evt, sessionId, peerId);
       } else if (name == 'sync_platform_additions') {
@@ -435,7 +436,7 @@ class FfiModel with ChangeNotifier {
           evt['stream_type'] ?? '',
         );
         resetRestartReconnectState();
-        resetReconnectRetry();
+        if (_retryKind != 'transport-lost') resetReconnectRetry();
       } else if (name == 'switch_display') {
         // switch display is kept for backward compatibility
         handleSwitchDisplay(evt, sessionId, peerId);
@@ -1236,7 +1237,7 @@ class FfiModel with ChangeNotifier {
   bool shouldAutoRetryOnOffline(String type, String title, String text) {
     return type == 'error' &&
         title == 'Connection Error' &&
-        text == 'Remote desktop is offline' &&
+        (text == 'Remote desktop is offline' || text == 'connection_offline') &&
         _pi.isSet.isTrue;
   }
 
@@ -1301,7 +1302,9 @@ class FfiModel with ChangeNotifier {
         sessionId != this.sessionId) {
       return;
     }
-    final kind = '$type\u0000$title\u0000$text';
+    final transportLost = type == 'transport-lost';
+    final kind = transportLost ? type : '$type\u0000$title\u0000$text';
+    final dialogType = transportLost ? 'error' : type;
     if (_retryKind != kind) {
       resetReconnectRetry();
       _retryKind = kind;
@@ -1349,7 +1352,7 @@ class FfiModel with ChangeNotifier {
     if (showNoteEdit) {
       await showConnEndAuditDialogCloseCanceled(
         ffi: parent.target!,
-        type: type,
+        type: dialogType,
         title: title,
         text: text,
       );
@@ -1364,7 +1367,7 @@ class FfiModel with ChangeNotifier {
         if (noteAllowed) {
           await showConnEndAuditDialogCloseCanceled(
             ffi: ffi,
-            type: type,
+            type: dialogType,
             title: title,
             text: text,
           );
@@ -1376,7 +1379,7 @@ class FfiModel with ChangeNotifier {
 
       msgBox(
         sessionId,
-        type,
+        dialogType,
         title,
         text,
         link,
@@ -4290,7 +4293,8 @@ class QualityMonitorModel with ChangeNotifier {
       }
       if (evt.containsKey('target_bitrate') &&
           (evt['target_bitrate'] as String).isNotEmpty) {
-        _data.targetBitrate = evt['target_bitrate'];
+        final bitrate = evt['target_bitrate'] as String;
+        _data.targetBitrate = bitrate == '0' ? null : bitrate;
       }
       if (evt.containsKey('codec_format') &&
           (evt['codec_format'] as String).isNotEmpty) {

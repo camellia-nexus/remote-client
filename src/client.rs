@@ -50,7 +50,7 @@ use camellia_remote_protocol::{
     crypto::sign,
     error,
     fs::JobType,
-    futures::future::{select_ok, BoxFuture, FutureExt},
+    futures::future::{select, select_ok, BoxFuture, Either, FutureExt},
     get_version_number, log,
     message_proto::{option_message::BoolOption, *},
     protobuf::{Message as _, MessageField},
@@ -59,7 +59,7 @@ use camellia_remote_protocol::{
 };
 use camellia_remote_protocol::{
     sha2::{Digest, Sha256},
-    socket_client::{connect_tcp, connect_tcp_local, ipv4_to_ipv6, new_direct_udp_for},
+    socket_client::{connect_tcp, connect_tcp_local, ipv4_to_ipv6},
     tcp::CipherRole,
     timeout,
     tokio::{
@@ -67,7 +67,7 @@ use camellia_remote_protocol::{
         net::UdpSocket,
         sync::{
             mpsc::{unbounded_channel, UnboundedReceiver},
-            oneshot, Semaphore,
+            Semaphore,
         },
         time::{interval, Instant},
     },
@@ -88,11 +88,16 @@ use crate::clipboard::{check_clipboard, ClipboardSide};
 
 pub use super::lang::*;
 
+mod connection_race;
 pub mod file_trait;
 pub mod helper;
 pub mod io_loop;
 pub mod print_dispatcher;
 pub mod screenshot;
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "../performance/connection_network_replay.rs"]
+mod connection_network_replay;
 
 pub const MILLI1: Duration = Duration::from_millis(1);
 pub const SEC30: Duration = Duration::from_secs(30);
@@ -146,6 +151,7 @@ lazy_static::lazy_static! {
 }
 
 const PUBLIC_SERVER: &str = "public";
+const CONNECTION_ESTABLISHMENT_TIMEOUT_MS: u64 = 45_000;
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn get_key_state(key: enigo::Key) -> bool {
@@ -185,25 +191,25 @@ impl Client {
             .write()
             .unwrap()
             .offer_plaintext_lan_video = false;
-        match Self::_start(peer, key, token, conn_type, interface.clone()).await {
-            Err(err) => return Err(err),
-            Ok(x) => {
-                if !x.0 .0.is_secured() {
-                    bail!("Handshake failed: encrypted transport was not activated");
-                }
-                // Set x.2 to true only in the connect() function to indicate that direct_failures needs to be updated; everywhere else it should be set to false.
-                if x.2 {
-                    let direct_failures = interface.get_lch().read().unwrap().direct_failures;
-                    let direct = x.0 .1;
-                    if !interface.is_force_relay() && (direct_failures == 0) != direct {
-                        let n = if direct { 0 } else { 1 };
-                        log::info!("direct_failures updated to {}", n);
-                        interface.get_lch().write().unwrap().set_direct_failure(n);
-                    }
-                }
-                Ok((x.0, x.1))
+        let x = timeout(
+            CONNECTION_ESTABLISHMENT_TIMEOUT_MS,
+            Self::_start(peer, key, token, conn_type, interface.clone()),
+        )
+        .await??;
+        if !x.0 .0.is_secured() {
+            bail!("Handshake failed: encrypted transport was not activated");
+        }
+        // Set x.2 to true only in the connect() function to indicate that direct_failures needs to be updated; everywhere else it should be set to false.
+        if x.2 {
+            let direct_failures = interface.get_lch().read().unwrap().direct_failures;
+            let direct = x.0 .1;
+            if !interface.is_force_relay() && (direct_failures == 0) != direct {
+                let n = if direct { 0 } else { 1 };
+                log::info!("direct_failures updated to {}", n);
+                interface.get_lch().write().unwrap().set_direct_failure(n);
             }
         }
+        Ok((x.0, x.1))
     }
 
     async fn connect_lan_candidate(
@@ -234,18 +240,19 @@ impl Client {
                 alternate.next().or_else(|| preferred.next())
             }
         });
-        let (winner, _) = select_ok(ordered.enumerate().map(|(slot, endpoint)| {
-            async move {
-                if slot != 0 {
-                    tokio::time::sleep(Duration::from_millis(150 * slot as u64)).await;
-                }
-                let stream = timeout(850, Self::connect_lan_candidate(peer, endpoint)).await??;
-                Ok::<_, camellia_remote_protocol::anyhow::Error>((stream, endpoint.clone()))
-            }
-            .boxed()
-        }))
-        .await?;
-        Ok(winner)
+        connection_race::race_lan(
+            ordered
+                .map(|endpoint| {
+                    async move {
+                        let stream =
+                            timeout(850, Self::connect_lan_candidate(peer, endpoint)).await??;
+                        Ok((stream, endpoint.clone()))
+                    }
+                    .boxed()
+                })
+                .collect(),
+        )
+        .await
     }
 
     fn offer_lan_video(
@@ -338,7 +345,7 @@ impl Client {
         }
 
         if may_use_lan {
-            let mut endpoints = crate::lan::endpoints_for(peer);
+            let mut endpoints = crate::lan::refresh_expired_endpoints(peer).await;
             if let Some(pinned) = pinned_key {
                 endpoints.retain(|endpoint| endpoint.key == pinned);
             }
@@ -381,66 +388,66 @@ impl Client {
             }
         };
 
-        if crate::get_ipv6_punch_enabled() {
-            crate::test_ipv6().await;
+        if crate::get_ipv6_punch_enabled() && !interface.is_force_relay() {
+            let _ = timeout(500, crate::test_ipv6()).await;
         }
 
-        let (stop_udp_tx, stop_udp_rx) = oneshot::channel::<()>();
-        let udp =
-        // no need to care about multiple rendezvous servers case, since it is acutally not used any more.
-        // Shared state for UDP NAT test result
-        if crate::get_udp_punch_enabled() && !interface.is_force_relay() {
-            if let Ok((socket, addr)) = new_direct_udp_for(&rendezvous_server).await {
-                let udp_port = Arc::new(Mutex::new(0));
-                let up_cloned = udp_port.clone();
-                let socket_cloned = socket.clone();
-                let func = async move {
-                    allow_err!(test_udp_uat(socket_cloned, addr, up_cloned, stop_udp_rx).await);
-                };
-                tokio::spawn(func);
-                (Some(socket), Some(udp_port))
-            } else {
-                (None, None)
-            }
-        } else {
-            (None, None)
-        };
+        let failed_transport = interface.get_lch().write().unwrap().failed_transport.take();
         let relay_slot = Arc::new(Semaphore::new(1));
-        let fut = Self::_start_inner(
+        let tcp = Self::_start_inner(
             peer.to_owned(),
             key.to_owned(),
             token.to_owned(),
             conn_type,
             interface.clone(),
-            udp.clone(),
-            Some(stop_udp_tx),
+            None,
             rendezvous_server.clone(),
             servers.clone(),
             contained,
             relay_slot.clone(),
         );
-        if udp.0.is_none() {
-            return fut.await;
+        if !crate::get_udp_punch_enabled() || interface.is_force_relay() {
+            return tcp.await;
         }
-        let mut connect_futures = Vec::new();
-        connect_futures.push(fut.boxed());
-        let fut = Self::_start_inner(
-            peer.to_owned(),
-            key.to_owned(),
-            token.to_owned(),
-            conn_type,
-            interface,
-            (None, None),
-            None,
-            rendezvous_server,
-            servers,
-            contained,
-            relay_slot,
-        );
-        connect_futures.push(fut.boxed());
-        match select_ok(connect_futures).await {
-            Ok(conn) => Ok((conn.0 .0, conn.0 .1, conn.0 .2)),
-            Err(e) => Err(e),
+        // Start TCP immediately. Derive the UDP mapping from the actual socket
+        // used for punching, since a separate socket has its own NAT binding.
+        let udp = async move {
+            let socket = Arc::new(UdpSocket::bind(Config::get_any_listen_addr(true)).await?);
+            let port = crate::test_nat_ipv4(&socket).await?;
+            Self::_start_inner(
+                peer.to_owned(),
+                key.to_owned(),
+                token.to_owned(),
+                conn_type,
+                interface,
+                Some((socket, port)),
+                rendezvous_server,
+                servers,
+                contained,
+                relay_slot,
+            )
+            .await
+        };
+        let retry_head_start = Duration::from_millis(350);
+        let tcp = async {
+            if failed_transport == Some("TCP") {
+                tokio::time::sleep(retry_head_start).await;
+            }
+            tcp.await
+        };
+        let udp = async {
+            if failed_transport == Some("UDP") {
+                tokio::time::sleep(retry_head_start).await;
+            }
+            udp.await
+        };
+        let first = select(tcp.boxed(), udp.boxed()).await;
+        match first {
+            Either::Left((Ok(connection), _)) | Either::Right((Ok(connection), _)) => {
+                Ok(connection)
+            }
+            Either::Left((Err(tcp_error), udp)) => udp.await.or(Err(tcp_error)),
+            Either::Right((Err(_), tcp)) => tcp.await,
         }
     }
 
@@ -450,8 +457,7 @@ impl Client {
         token: String,
         conn_type: ConnType,
         interface: impl Interface,
-        mut udp: (Option<Arc<UdpSocket>>, Option<Arc<Mutex<u16>>>),
-        stop_udp_tx: Option<oneshot::Sender<()>>,
+        udp: Option<(Arc<UdpSocket>, u16)>,
         mut rendezvous_server: String,
         servers: Vec<String>,
         contained: bool,
@@ -506,10 +512,8 @@ impl Client {
         secure_tcp(&mut socket, &key)
             .await
             .map_err(|e| anyhow!("Failed to secure rendezvous connection: {e}"))?;
-        // Stop UDP NAT test task if still running
-        stop_udp_tx.map(|tx| tx.send(()));
         let mut msg_out = RendezvousMessage::new();
-        let mut ipv6 = if crate::get_ipv6_punch_enabled() {
+        let mut ipv6 = if crate::get_ipv6_punch_enabled() && !interface.is_force_relay() {
             if let Some((socket, addr)) = crate::get_ipv6_socket().await {
                 (Some(socket), Some(addr))
             } else {
@@ -518,7 +522,9 @@ impl Client {
         } else {
             (None, None)
         };
-        let udp_nat_port = udp.1.map(|x| *x.lock().unwrap()).unwrap_or(0);
+        let (mut udp_socket, udp_nat_port) = udp
+            .map(|(socket, port)| (Some(socket), port))
+            .unwrap_or_default();
         let punch_type = if udp_nat_port > 0 { "UDP" } else { "TCP" };
         msg_out.set_punch_hole_request(PunchHoleRequest {
             id: peer.to_owned(),
@@ -556,7 +562,11 @@ impl Client {
                                     bail!("ID does not exist");
                                 }
                                 Ok(punch_hole_response::Failure::OFFLINE) => {
-                                    bail!("Remote desktop is offline");
+                                    return Err(std::io::Error::new(
+                                        std::io::ErrorKind::NotFound,
+                                        "Remote desktop is offline",
+                                    )
+                                    .into());
                                 }
                                 Ok(punch_hole_response::Failure::LICENSE_MISMATCH) => {
                                     bail!("Key mismatch");
@@ -578,13 +588,13 @@ impl Client {
                                 }
                             };
                             feedback = ph.feedback;
-                            let s = udp.0.take();
-                            if ph.is_udp && s.is_some() {
-                                if let Some(s) = s {
-                                    if s.connect(peer_addr).await.is_ok() {
-                                        udp.0 = Some(s);
-                                    }
-                                }
+                            if ph.is_udp {
+                                let socket = udp_socket
+                                    .as_ref()
+                                    .context("Unexpected UDP peer endpoint")?;
+                                socket.connect(peer_addr).await?;
+                            } else {
+                                udp_socket = None;
                             }
                             let s = ipv6.0.take();
                             if !ph.socket_addr_v6.is_empty() && s.is_some() {
@@ -710,7 +720,7 @@ impl Client {
                 &token,
                 conn_type,
                 interface,
-                udp.0,
+                udp_socket,
                 ipv6.0,
                 punch_type,
                 &relay_slot,
@@ -784,13 +794,14 @@ impl Client {
         let signing_key = Self::rendezvous_signing_key(peer_id, &signed_id_pk, key)?;
         let direct = async {
             let mut connect_futures: Vec<TransportCandidate<'_>> = Vec::new();
-            let tcp = async {
-                let conn = connect_tcp_local(peer, Some(local_addr), connect_timeout).await?;
-                Ok((conn, None, "TCP"))
-            };
-            connect_futures.push(tcp.boxed());
             if let Some(udp) = udp_socket_nat {
                 connect_futures.push(udp_nat_connect(udp, "UDP", connect_timeout).boxed());
+            } else {
+                let tcp = async {
+                    let conn = connect_tcp_local(peer, Some(local_addr), connect_timeout).await?;
+                    Ok((conn, None, "TCP"))
+                };
+                connect_futures.push(tcp.boxed());
             }
             if let Some(udp) = udp_socket_v6 {
                 connect_futures.push(udp_nat_connect(udp, "IPv6", connect_timeout).boxed());
@@ -841,19 +852,8 @@ impl Client {
             return direct.await;
         }
 
-        let mut direct = direct;
-        let delay = Duration::from_millis(punch_time_used.saturating_mul(2).clamp(600, 1_500));
-        tokio::select! {
-            biased;
-            result = &mut direct => match result {
-                Ok(winner) => Ok(winner),
-                Err(error) => {
-                    log::debug!("Direct candidate group ended before relay delay: {error}");
-                    relay.await
-                }
-            },
-            _ = tokio::time::sleep(delay) => Ok(select_ok([direct, relay]).await?.0),
-        }
+        connection_race::race_wan(direct, relay, connection_race::relay_delay(punch_time_used))
+            .await
     }
 
     async fn select_verified_transport<'a>(
@@ -1613,7 +1613,6 @@ pub struct VideoHandler {
     record_error: Option<String>,
     _display: usize, // useful for debug
     fail_counter: usize,
-    first_frame: bool,
 }
 
 impl VideoHandler {
@@ -1641,7 +1640,6 @@ impl VideoHandler {
             record_error: None,
             _display,
             fail_counter: 0,
-            first_frame: true,
         }
     }
 
@@ -1666,23 +1664,11 @@ impl VideoHandler {
                     pixelbuffer,
                     chroma,
                 );
-                if res.as_ref().is_ok_and(|x| *x) {
-                    self.fail_counter = 0;
-                } else {
-                    if self.fail_counter < usize::MAX {
-                        if self.first_frame && self.fail_counter < MAX_DECODE_FAIL_COUNTER {
-                            log::error!("decode first frame failed");
-                            self.fail_counter = MAX_DECODE_FAIL_COUNTER;
-                        } else {
-                            self.fail_counter += 1;
-                        }
-                        log::error!(
-                            "Failed to handle video frame, fail counter: {}",
-                            self.fail_counter
-                        );
-                    }
+                match &res {
+                    Ok(true) => self.fail_counter = 0,
+                    Ok(false) => {}
+                    Err(_) => self.fail_counter = self.fail_counter.saturating_add(1),
                 }
-                self.first_frame = false;
                 if self.record {
                     let mut rec_err = None;
                     if let Some(r) = self.recorder.lock().unwrap().as_mut() {
@@ -1723,7 +1709,6 @@ impl VideoHandler {
         let format = format.unwrap_or(self.decoder.format());
         self.decoder = Decoder::new(format, luid);
         self.fail_counter = 0;
-        self.first_frame = true;
     }
 
     /// Start or stop screen record.
@@ -1869,6 +1854,8 @@ pub struct LoginConfigHandler {
     pub mark_unsupported: Vec<CodecFormat>,
     pub selected_windows_session_id: Option<u32>,
     pub peer_info: Option<PeerInfo>,
+    desktop_recovery_active: bool,
+    failed_transport: Option<&'static str>,
     password_source: PasswordSource, // where the sent password comes from
     shared_password: Option<String>, // Store the shared password
     pub enable_trusted_devices: bool,
@@ -3147,7 +3134,7 @@ pub fn start_audio_thread() -> AudioWorker {
 // ============================================================================
 
 pub const MAX_VIDEO_QUEUE_FRAMES: usize = 30;
-pub const MAX_VIDEO_QUEUE_BYTES: usize = 16 * 1024 * 1024; // 16 MiB
+pub const MAX_VIDEO_QUEUE_BYTES: usize = crate::common::MAX_VIDEO_BUFFER_BYTES;
 pub const MAX_DISPLAY_DECODERS: usize = 16;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -3193,6 +3180,16 @@ struct VideoQueueState {
     dropped_frames: usize,
 }
 
+impl VideoQueueState {
+    fn wait_for_keyframe(&mut self) {
+        self.waiting_for_keyframe = true;
+        self.items
+            .retain(|item| !matches!(item, VideoCommand::Frame(..)));
+        self.total_bytes = 0;
+        self.generation = self.generation.wrapping_add(1);
+    }
+}
+
 pub struct VideoQueue {
     state: Mutex<VideoQueueState>,
     condvar: Condvar,
@@ -3205,7 +3202,7 @@ impl VideoQueue {
                 items: VecDeque::with_capacity(MAX_VIDEO_QUEUE_FRAMES),
                 total_bytes: 0,
                 generation: 1,
-                waiting_for_keyframe: false,
+                waiting_for_keyframe: true,
                 dropped_frames: 0,
             }),
             condvar: Condvar::new(),
@@ -3215,6 +3212,12 @@ impl VideoQueue {
     pub fn push_frame(&self, frame: Box<VideoFrame>, is_key: bool) -> VideoQueuePushResult {
         let frame_bytes = get_video_frame_bytes(&frame);
         let mut lock = self.state.lock().unwrap();
+
+        if frame_bytes > MAX_VIDEO_QUEUE_BYTES {
+            lock.wait_for_keyframe();
+            lock.dropped_frames += 1;
+            return VideoQueuePushResult::DroppedOverloadNeedRefresh;
+        }
 
         if is_key {
             // Keyframe arrived: purge stale delta backlog (zero latency lag), reset bytes, advance generation
@@ -3251,10 +3254,7 @@ impl VideoQueue {
                 || lock.total_bytes + frame_bytes > MAX_VIDEO_QUEUE_BYTES
             {
                 // Overload: evict stale deltas, enter waiting_for_keyframe state, drop frame
-                lock.waiting_for_keyframe = true;
-                lock.items
-                    .retain(|item| !matches!(item, VideoCommand::Frame(..)));
-                lock.total_bytes = 0;
+                lock.wait_for_keyframe();
                 lock.dropped_frames += 1;
                 return VideoQueuePushResult::DroppedOverloadNeedRefresh;
             }
@@ -3269,6 +3269,9 @@ impl VideoQueue {
 
     pub fn push_reset(&self) {
         let mut lock = self.state.lock().unwrap();
+        lock.wait_for_keyframe();
+        lock.items
+            .retain(|item| !matches!(item, VideoCommand::Reset));
         lock.items.push_back(VideoCommand::Reset);
         self.condvar.notify_one();
     }
@@ -3320,10 +3323,7 @@ impl VideoQueue {
 
     pub fn request_refresh(&self) {
         let mut lock = self.state.lock().unwrap();
-        lock.waiting_for_keyframe = true;
-        lock.items
-            .retain(|item| !matches!(item, VideoCommand::Frame(..)));
-        lock.total_bytes = 0;
+        lock.wait_for_keyframe();
     }
 
     pub fn capacity(&self) -> usize {
@@ -3378,7 +3378,7 @@ where
                 if let Some(cmd) = video_queue.pop_timeout(std::time::Duration::from_millis(100)) {
                     match cmd {
                         VideoCommand::Frame(vf, frame_gen) => {
-                            if frame_gen < video_queue.generation() {
+                            if frame_gen != video_queue.generation() {
                                 continue;
                             }
                             let vf = *vf;
@@ -3408,6 +3408,11 @@ where
                                 let format_changed = handler.decoder.format() != format;
                                 match handler.handle_frame(vf, &mut pixelbuffer, &mut tmp_chroma) {
                                     Ok(true) => {
+                                        if cancel_token.load(Ordering::Relaxed)
+                                            || frame_gen != video_queue.generation()
+                                        {
+                                            continue;
+                                        }
                                         video_callback(
                                             display,
                                             &mut handler.rgb,
@@ -4252,9 +4257,12 @@ pub fn classify_io_error(err: &std::io::Error) -> ErrorCode {
         | std::io::ErrorKind::UnexpectedEof
         | std::io::ErrorKind::NotConnected => ErrorCode::CONNECTION_RESET,
         std::io::ErrorKind::PermissionDenied => ErrorCode::PERMISSION_DENIED,
-        std::io::ErrorKind::NotFound | std::io::ErrorKind::AddrNotAvailable => {
-            ErrorCode::CONNECTION_OFFLINE
-        }
+        std::io::ErrorKind::NotFound
+        | std::io::ErrorKind::AddrNotAvailable
+        | std::io::ErrorKind::ConnectionRefused
+        | std::io::ErrorKind::HostUnreachable
+        | std::io::ErrorKind::NetworkDown
+        | std::io::ErrorKind::NetworkUnreachable => ErrorCode::CONNECTION_OFFLINE,
         _ => ErrorCode::CONNECTION_CLOSED,
     }
 }
@@ -4485,7 +4493,8 @@ lazy_static::lazy_static! {
 #[inline]
 pub fn check_if_retry(msgtype: &str, title: &str, text: &str, retry_for_relay: bool) -> bool {
     let _ = text;
-    msgtype == "error" && title == "Connection Error" && retry_for_relay
+    title == "Connection Error"
+        && (msgtype == "transport-lost" || (msgtype == "error" && retry_for_relay))
 }
 
 #[cfg(test)]
@@ -4508,6 +4517,22 @@ mod error_contract_tests {
     }
 
     #[test]
+    fn a_transport_loss_can_retry_after_the_session_received_data() {
+        assert!(check_if_retry(
+            "transport-lost",
+            "Connection Error",
+            "connection_reset",
+            false,
+        ));
+        assert!(!check_if_retry(
+            "error",
+            "Connection Error",
+            "connection_reset",
+            false,
+        ));
+    }
+
+    #[test]
     fn transport_classification_uses_typed_sources_not_error_text() {
         let reset = Error::new(ErrorKind::ConnectionReset, "fully localized text");
         assert_eq!(classify_io_error(&reset), ErrorCode::CONNECTION_RESET);
@@ -4520,6 +4545,22 @@ mod error_contract_tests {
         assert_eq!(
             classify_connection_error(&timeout),
             ErrorCode::CONNECTION_TIMEOUT
+        );
+
+        for kind in [
+            ErrorKind::ConnectionRefused,
+            ErrorKind::HostUnreachable,
+            ErrorKind::NetworkDown,
+            ErrorKind::NetworkUnreachable,
+        ] {
+            assert_eq!(
+                classify_io_error(&kind.into()),
+                ErrorCode::CONNECTION_OFFLINE
+            );
+        }
+        assert_eq!(
+            classify_io_error(&ErrorKind::InvalidData.into()),
+            ErrorCode::CONNECTION_CLOSED
         );
     }
 }
@@ -4818,108 +4859,6 @@ pub mod peer_online {
             .await;
         }
     }
-}
-
-async fn test_udp_uat(
-    udp_socket: Arc<UdpSocket>,
-    server_addr: SocketAddr,
-    udp_port: Arc<Mutex<u16>>,
-    mut stop_udp_rx: oneshot::Receiver<()>,
-) -> ResultType<()> {
-    let (tx, mut rx) = oneshot::channel::<_>();
-    tokio::spawn(async {
-        if let Ok(v) = crate::test_nat_ipv4().await {
-            tx.send(v).ok();
-        }
-    });
-
-    let start = Instant::now();
-    let mut msg_out = RendezvousMessage::new();
-    msg_out.set_test_nat_request(TestNatRequest {
-        ..Default::default()
-    });
-    // Adaptive retry strategy that works within TCP RTT constraints
-    // Start with aggressive sending, then back off
-    let mut retry_interval = Duration::from_millis(20); // Start fast
-    const MAX_INTERVAL: Duration = Duration::from_millis(200);
-    let mut packets_sent = 0;
-
-    // Send initial burst to improve reliability
-    let data = msg_out.write_to_bytes()?;
-    for _ in 0..2 {
-        if let Err(e) = udp_socket.send_to(&data, server_addr).await {
-            log::warn!("Failed to send initial UDP NAT test packet: {}", e);
-        } else {
-            packets_sent += 1;
-        }
-    }
-    let mut last_send_time = Instant::now();
-    let mut buf = [0u8; 1500];
-
-    loop {
-        tokio::select! {
-            Ok((addr, server)) = &mut rx => {
-                *udp_port.lock().unwrap() = addr.port();
-                log::debug!("UDP NAT test received response from {}: {}", addr, server);
-                break;
-            }
-            _ = &mut stop_udp_rx => {
-                log::debug!("UDP NAT test received stop signal after {} packets", packets_sent);
-                break;
-            }
-            _ = camellia_remote_protocol::sleep(retry_interval.as_secs_f32()) => {
-                // Adaptive retry: send fewer packets as time goes on
-                let elapsed = last_send_time.elapsed();
-
-                if elapsed >= retry_interval {
-                    // Send single packet (not double) to reduce network load
-                    if let Err(e) = udp_socket.send_to(&data, server_addr).await {
-                        log::warn!("Failed to send UDP NAT test retry packet: {}", e);
-                    } else {
-                        packets_sent += 1;
-                    }
-
-                    // Exponentially increase interval to reduce network pressure
-                    retry_interval = std::cmp::min(
-                        Duration::from_millis((retry_interval.as_millis() as f64 * 1.5) as u64),
-                        MAX_INTERVAL
-                    );
-                    last_send_time = Instant::now();
-                }
-            }
-            res = udp_socket.recv(&mut buf[..]) => {
-                match res {
-                    Ok(n) => {
-                        match RendezvousMessage::parse_from_bytes(&buf[0..n]) {
-                            Ok(msg_in) => {
-                                if let Some(rendezvous_message::Union::TestNatResponse(response)) = msg_in.union {
-                                    *udp_port.lock().unwrap() = response.port as u16;
-                                    break;
-                                }
-                            }
-                            Err(e) => {
-                                log::warn!("Failed to parse UDP NAT test response: {}", e);
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        log::warn!("UDP NAT test socket error: {}", e);
-                    }
-                }
-            }
-        }
-    }
-
-    let final_port = *udp_port.lock().unwrap();
-    log::debug!(
-        "UDP NAT test to {:?} finished: time={:?}, port={}, packets_sent={}, success={}",
-        server_addr,
-        start.elapsed(),
-        final_port,
-        packets_sent,
-        final_port > 0
-    );
-    Ok(())
 }
 
 #[inline]

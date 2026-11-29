@@ -35,6 +35,14 @@ Screen Recording and Accessibility consent is granted by macOS to the exact sign
 
 Install and service operations may require elevation. Normal interactive use should remain at the caller's standard token. Verify the package digest and signer before approving an elevation prompt. Controlled deployments may use a private Authenticode chain; a public release should use a publicly trusted code-signing identity.
 
+For release acceptance, open the signed package with a standard user, then verify service installation, cancellation of an elevation prompt, tray exit and application uninstall. Reopen after a service restart and confirm the displayed status matches the host service.
+
 ## Mobile background behavior
 
 The supported iOS/iPadOS baseline is 13.0 or later. Android and iOS may suspend networking, capture, or notification delivery according to operating-system policy. Enable background capabilities only when needed and review the permission explanation shown by the platform. Store releases require their own privacy declarations and platform acceptance testing.
+
+## Support information
+
+Record the version and platform from About, along with the failure time and the affected connection path. On desktop, client logs are per account or service. The default macOS directory is `~/Library/Logs/<app-name>` and the Linux directory is `~/.local/share/logs/<app-name>`. Windows stores logs in the `log` subdirectory of the Camellia Remote configuration directory for the relevant account. Share only the relevant interval and remove credentials, file names, clipboard contents, and personal identifiers.
+
+Use `camellia-remote --support-bundle /path/to/new-support.tar.gz` to collect system details and a bounded, redacted log tail. Review the archive locally before sharing it with support.
