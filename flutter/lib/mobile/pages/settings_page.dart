@@ -1355,94 +1355,22 @@ Future<void> showThemeStyleSettings(BuildContext sheetContext) async {
     title: translate('Theme Style'),
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setSheetState) {
-        final theme = Theme.of(ctx);
-        final dark = theme.brightness == Brightness.dark;
-        final tokens =
-            theme.extension<AppDesignTokens>() ?? MyTheme.tokens(ctx);
-        final accent = dark
-            ? theme.colorScheme.secondary
-            : theme.colorScheme.primary;
-        final styles = [
-          for (final skin in CamelliaThemeStyle.values)
-            (
-              skin,
-              translate(skin.labelKey),
-              translate(skin.descriptionKey),
-              skin.icon,
-            ),
-        ];
-
-        Widget swatch(CamelliaThemeStyle skin, IconData icon) {
-          final preview = CamelliaTheme.build(
-            brightness: theme.brightness,
-            desktopDensity: true,
-            themeStyle: skin,
-          ).colorScheme;
-          return Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: preview.surface,
-              borderRadius: BorderRadius.circular(skin.controlRadius),
-              border: Border.all(color: preview.outline),
-            ),
-            child: Icon(icon, color: preview.primary, size: 24),
-          );
-        }
-
         return Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (final entry in styles)
+              for (final skin in CamelliaThemeStyle.values)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: currentStyle == entry.$1
-                          ? accent.withValues(alpha: dark ? 0.18 : 0.10)
-                          : tokens.surfaceContainer.withValues(
-                              alpha: dark ? 0.65 : 0.80,
-                            ),
-                      borderRadius: BorderRadius.circular(
-                        CamelliaRadius.control,
-                      ),
-                      border: Border.all(
-                        color: currentStyle == entry.$1
-                            ? accent.withValues(alpha: 0.60)
-                            : tokens.border.withValues(alpha: 0.85),
-                        width: 0.85,
-                      ),
-                    ),
-                    child: ListTile(
-                      dense: true,
-                      leading: swatch(entry.$1, entry.$4),
-                      title: Text(
-                        entry.$2,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                      subtitle: Text(
-                        entry.$3,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: tokens.muted,
-                        ),
-                      ),
-                      trailing: Icon(
-                        CamelliaIcons.check,
-                        size: 18,
-                        color: currentStyle == entry.$1
-                            ? accent
-                            : Colors.transparent,
-                      ),
-                      onTap: () async {
-                        setSheetState(() => currentStyle = entry.$1);
-                        await MyTheme.changeThemeStyle(entry.$1);
-                        if (ctx.mounted) Navigator.of(ctx).pop();
-                      },
-                    ),
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: CamelliaThemeOption(
+                    style: skin,
+                    selected: currentStyle == skin,
+                    onPressed: () async {
+                      setSheetState(() => currentStyle = skin);
+                      await MyTheme.changeThemeStyle(skin);
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                    },
                   ),
                 ),
             ],

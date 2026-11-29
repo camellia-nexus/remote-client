@@ -476,6 +476,7 @@ class _ServerLiteralGlassFieldState extends State<_ServerLiteralGlassField> {
                     Expanded(
                       child: TextField(
                         controller: widget.controller,
+                        textAlignVertical: TextAlignVertical.center,
                         focusNode: _focusNode,
                         autofocus: widget.autofocus,
                         keyboardType: TextInputType.visiblePassword,
@@ -501,6 +502,7 @@ class _ServerLiteralGlassFieldState extends State<_ServerLiteralGlassField> {
                                 .withValues(alpha: 0.72),
                           ),
                           isDense: true,
+                          isCollapsed: true,
                           filled: false,
                           border: InputBorder.none,
                           enabledBorder: InputBorder.none,
@@ -508,9 +510,7 @@ class _ServerLiteralGlassFieldState extends State<_ServerLiteralGlassField> {
                           disabledBorder: InputBorder.none,
                           errorBorder: InputBorder.none,
                           focusedErrorBorder: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(
-                            vertical: 10,
-                          ),
+                          contentPadding: EdgeInsets.zero,
                         ),
                       ),
                     ),

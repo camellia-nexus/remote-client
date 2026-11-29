@@ -988,10 +988,11 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
     final accent = dark
         ? theme.colorScheme.secondary
         : theme.colorScheme.primary;
-    final radius = BorderRadius.circular(CamelliaRadius.control);
+    final radius = CamelliaGlassTokens.of(context).themeStyle.shape(null);
 
-    return AnimatedContainer(
+    final field = AnimatedContainer(
       duration: CamelliaMotion.resolve(context, CamelliaMotion.hover),
+      constraints: const BoxConstraints(minHeight: 54),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       decoration: BoxDecoration(
         color: tokens.surfaceContainer.withValues(alpha: dark ? 0.72 : 0.84),
@@ -1093,15 +1094,13 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
                         ),
                       ),
                       decoration: InputDecoration(
-                        labelText: translate('Remote ID'),
+                        isCollapsed: true,
+                        contentPadding: EdgeInsets.zero,
                         hintText: '000 000 000',
                         filled: false,
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,
-                        labelStyle: theme.textTheme.labelMedium?.copyWith(
-                          color: tokens.muted,
-                        ),
                       ),
                       inputFormatters: [IDTextInputFormatter()],
                       onSubmitted: (_) => _submitConnect(),
@@ -1210,6 +1209,19 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
           ],
         ],
       ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 6),
+          child: Text(
+            translate('Remote ID'),
+            style: theme.textTheme.labelMedium?.copyWith(color: tokens.muted),
+          ),
+        ),
+        field,
+      ],
     );
   }
 
@@ -1324,8 +1336,6 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
 
   Widget _buildPeersPanel(BuildContext context) {
     final theme = Theme.of(context);
-    final tokens =
-        theme.extension<AppDesignTokens>() ?? MyTheme.tokens(context);
 
     return GlassSurface(
       layer: CamelliaGlassLayer.floating,
@@ -1334,27 +1344,7 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Text(
-                translate('Your devices'),
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  translate('Recent, favorites, LAN, and address book peers.'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: tokens.muted,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          Text(translate('Your devices'), style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
           const Expanded(child: PeerTabPage()),
         ],

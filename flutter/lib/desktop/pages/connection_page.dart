@@ -794,79 +794,46 @@ class _ConnectionPageState extends State<ConnectionPage>
               _idController.text,
             );
             final theme = Theme.of(context);
-            final glass = CamelliaGlassTokens.of(context);
-            return ValueListenableBuilder<TextEditingValue>(
-              valueListenable: fieldTextEditingController,
-              builder: (context, textValue, _) {
-                return Obx(
-                  () => GlassInput(
-                    controller: fieldTextEditingController,
-                    focusNode: fieldFocusNode,
-                    enabled: !_isConnecting.value,
-                    minHeight: 48,
-                    tabularNums: true,
-                    prefixIcon: Icons.dialpad_rounded,
-                    hintText: _idInputFocused.value
-                        ? null
-                        : translate('Enter Remote ID'),
-                    errorText: _hasInputError.value
-                        ? translate('Enter Remote ID')
-                        : (_connectionError.value.isEmpty
-                              ? null
-                              : _connectionError.value),
-                    showClearButton: true,
-                    showPasteButton: false,
-                    keyboardType: TextInputType.visiblePassword,
-                    inputFormatters: [IDTextInputFormatter()],
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontSize: 20,
-                      height: 1.35,
-                      fontWeight: FontWeight.w400,
-                      letterSpacing: 0.7,
-                    ),
-                    trailing: textValue.text.isEmpty
-                        ? Tooltip(
-                            message: translate('Paste'),
-                            child: Material(
-                              type: MaterialType.transparency,
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(
-                                  CamelliaRadius.pill,
-                                ),
-                                hoverColor: glass.hoverOverlay,
-                                highlightColor: Colors.transparent,
-                                splashColor: Colors.transparent,
-                                splashFactory: NoSplash.splashFactory,
-                                focusColor: Colors.transparent,
-                                onTap: () =>
-                                    _smartPasteId(fieldTextEditingController),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(6),
-                                  child: Icon(
-                                    CamelliaIcons.paste,
-                                    size: 17,
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          )
-                        : null,
-                    onClear: () {
-                      _idEditingController.clear();
-                      _idController.id = '';
-                      _hasInputError.value = false;
-                    },
-                    onChanged: (v) {
-                      _idController.id = v;
-                      if (_hasInputError.value && v.trim().isNotEmpty) {
-                        _hasInputError.value = false;
-                      }
-                    },
-                    onSubmitted: (_) => _connectSelectedMode(),
-                  ).workaroundFreezeLinuxMint(),
-                );
-              },
+            return Obx(
+              () => GlassInput(
+                controller: fieldTextEditingController,
+                focusNode: fieldFocusNode,
+                enabled: !_isConnecting.value,
+                minHeight: 48,
+                tabularNums: true,
+                prefixIcon: Icons.dialpad_rounded,
+                hintText: _idInputFocused.value
+                    ? null
+                    : translate('Enter Remote ID'),
+                errorText: _hasInputError.value
+                    ? translate('Enter Remote ID')
+                    : (_connectionError.value.isEmpty
+                          ? null
+                          : _connectionError.value),
+                showClearButton: true,
+                showPasteButton: true,
+                onPaste: () => _smartPasteId(fieldTextEditingController),
+                keyboardType: TextInputType.visiblePassword,
+                inputFormatters: [IDTextInputFormatter()],
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontSize: 20,
+                  height: 1.35,
+                  fontWeight: FontWeight.w400,
+                  letterSpacing: 0.7,
+                ),
+                onClear: () {
+                  _idEditingController.clear();
+                  _idController.id = '';
+                  _hasInputError.value = false;
+                },
+                onChanged: (v) {
+                  _idController.id = v;
+                  if (_hasInputError.value && v.trim().isNotEmpty) {
+                    _hasInputError.value = false;
+                  }
+                },
+                onSubmitted: (_) => _connectSelectedMode(),
+              ).workaroundFreezeLinuxMint(),
             );
           },
       onSelected: (option) {

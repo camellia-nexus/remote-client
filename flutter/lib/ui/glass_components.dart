@@ -131,7 +131,7 @@ class GlassSurface extends StatelessWidget {
       surfaceBody = ClipRRect(borderRadius: radius, child: surfaceBody);
     }
 
-    if (showShadow && glass.themeStyle.layered) {
+    if (showShadow && shadowColor.a > 0) {
       surfaceBody = DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: radius,
@@ -158,6 +158,42 @@ class GlassSurface extends StatelessWidget {
       return Padding(padding: margin!, child: isolated);
     }
     return isolated;
+  }
+}
+
+class CamelliaThemeOption extends StatelessWidget {
+  const CamelliaThemeOption({
+    super.key,
+    required this.style,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final CamelliaThemeStyle style;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final radius = style.shape(null);
+    return Material(
+      color: selected ? scheme.primaryContainer : Colors.transparent,
+      borderRadius: radius,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        shape: RoundedRectangleBorder(borderRadius: radius),
+        selected: selected,
+        leading: CamelliaThemePreview(style),
+        title: Text(translate(style.labelKey)),
+        subtitle: Text(translate(style.descriptionKey)),
+        trailing: SizedBox(
+          width: 18,
+          child: selected ? const Icon(Icons.check_rounded, size: 18) : null,
+        ),
+        onTap: onPressed,
+      ),
+    );
   }
 }
 
@@ -1198,6 +1234,7 @@ class GlassInput extends StatefulWidget {
     this.onChanged,
     this.onSubmitted,
     this.onClear,
+    this.onPaste,
     this.borderRadius,
     this.contentPadding,
     this.style,
@@ -1227,6 +1264,7 @@ class GlassInput extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final VoidCallback? onClear;
+  final VoidCallback? onPaste;
   final BorderRadius? borderRadius;
   final EdgeInsetsGeometry? contentPadding;
   final TextStyle? style;
@@ -1333,6 +1371,7 @@ class _GlassInputState extends State<GlassInput> {
     final theme = Theme.of(context);
     final glass = CamelliaGlassTokens.of(context);
     final dark = theme.brightness == Brightness.dark;
+    final singleLine = widget.maxLines == 1;
     final hasError = widget.errorText != null && widget.errorText!.isNotEmpty;
     final accent = dark
         ? theme.colorScheme.secondary
@@ -1355,6 +1394,7 @@ class _GlassInputState extends State<GlassInput> {
 
     final rawStyle = (widget.style ?? theme.textTheme.bodyMedium)?.copyWith(
       color: theme.colorScheme.onSurface,
+      leadingDistribution: TextLeadingDistribution.even,
     );
     final textStyle = widget.tabularNums
         ? CamelliaTypography.tabular(rawStyle)
@@ -1418,7 +1458,7 @@ class _GlassInputState extends State<GlassInput> {
                       widget.contentPadding ??
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                   child: Row(
-                    crossAxisAlignment: widget.maxLines > 1
+                    crossAxisAlignment: !singleLine
                         ? CrossAxisAlignment.start
                         : CrossAxisAlignment.center,
                     children: [
@@ -1427,9 +1467,7 @@ class _GlassInputState extends State<GlassInput> {
                         const SizedBox(width: 8),
                       ] else if (widget.prefixIcon != null) ...[
                         Padding(
-                          padding: EdgeInsets.only(
-                            top: widget.maxLines > 1 ? 10 : 0,
-                          ),
+                          padding: EdgeInsets.only(top: singleLine ? 0 : 10),
                           child: Icon(
                             widget.prefixIcon,
                             size: 18,
@@ -1452,7 +1490,7 @@ class _GlassInputState extends State<GlassInput> {
                           autofocus: widget.autofocus,
                           obscureText: widget.obscureText,
                           maxLines: widget.maxLines,
-                          textAlignVertical: widget.maxLines == 1
+                          textAlignVertical: singleLine
                               ? TextAlignVertical.center
                               : TextAlignVertical.top,
                           keyboardType: widget.keyboardType,
@@ -1469,6 +1507,7 @@ class _GlassInputState extends State<GlassInput> {
                                   .withValues(alpha: 0.78),
                             ),
                             isDense: true,
+                            isCollapsed: singleLine,
                             filled: false,
                             border: InputBorder.none,
                             enabledBorder: InputBorder.none,
@@ -1476,32 +1515,30 @@ class _GlassInputState extends State<GlassInput> {
                             disabledBorder: InputBorder.none,
                             errorBorder: InputBorder.none,
                             focusedErrorBorder: InputBorder.none,
-                            contentPadding: EdgeInsets.symmetric(
-                              vertical: widget.maxLines == 1 ? 0 : 10,
-                            ),
-                            constraints: BoxConstraints(
-                              minHeight: widget.minHeight - 4,
-                            ),
+                            contentPadding: singleLine
+                                ? EdgeInsets.zero
+                                : const EdgeInsets.symmetric(vertical: 10),
                           ),
                         ),
                       ),
-                      if (widget.showClearButton &&
-                          _hasText &&
-                          widget.enabled &&
-                          !widget.readOnly)
-                        _GlassInputSlotButton(
-                          icon: CamelliaIcons.close,
-                          tooltip: translate('Clear'),
-                          onPressed: _handleClear,
-                        ),
-                      if (widget.showPasteButton &&
-                          !_hasText &&
-                          widget.enabled &&
-                          !widget.readOnly)
-                        _GlassInputSlotButton(
-                          icon: CamelliaIcons.paste,
-                          tooltip: translate('Paste'),
-                          onPressed: _handlePaste,
+                      if (widget.enabled &&
+                          !widget.readOnly &&
+                          (widget.showClearButton || widget.showPasteButton))
+                        SizedBox.square(
+                          dimension: 28,
+                          child: _hasText && widget.showClearButton
+                              ? _GlassInputSlotButton(
+                                  icon: CamelliaIcons.close,
+                                  tooltip: translate('Clear'),
+                                  onPressed: _handleClear,
+                                )
+                              : !_hasText && widget.showPasteButton
+                              ? _GlassInputSlotButton(
+                                  icon: CamelliaIcons.paste,
+                                  tooltip: translate('Paste'),
+                                  onPressed: widget.onPaste ?? _handlePaste,
+                                )
+                              : null,
                         ),
                       if (widget.trailing != null) ...[
                         const SizedBox(width: 4),

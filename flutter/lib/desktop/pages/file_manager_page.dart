@@ -2352,7 +2352,9 @@ class _FileManagerViewState extends State<FileManagerView> {
         Expanded(
           child: TextField(
             focusNode: _locationNode,
+            textAlignVertical: TextAlignVertical.center,
             decoration: const InputDecoration(
+              filled: false,
               border: InputBorder.none,
               isDense: true,
               contentPadding: EdgeInsets.symmetric(vertical: 6),

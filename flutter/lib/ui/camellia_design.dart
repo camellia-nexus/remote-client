@@ -48,26 +48,34 @@ enum CamelliaThemeStyle {
   IconData get icon => switch (this) {
     CamelliaThemeStyle.luminousSpace => Icons.blur_on_rounded,
     CamelliaThemeStyle.editorialPaper => Icons.menu_book_outlined,
-    CamelliaThemeStyle.precisionConsole => Icons.grid_4x4_rounded,
+    CamelliaThemeStyle.precisionConsole => Icons.space_dashboard_rounded,
   };
 
   double get controlRadius => switch (this) {
-    CamelliaThemeStyle.luminousSpace => 12,
-    CamelliaThemeStyle.editorialPaper => 4,
-    CamelliaThemeStyle.precisionConsole => 4,
+    CamelliaThemeStyle.luminousSpace => 16,
+    CamelliaThemeStyle.editorialPaper => 12,
+    CamelliaThemeStyle.precisionConsole => 20,
   };
   double get surfaceRadius => switch (this) {
-    CamelliaThemeStyle.luminousSpace => 20,
-    CamelliaThemeStyle.editorialPaper => 6,
-    CamelliaThemeStyle.precisionConsole => 4,
+    CamelliaThemeStyle.luminousSpace => 26,
+    CamelliaThemeStyle.editorialPaper => 20,
+    CamelliaThemeStyle.precisionConsole => 24,
   };
   bool get layered => this == CamelliaThemeStyle.luminousSpace;
   BorderRadius shape(BorderRadius? requested, {bool surface = false}) {
     final radius = surface ? surfaceRadius : controlRadius;
     if (requested == BorderRadius.zero) return BorderRadius.zero;
-    return layered && requested != null
-        ? requested
-        : BorderRadius.circular(radius);
+    return switch (this) {
+      CamelliaThemeStyle.luminousSpace =>
+        requested ?? BorderRadius.circular(radius),
+      CamelliaThemeStyle.editorialPaper => BorderRadius.only(
+        topLeft: Radius.circular(radius),
+        topRight: Radius.circular(radius * 1.45),
+        bottomRight: Radius.circular(radius),
+        bottomLeft: Radius.circular(radius * 0.72),
+      ),
+      CamelliaThemeStyle.precisionConsole => BorderRadius.circular(radius),
+    };
   }
 
   static CamelliaThemeStyle fromString(String? value) {
@@ -621,8 +629,10 @@ abstract final class CamelliaTheme {
           ? border
           : Color.alphaBlend(Colors.white.withValues(alpha: 0.36), border),
       specularBottom: border,
-      ambientShadow: paper || console
+      ambientShadow: console
           ? Colors.transparent
+          : paper
+          ? const Color(0x100F0B07)
           : Colors.black.withValues(alpha: dark ? 0.2 : 0.045),
       elevatedShadow: paper || console
           ? Colors.transparent
@@ -704,20 +714,30 @@ abstract final class CamelliaTheme {
 
     // Apple-inspired scale: tightened tracking for Latin, clean spacing for CJK,
     // regular body text with generous line height and normalized CJK weights.
-    final textTheme = TextTheme(
-      displaySmall: style(32, FontWeight.w400, height: 1.12, tracking: -0.5),
-      headlineMedium: style(28, FontWeight.w400, height: 1.18, tracking: -0.4),
-      headlineSmall: style(24, FontWeight.w400, height: 1.2, tracking: -0.3),
-      titleLarge: style(
-        paper
-            ? 22
-            : console
-            ? 18
-            : 20,
+    TextStyle heading(double size, double height) {
+      final base = style(
+        size,
         FontWeight.w400,
-        height: 1.24,
-        tracking: console ? 0.4 : -0.2,
-      ),
+        height: height,
+        tracking: console ? 0.1 : -0.4,
+      );
+      return paper
+          ? base.copyWith(
+              fontFamily: 'Georgia',
+              fontFamilyFallback: [
+                'Noto Serif',
+                fontFamily,
+                ...effectiveFallbacks,
+              ],
+            )
+          : base;
+    }
+
+    final textTheme = TextTheme(
+      displaySmall: heading(32, 1.16),
+      headlineMedium: heading(28, 1.22),
+      headlineSmall: heading(24, 1.25),
+      titleLarge: heading(paper ? 22 : (console ? 18 : 20), 1.24),
       titleMedium: style(
         paper
             ? 18
@@ -738,10 +758,10 @@ abstract final class CamelliaTheme {
     );
     final controlHeight = desktopDensity ? 44.0 : 48.0;
     final controlShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(themeStyle.controlRadius),
+      borderRadius: themeStyle.shape(null),
     );
     final surfaceShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(themeStyle.surfaceRadius),
+      borderRadius: themeStyle.shape(null, surface: true),
       side: BorderSide(color: border),
     );
     final buttonPadding = EdgeInsets.symmetric(
@@ -793,19 +813,19 @@ abstract final class CamelliaTheme {
         labelStyle: textTheme.bodyMedium?.copyWith(color: muted),
         floatingLabelStyle: textTheme.labelMedium?.copyWith(color: accentInk),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(themeStyle.controlRadius),
+          borderRadius: themeStyle.shape(null),
           borderSide: BorderSide(color: border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(themeStyle.controlRadius),
+          borderRadius: themeStyle.shape(null),
           borderSide: BorderSide(color: border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(themeStyle.controlRadius),
+          borderRadius: themeStyle.shape(null),
           borderSide: BorderSide(color: accentInk, width: 1.6),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(themeStyle.controlRadius),
+          borderRadius: themeStyle.shape(null),
           borderSide: BorderSide(color: scheme.error),
         ),
       ),
@@ -819,7 +839,7 @@ abstract final class CamelliaTheme {
           }),
           foregroundColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.disabled)) return muted;
-            return Colors.white;
+            return scheme.onPrimary;
           }),
           overlayColor: const WidgetStatePropertyAll(Colors.transparent),
           splashFactory: NoSplash.splashFactory,
@@ -1116,82 +1136,167 @@ class CamelliaBackdrop extends StatelessWidget {
       ),
       child: Padding(padding: padding ?? EdgeInsets.zero, child: child),
     );
+    final base = glass.isMidnight
+        ? CamelliaColors.midnightCanvas
+        : theme.scaffoldBackgroundColor;
     return RepaintBoundary(
       child: ColoredBox(
-        color: glass.isMidnight ? Colors.black : theme.scaffoldBackgroundColor,
-        child: CustomPaint(
-          painter: glass.isMidnight
-              ? null
-              : _MinimalistPatternPainter(
-                  baseColor: theme.scaffoldBackgroundColor,
-                  dark: dark,
-                  style: glass.themeStyle,
-                  isMidnight: false,
+        color: base,
+        child: glass.isMidnight
+            ? content
+            : CustomPaint(
+                painter: _ThemeBackdropPainter(
+                  base,
+                  glass.themeStyle,
+                  dark,
+                  false,
                 ),
-          child: content,
+                child: content,
+              ),
+      ),
+    );
+  }
+}
+
+class CamelliaThemePreview extends StatelessWidget {
+  const CamelliaThemePreview(this.style, {super.key});
+
+  final CamelliaThemeStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = Theme.of(context);
+    final midnight = CamelliaGlassTokens.of(context).isMidnight;
+    final preview = CamelliaTheme.build(
+      brightness: current.brightness,
+      desktopDensity: true,
+      oledMidnight: midnight,
+      themeStyle: style,
+    );
+    final shape = style.shape(null);
+    return ExcludeSemantics(
+      child: Container(
+        width: 64,
+        height: 44,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(borderRadius: shape),
+        foregroundDecoration: BoxDecoration(
+          borderRadius: shape,
+          border: Border.all(color: preview.colorScheme.outline),
+        ),
+        child: CustomPaint(
+          painter: _ThemeBackdropPainter(
+            preview.scaffoldBackgroundColor,
+            style,
+            current.brightness == Brightness.dark,
+            midnight,
+          ),
+          child: Icon(style.icon, size: 22, color: preview.colorScheme.primary),
         ),
       ),
     );
   }
 }
 
-class _MinimalistPatternPainter extends CustomPainter {
-  const _MinimalistPatternPainter({
-    required this.baseColor,
-    required this.dark,
-    required this.style,
-    required this.isMidnight,
-  });
+class _ThemeBackdropPainter extends CustomPainter {
+  const _ThemeBackdropPainter(this.base, this.style, this.dark, this.midnight);
 
-  final Color baseColor;
-  final bool dark;
+  final Color base;
   final CamelliaThemeStyle style;
-  final bool isMidnight;
+  final bool dark;
+  final bool midnight;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
     final rect = Offset.zero & size;
-    canvas.drawRect(rect, Paint()..color = baseColor);
-    final ink = dark ? const Color(0xFF91B1BC) : const Color(0xFF42616F);
-    if (style == CamelliaThemeStyle.precisionConsole) {
-      final paint = Paint()
-        ..color = ink.withValues(alpha: isMidnight ? 0.07 : 0.08)
-        ..strokeWidth = 0.5;
-      for (double x = 0; x < size.width; x += 32) {
-        canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
-      }
-      for (double y = 0; y < size.height; y += 32) {
-        canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
-      }
-    } else if (style == CamelliaThemeStyle.editorialPaper) {
-      final paint = Paint()
-        ..color = ink.withValues(alpha: 0.07)
-        ..strokeWidth = 1;
-      canvas.drawLine(const Offset(28, 0), Offset(28, size.height), paint);
-      canvas.drawLine(const Offset(34, 0), Offset(34, size.height), paint);
-    } else {
-      final glow = dark ? const Color(0xFF5894FF) : const Color(0xFFB8D7FF);
+    canvas.drawRect(rect, Paint()..color = base);
+
+    void glow(Color color, Alignment origin, double radius, double intensity) {
       canvas.drawRect(
         rect,
         Paint()
           ..shader = RadialGradient(
-            center: const Alignment(-0.8, -0.9),
-            radius: 1.3,
+            center: origin,
+            radius: radius,
             colors: [
-              glow.withValues(alpha: isMidnight ? 0.06 : 0.18),
-              Colors.transparent,
+              color.withValues(alpha: intensity),
+              color.withValues(alpha: 0),
             ],
           ).createShader(rect),
       );
     }
+
+    switch (style) {
+      case CamelliaThemeStyle.luminousSpace:
+        glow(
+          const Color(0xFF7E9FFF),
+          const Alignment(-0.9, -0.9),
+          1.35,
+          midnight ? 0.10 : 0.26,
+        );
+        glow(
+          const Color(0xFF5CCCCD),
+          const Alignment(0.85, -0.45),
+          0.95,
+          midnight ? 0.07 : 0.20,
+        );
+        glow(
+          const Color(0xFFA893EA),
+          const Alignment(0.58, 1.1),
+          1.2,
+          midnight ? 0.05 : 0.15,
+        );
+      case CamelliaThemeStyle.editorialPaper:
+        final warm = dark ? const Color(0xFFBF8764) : const Color(0xFFCC9765);
+        glow(warm, const Alignment(0.9, -0.95), 1.1, midnight ? 0.05 : 0.17);
+        for (final step in [0.0, 0.12, 0.24]) {
+          final sweep = Path()
+            ..moveTo(size.width * (0.4 + step), 0)
+            ..quadraticBezierTo(
+              size.width * (0.79 + step),
+              size.height * 0.21,
+              size.width,
+              size.height * (0.12 + step),
+            );
+          canvas.drawPath(
+            sweep,
+            Paint()
+              ..color = warm.withValues(alpha: midnight ? 0.08 : 0.20)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.25
+              ..strokeCap = StrokeCap.round,
+          );
+        }
+      case CamelliaThemeStyle.precisionConsole:
+        final mint = dark ? const Color(0xFF68DACC) : const Color(0xFF2B8881);
+        glow(mint, const Alignment(1, -0.7), 1, midnight ? 0.07 : 0.16);
+        final spacing = size.width < 100 ? 7.0 : 21.0;
+        for (var column = 0; column < 12; column++) {
+          for (var row = 0; row < 8; row++) {
+            final x = size.width - (column + 0.65) * spacing;
+            final y = (row + 0.65) * spacing;
+            if (x < 0 || y > size.height) continue;
+            final fade = (1 - column / 12) * (1 - row / 8);
+            canvas.drawCircle(
+              Offset(x, y),
+              size.width < 100 ? 0.9 : 1.2,
+              Paint()
+                ..color = mint.withValues(
+                  alpha: fade * (midnight ? 0.23 : 0.40),
+                ),
+            );
+          }
+        }
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _MinimalistPatternPainter oldDelegate) =>
-      oldDelegate.baseColor != baseColor ||
-      oldDelegate.dark != dark ||
-      oldDelegate.style != style ||
-      oldDelegate.isMidnight != isMidnight;
+  bool shouldRepaint(covariant _ThemeBackdropPainter old) =>
+      old.base != base ||
+      old.style != style ||
+      old.dark != dark ||
+      old.midnight != midnight;
 }
 
 class CamelliaPageHeader extends StatelessWidget {
@@ -1271,7 +1376,18 @@ class CamelliaSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final glass = CamelliaGlassTokens.of(context);
-    final radius = BorderRadius.circular(CamelliaRadius.surface);
+    final skin = glass.themeStyle;
+    final radius = skin.shape(null, surface: true);
+    final scheme = theme.colorScheme;
+    final headerDecoration = switch (skin) {
+      CamelliaThemeStyle.luminousSpace => const BoxDecoration(),
+      CamelliaThemeStyle.editorialPaper => BoxDecoration(
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+      ),
+      CamelliaThemeStyle.precisionConsole => BoxDecoration(
+        color: scheme.primaryContainer,
+      ),
+    };
     return Padding(
       padding: margin,
       child: DecoratedBox(
@@ -1308,7 +1424,8 @@ class CamelliaSection extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (title != null || description != null || trailing != null)
-                    Padding(
+                    Container(
+                      decoration: headerDecoration,
                       padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
                       child: LayoutBuilder(
                         builder: (context, constraints) {
@@ -1351,7 +1468,12 @@ class CamelliaSection extends StatelessWidget {
                                     if (title != null)
                                       Text(
                                         title!,
-                                        style: theme.textTheme.titleMedium,
+                                        style:
+                                            skin ==
+                                                CamelliaThemeStyle
+                                                    .editorialPaper
+                                            ? theme.textTheme.titleLarge
+                                            : theme.textTheme.titleMedium,
                                       ),
                                     if (description != null) ...[
                                       const SizedBox(height: 2),

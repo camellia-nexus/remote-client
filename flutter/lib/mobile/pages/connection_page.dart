@@ -315,6 +315,15 @@ class _ConnectionPageState extends State<ConnectionPage> {
                     ],
                   ),
                 ),
+              Padding(
+                padding: const EdgeInsets.only(left: 2, bottom: 6),
+                child: Text(
+                  translate('Remote ID'),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: tokens.muted,
+                  ),
+                ),
+              ),
               Obx(
                 () => AnimatedContainer(
                   duration: CamelliaMotion.resolve(
@@ -322,6 +331,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                     CamelliaMotion.hover,
                   ),
                   curve: CamelliaMotion.standard,
+                  constraints: const BoxConstraints(minHeight: 54),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 4,
@@ -330,7 +340,9 @@ class _ConnectionPageState extends State<ConnectionPage> {
                     color: tokens.surfaceContainer.withValues(
                       alpha: dark ? 0.72 : 0.82,
                     ),
-                    borderRadius: BorderRadius.circular(CamelliaRadius.control),
+                    borderRadius: CamelliaGlassTokens.of(
+                      context,
+                    ).themeStyle.shape(null),
                     border: Border.all(
                       color: _idFocused.value
                           ? accent.withValues(alpha: 0.85)
@@ -359,7 +371,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                           Expanded(child: _buildAutocomplete(optionsWidth)),
                           Obx(
                             () => _idEmpty.value
-                                ? const SizedBox.shrink()
+                                ? const SizedBox(width: 32)
                                 : GlassIconButton(
                                     icon: CamelliaIcons.close,
                                     tooltip: translate('Clear'),
@@ -434,8 +446,6 @@ class _ConnectionPageState extends State<ConnectionPage> {
 
   Widget _buildAutocomplete(double optionsWidth) {
     final theme = Theme.of(context);
-    final tokens =
-        theme.extension<AppDesignTokens>() ?? MyTheme.tokens(context);
     return RawAutocomplete<Peer>(
       optionsBuilder: (TextEditingValue textEditingValue) {
         if (textEditingValue.text == '') {
@@ -511,26 +521,18 @@ class _ConnectionPageState extends State<ConnectionPage> {
                   fontWeight: FontWeight.w400,
                   fontSize: 24,
                   letterSpacing: 0.4,
+                  leadingDistribution: TextLeadingDistribution.even,
                   color: theme.colorScheme.onSurface,
                 ),
               ),
               decoration: InputDecoration(
-                labelText: translate('Remote ID'),
+                isCollapsed: true,
                 hintText: '000 000 000',
                 filled: false,
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 2,
-                  vertical: 4,
-                ),
-                labelStyle: TextStyle(
-                  fontWeight: FontWeight.w400,
-                  fontSize: 12,
-                  letterSpacing: 0,
-                  color: tokens.muted,
-                ),
+                contentPadding: EdgeInsets.zero,
               ),
               inputFormatters: [IDTextInputFormatter()],
               onSubmitted: (_) {

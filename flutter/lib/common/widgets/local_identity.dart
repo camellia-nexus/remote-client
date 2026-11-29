@@ -248,10 +248,8 @@ class _CredentialSection extends StatelessWidget {
         color: skin == CamelliaThemeStyle.editorialPaper
             ? Colors.transparent
             : scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(skin.controlRadius),
-        border: skin == CamelliaThemeStyle.precisionConsole
-            ? Border(left: BorderSide(color: scheme.primary, width: 2))
-            : Border.all(color: scheme.outline.withValues(alpha: 0.7)),
+        borderRadius: skin.shape(null),
+        border: Border.all(color: scheme.outline.withValues(alpha: 0.7)),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
@@ -284,7 +282,7 @@ class _CredentialSection extends StatelessWidget {
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
-                      contentPadding: EdgeInsets.symmetric(vertical: 6),
+                      contentPadding: EdgeInsets.zero,
                     ),
                   ).workaroundFreezeLinuxMint();
             return Column(
@@ -298,11 +296,14 @@ class _CredentialSection extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Expanded(child: field),
-                    if (!separateActions) ...actions,
-                  ],
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  child: Row(
+                    children: [
+                      Expanded(child: field),
+                      if (!separateActions) ...actions,
+                    ],
+                  ),
                 ),
                 if (separateActions && actions.isNotEmpty)
                   Row(

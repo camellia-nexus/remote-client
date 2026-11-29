@@ -356,82 +356,29 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
 
   Widget _buildThemeStyleRow(BuildContext context) {
     final theme = Theme.of(context);
-    final tokens =
-        theme.extension<AppDesignTokens>() ?? MyTheme.tokens(context);
-
     return ValueListenableBuilder<CamelliaThemeStyle>(
       valueListenable: MyTheme.themeStyleNotifier,
-      builder: (context, style, _) {
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final compact = constraints.maxWidth < 480;
-              final switcher = GlassSegmentedControl<CamelliaThemeStyle>(
-                compact: compact,
-                expand: compact,
-                selected: style,
-                items: [
-                  for (final skin in CamelliaThemeStyle.values)
-                    GlassSegmentItem(
-                      value: skin,
-                      icon: skin.icon,
-                      label: compact ? null : translate(skin.labelKey),
-                      tooltip: translate(skin.labelKey),
-                    ),
-                ],
-                onChanged: (next) async {
-                  await MyTheme.changeThemeStyle(next);
-                  if (mounted) {
-                    setState(() {});
-                  }
-                },
-              );
-
-              final labelCol = Row(
-                children: [
-                  Icon(Icons.palette_outlined, size: 19, color: tokens.muted),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          translate('Theme Style'),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          translate(style.descriptionKey),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: tokens.muted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-
-              if (constraints.maxWidth < 620) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [labelCol, const SizedBox(height: 10), switcher],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: labelCol),
-                  const SizedBox(width: 14),
-                  switcher,
-                ],
-              );
-            },
-          ),
-        );
-      },
+      builder: (context, style, _) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+              child: Text(
+                translate('Theme Style'),
+                style: theme.textTheme.labelMedium,
+              ),
+            ),
+            for (final skin in CamelliaThemeStyle.values)
+              CamelliaThemeOption(
+                style: skin,
+                selected: style == skin,
+                onPressed: () => MyTheme.changeThemeStyle(skin),
+              ),
+          ],
+        ),
+      ),
     );
   }
 

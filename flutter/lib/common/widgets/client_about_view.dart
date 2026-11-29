@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../common.dart' hide Dialog;
 import '../../models/platform_model.dart';
 import '../../ui/camellia_design.dart';
+import '../../ui/glass_components.dart';
 import 'brand_shell.dart';
 
 const _sourceHome = String.fromEnvironment(
@@ -29,8 +30,7 @@ class ClientAboutDialog extends StatelessWidget {
     return Dialog(
       insetPadding: const EdgeInsets.all(16),
       child: SizedBox(
-        width: math.min(720, size.width - 32),
-        height: math.min(540, size.height - 64),
+        width: math.min(536, size.width - 32),
         child: ClientAboutView(onClose: onClose),
       ),
     );
@@ -38,11 +38,10 @@ class ClientAboutDialog extends StatelessWidget {
 }
 
 class _AboutInfo {
-  const _AboutInfo(this.version, this.date, this.fingerprint, this.license);
+  const _AboutInfo(this.version, this.date, this.fingerprint);
   final String version;
   final String date;
   final String fingerprint;
-  final String license;
 }
 
 /// A fixed overview shared by desktop, mobile and Web. Long content has its own route.
@@ -65,8 +64,7 @@ class _ClientAboutViewState extends State<ClientAboutView> {
     final version = await bind.mainGetVersion();
     final date = await bind.mainGetBuildDate();
     final fingerprint = await bind.mainGetFingerprint();
-    final license = isWeb ? 'GNU AGPL-3.0-only' : await bind.mainGetLicense();
-    return _AboutInfo(version, date, fingerprint, license);
+    return _AboutInfo(version, date, fingerprint);
   }
 
   Future<void> _copy(String text) async {
@@ -89,26 +87,32 @@ class _ClientAboutViewState extends State<ClientAboutView> {
     context: context,
     builder: (context) => AlertDialog(
       title: Text(translate('Details')),
-      content: SingleChildScrollView(
-        child: SelectionArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('${translate('Version')}: ${data.version}'),
+      scrollable: true,
+      content: SelectionArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _AboutFact(label: translate('Version'), value: data.version),
+            const SizedBox(height: 16),
+            _AboutFact(label: translate('Build Date'), value: data.date),
+            if (data.fingerprint.isNotEmpty) ...[
               const SizedBox(height: 16),
-              Text('${translate('Build Date')}: ${data.date}'),
-              if (data.fingerprint.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Text('${translate('Fingerprint')}: ${data.fingerprint}'),
-              ],
-              const SizedBox(height: 20),
-              Text(data.license),
+              _AboutFact(
+                label: translate('Fingerprint'),
+                value: data.fingerprint,
+              ),
             ],
-          ),
+          ],
         ),
       ),
       actions: [
+        TextButton(
+          onPressed: () => _copy(
+            '$appName ${data.version}\n${data.date}\n${data.fingerprint}',
+          ),
+          child: Text(translate('Copy Diagnostics')),
+        ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: Text(translate('Close')),
@@ -120,138 +124,142 @@ class _ClientAboutViewState extends State<ClientAboutView> {
   @override
   Widget build(BuildContext context) => FutureBuilder<_AboutInfo>(
     future: _info,
-    builder: (context, snapshot) {
-      final data = snapshot.data;
-      final theme = Theme.of(context);
-      return Material(
-        color: theme.colorScheme.surface,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final compact =
-                constraints.maxHeight < 420 ||
-                constraints.maxWidth < 440 ||
-                MediaQuery.textScalerOf(context).scale(14) > 20;
-            final mark = CamelliaBrandMark(
-              size: compact ? 32 : 88,
-              withPlate: true,
-            );
-            final menu = PopupMenuButton<String>(
-              tooltip: translate('More'),
-              icon: const Icon(Icons.more_horiz_rounded),
-              onSelected: (action) {
-                if (data == null) return;
-                switch (action) {
-                  case 'details':
-                    _details(data);
-                  case 'version':
-                    _copy(data.version);
-                  case 'diagnostics':
-                    _copy(
-                      '$appName ${data.version}\n${data.date}\n${data.fingerprint}',
-                    );
-                }
-              },
-              itemBuilder: (context) => [
-                PopupMenuItem(
-                  value: 'details',
-                  enabled: data != null,
-                  child: Text(translate('Details')),
-                ),
-                PopupMenuItem(
-                  value: 'version',
-                  enabled: data != null,
-                  child: Text(translate('Copy')),
-                ),
-                PopupMenuItem(
-                  value: 'diagnostics',
-                  enabled: data != null,
-                  child: Text(translate('Copy Diagnostics')),
-                ),
-              ],
-            );
-            Widget action(
-              IconData icon,
-              String label,
-              VoidCallback? callback,
-            ) => compact
-                ? IconButton(
-                    tooltip: label,
-                    icon: Icon(icon, size: 20),
-                    onPressed: callback,
-                  )
-                : TextButton.icon(
+    builder: (context, snapshot) => LayoutBuilder(
+      builder: (context, constraints) {
+        final data = snapshot.data;
+        final theme = Theme.of(context);
+        final scheme = theme.colorScheme;
+        final largeText = MediaQuery.textScalerOf(context).scale(14) > 22;
+        final compact =
+            constraints.maxWidth < 370 ||
+            constraints.maxHeight < 332 ||
+            largeText;
+        final dense =
+            constraints.maxHeight < (largeText ? 520 : 280) ||
+            constraints.maxWidth < 310;
+        final padding = compact ? 12.0 : 20.0;
+
+        Widget action(IconData icon, String label, VoidCallback? callback) {
+          return dense
+              ? IconButton(
+                  icon: Icon(icon),
+                  tooltip: label,
+                  onPressed: callback,
+                )
+              : Tooltip(
+                  message: label,
+                  excludeFromSemantics: true,
+                  child: TextButton.icon(
                     onPressed: callback,
                     icon: Icon(icon, size: 18),
                     label: Text(label),
-                  );
-            return Padding(
-              padding: EdgeInsets.all(compact ? 16 : 28),
+                  ),
+                );
+        }
+
+        return Align(
+          alignment: Alignment.topCenter,
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 588),
+            child: Padding(
+              padding: EdgeInsets.all(padding),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      if (compact) ...[
-                        mark,
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            appName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleLarge,
-                          ),
-                        ),
-                      ] else
-                        const Spacer(),
-                      menu,
-                      if (widget.onClose != null)
-                        IconButton(
-                          tooltip: translate('Close'),
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: widget.onClose,
-                        ),
-                    ],
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (!compact) ...[
-                            mark,
-                            const SizedBox(height: 20),
-                            Text(
-                              appName,
-                              style: theme.textTheme.headlineMedium,
+                  GlassSurface(
+                    layer: CamelliaGlassLayer.floating,
+                    padding: EdgeInsets.all(padding),
+                    enableBlur: false,
+                    showShadow: false,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            CamelliaBrandMark(
+                              size: compact ? 34 : 44,
+                              withPlate: true,
                             ),
-                            const SizedBox(height: 12),
-                          ],
-                          if (snapshot.hasError)
-                            TextButton.icon(
-                              icon: const Icon(Icons.refresh_rounded),
-                              onPressed: () => setState(() => _info = _load()),
-                              label: Text(translate('Retry')),
-                            )
-                          else
-                            SelectableText(
-                              data == null ? '—' : 'v${data.version}',
-                              style: CamelliaTypography.tabular(
-                                theme.textTheme.titleLarge?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    appName,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: compact
+                                        ? theme.textTheme.titleMedium
+                                        : theme.textTheme.headlineSmall,
+                                  ),
+                                  if (snapshot.hasError)
+                                    TextButton.icon(
+                                      icon: const Icon(
+                                        Icons.refresh_rounded,
+                                        size: 16,
+                                      ),
+                                      onPressed: () =>
+                                          setState(() => _info = _load()),
+                                      label: Text(translate('Retry')),
+                                    )
+                                  else
+                                    SelectableText(
+                                      data == null ? '—' : 'v${data.version}',
+                                      maxLines: 1,
+                                      style: CamelliaTypography.tabular(
+                                        theme.textTheme.bodyMedium?.copyWith(
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
+                            if (widget.onClose != null)
+                              IconButton(
+                                tooltip: translate('Close'),
+                                icon: const Icon(CamelliaIcons.close),
+                                onPressed: widget.onClose,
+                              ),
+                          ],
+                        ),
+                        if (!compact && data != null) ...[
+                          const SizedBox(height: 12),
+                          Divider(height: 1, color: scheme.outlineVariant),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _AboutFact(
+                                  label: translate('Build Date'),
+                                  value: data.date,
+                                  maxLines: 1,
+                                ),
+                              ),
+                              if (data.fingerprint.isNotEmpty) ...[
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: _AboutFact(
+                                    label: translate('Fingerprint'),
+                                    value: data.fingerprint,
+                                    maxLines: 1,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
                         ],
-                      ),
+                      ],
                     ),
                   ),
-                  Divider(color: theme.colorScheme.outline),
                   const SizedBox(height: 8),
                   Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: compact ? 4 : 12,
-                    runSpacing: 4,
+                    spacing: 4,
+                    runSpacing: 2,
                     children: [
                       action(
                         Icons.info_outline_rounded,
@@ -265,6 +273,7 @@ class _ClientAboutViewState extends State<ClientAboutView> {
                           context: context,
                           applicationName: appName,
                           applicationVersion: data?.version,
+                          applicationLegalese: 'GNU AGPL-3.0-only',
                         ),
                       ),
                       action(
@@ -282,10 +291,42 @@ class _ClientAboutViewState extends State<ClientAboutView> {
                   ),
                 ],
               ),
-            );
-          },
-        ),
-      );
-    },
+            ),
+          ),
+        );
+      },
+    ),
   );
+}
+
+class _AboutFact extends StatelessWidget {
+  const _AboutFact({required this.label, required this.value, this.maxLines});
+
+  final String label;
+  final String value;
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value.isEmpty ? '—' : value,
+          maxLines: maxLines,
+          overflow: maxLines == null ? null : TextOverflow.ellipsis,
+          style: CamelliaTypography.tabular(theme.textTheme.bodyMedium),
+        ),
+      ],
+    );
+  }
 }

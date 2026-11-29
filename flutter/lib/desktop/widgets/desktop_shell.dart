@@ -1554,6 +1554,7 @@ class _CamelliaCommandPaletteDialogState
                         child: TextField(
                           key: const ValueKey('command-palette-input'),
                           controller: _queryController,
+                          textAlignVertical: TextAlignVertical.center,
                           autofocus: true,
                           onChanged: (_) => setState(() => _selectedIndex = 0),
                           onSubmitted: (_) {
@@ -1563,6 +1564,7 @@ class _CamelliaCommandPaletteDialogState
                           },
                           decoration: InputDecoration(
                             hintText: translate('Search commands...'),
+                            isCollapsed: true,
                             filled: false,
                             border: InputBorder.none,
                             enabledBorder: InputBorder.none,

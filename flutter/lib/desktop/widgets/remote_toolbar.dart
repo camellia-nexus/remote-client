@@ -2885,9 +2885,12 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
         Theme.of(context).extension<AppDesignTokens>() ??
         AppVisual.tokens(context);
     return Container(
+      constraints: const BoxConstraints(minHeight: 30),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       decoration: BoxDecoration(
         color: tokens.surfaceContainer.withValues(alpha: 0.75),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: CamelliaGlassTokens.of(context).themeStyle.shape(null),
         border: Border.all(color: tokens.border, width: 0.85),
       ),
       child: TextField(
@@ -2898,10 +2901,12 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
           ),
         ),
         textAlign: TextAlign.center,
+        textAlignVertical: TextAlignVertical.center,
         decoration: const InputDecoration(
           border: InputBorder.none,
-          isDense: true,
-          contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          isCollapsed: true,
+          filled: false,
+          contentPadding: EdgeInsets.zero,
         ),
         keyboardType: TextInputType.number,
         inputFormatters: <TextInputFormatter>[

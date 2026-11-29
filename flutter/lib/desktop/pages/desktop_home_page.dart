@@ -183,7 +183,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       child: LayoutBuilder(
         builder: (context, constraints) {
           final wideHero = constraints.maxWidth >= 900;
-          final pad = constraints.maxWidth < 680 ? 16.0 : 24.0;
+          final pad = (constraints.maxWidth / 40).clamp(16.0, 24.0);
 
           final heroSection = _buildBentoHero(
             context,
@@ -202,7 +202,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   child: loadPowered(context),
                 ),
               ),
-            heroSection,
+            AnimatedSize(
+              alignment: Alignment.topCenter,
+              duration: CamelliaMotion.resolve(context, CamelliaMotion.state),
+              curve: CamelliaMotion.standard,
+              child: heroSection,
+            ),
             if (PluginUiManager.instance.entries.isNotEmpty) ...[
               const SizedBox(height: 12),
               buildPluginEntry(),

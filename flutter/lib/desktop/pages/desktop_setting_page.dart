@@ -916,43 +916,15 @@ class _GeneralState extends State<_General> {
                         ),
                       ),
                     ),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final compact = constraints.maxWidth < 460;
-                        return GlassSegmentedControl<String>(
-                          compact: compact,
-                          expand: true,
-                          selected: currentStyle,
-                          items: [
-                            GlassSegmentItem(
-                              value: 'luminousSpace',
-                              icon: Icons.auto_awesome_rounded,
-                              label: compact
-                                  ? null
-                                  : translate('Luminous Space'),
-                              tooltip: translate('Luminous Space'),
-                            ),
-                            GlassSegmentItem(
-                              value: 'precisionConsole',
-                              icon: Icons.space_dashboard_rounded,
-                              label: compact
-                                  ? null
-                                  : translate('Precision Console'),
-                              tooltip: translate('Precision Console'),
-                            ),
-                            GlassSegmentItem(
-                              value: 'editorialPaper',
-                              icon: Icons.texture_rounded,
-                              label: compact
-                                  ? null
-                                  : translate('Editorial Paper'),
-                              tooltip: translate('Editorial Paper'),
-                            ),
-                          ],
-                          onChanged: onStyleChanged,
-                        );
-                      },
-                    ),
+                    for (final skin in CamelliaThemeStyle.values)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: CamelliaThemeOption(
+                          style: skin,
+                          selected: currentStyle == skin.name,
+                          onPressed: () => onStyleChanged(skin.name),
+                        ),
+                      ),
                   ],
                 ),
               ),

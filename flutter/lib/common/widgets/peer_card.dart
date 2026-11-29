@@ -184,7 +184,9 @@ class _PeerCardState extends State<_PeerCard>
         color: isSelected
             ? Color.alphaBlend(accent.withValues(alpha: 0.08), tokens.surface)
             : tokens.surface,
-        borderRadius: BorderRadius.circular(_tileRadius),
+        borderRadius: CamelliaGlassTokens.of(
+          context,
+        ).themeStyle.shape(BorderRadius.circular(_tileRadius), surface: true),
         border: Border.all(
           color: isSelected ? accent : tokens.border,
           width: isSelected ? 1.2 : 0.85,
@@ -275,7 +277,7 @@ class _PeerCardState extends State<_PeerCard>
     bool compact = false,
   }) {
     final PeerTabModel peerTabModel = Provider.of(context);
-    if (peerTabModel.multiSelectionMode) return const SizedBox.shrink();
+    visible = visible && !peerTabModel.multiSelectionMode;
     final theme = Theme.of(context);
     final tokens = AppVisual.tokens(context);
     final glass = CamelliaGlassTokens.of(context);
@@ -323,7 +325,7 @@ class _PeerCardState extends State<_PeerCard>
     final pill = DecoratedBox(
       decoration: BoxDecoration(
         color: tokens.surfaceElevated.withValues(alpha: dark ? 0.92 : 0.96),
-        borderRadius: BorderRadius.circular(glass.themeStyle.controlRadius),
+        borderRadius: glass.themeStyle.shape(null),
         border: Border.all(color: tokens.border, width: 0.85),
         boxShadow: inline
             ? const []
@@ -585,7 +587,7 @@ class _PeerCardState extends State<_PeerCard>
               ],
             ),
           ),
-          if (!isPortrait && isHovered && availableWidth >= 300) ...[
+          if (!isPortrait && isHovered && availableWidth >= 274) ...[
             _buildQuickActionOverlay(
               context,
               peer,
@@ -648,10 +650,9 @@ class _PeerCardState extends State<_PeerCard>
         curve: CamelliaMotion.standard,
         decoration: BoxDecoration(
           color: bgColor,
-          borderRadius: BorderRadius.circular(
-            CamelliaGlassTokens.of(context).themeStyle.layered
-                ? radius
-                : CamelliaGlassTokens.of(context).themeStyle.surfaceRadius,
+          borderRadius: glass.themeStyle.shape(
+            BorderRadius.circular(radius),
+            surface: true,
           ),
           border: Border.all(
             color: borderColor,
@@ -734,32 +735,39 @@ class _PeerCardState extends State<_PeerCard>
       isHovered: isHovered,
       radius: _cardRadius,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            // Top Row: Studio OS Avatar Badge + Tag Dots + Single Overflow Action / Multi-Select Ring
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Stack(
+              alignment: Alignment.center,
               children: [
                 _buildOsAvatarBadge(context, peer, size: 40),
-                const Spacer(),
+                PositionedDirectional(
+                  top: 0,
+                  end: 0,
+                  child: checkBoxOrActionMoreLandscape(peer, isTile: false),
+                ),
                 if (colors.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6, right: 8),
+                  PositionedDirectional(
+                    top: 10,
+                    start: 34,
                     child: CustomPaint(
-                      painter: TagPainter(radius: 3.5, colors: colors),
+                      painter: TagPainter(
+                        radius: 3.5,
+                        colors: colors.take(6).toList(),
+                      ),
                     ),
                   ),
-                checkBoxOrActionMoreLandscape(peer, isTile: false),
               ],
             ),
 
             Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 getOnline(7, peer.online),
-                Expanded(
+                Flexible(
                   child: Text(
                     primaryTitle,
                     maxLines: 1,
@@ -777,12 +785,13 @@ class _PeerCardState extends State<_PeerCard>
                 if (name.isNotEmpty) name,
                 if (_showNote(peer)) peer.note,
               ].join(' · '),
+              textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted),
             ),
             Align(
-              alignment: AlignmentDirectional.centerStart,
+              alignment: Alignment.center,
               child: _buildQuickActionOverlay(
                 context,
                 peer,
@@ -996,7 +1005,7 @@ class _QuickCardActionIconState extends State<_QuickCardActionIcon> {
         ? theme.colorScheme.primary
         : (_hovered ? glass.hoverOverlay : Colors.transparent);
     final fg = widget.emphasized
-        ? Colors.white
+        ? theme.colorScheme.onPrimary
         : (widget.accentColor ?? theme.colorScheme.onSurface);
 
     return Tooltip(
@@ -1185,24 +1194,16 @@ abstract class BasePeerCard extends StatelessWidget {
         height: CustomPopupMenuTheme.height,
         child: Row(
           children: [
-            Text(translate('RDP'), style: style),
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Transform.scale(
-                  scale: 0.8,
-                  child: IconButton(
-                    icon: const Icon(CamelliaIcons.edit),
-                    padding: EdgeInsets.zero,
-                    onPressed: () {
-                      if (Navigator.canPop(context)) {
-                        Navigator.pop(context);
-                      }
-                      _rdpDialog(id);
-                    },
-                  ),
-                ),
-              ),
+            Expanded(child: Text(translate('RDP'), style: style)),
+            IconButton(
+              tooltip: translate('RDP Settings'),
+              icon: const Icon(CamelliaIcons.edit, size: 18),
+              onPressed: () {
+                if (Navigator.canPop(context)) {
+                  Navigator.pop(context);
+                }
+                _rdpDialog(id);
+              },
             ),
           ],
         ),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -340,34 +341,41 @@ class _PeersViewState extends State<_PeersView>
                   },
                 );
               }
-              if (peerCardUiType.value == PeerUiType.tile) {
-                return GridView.builder(
-                  controller: scrollController,
-                  padding: const EdgeInsets.only(bottom: 12),
-                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 340,
-                    mainAxisExtent: 72 + textGrowth * 2,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 10,
-                  ),
-                  itemCount: peers.length,
-                  itemBuilder: (BuildContext context, int index) {
-                    return buildOnePeer(peers[index], false);
-                  },
-                );
-              }
-              return GridView.builder(
-                controller: scrollController,
-                padding: const EdgeInsets.only(bottom: 12),
-                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 300,
-                  mainAxisExtent: 176 + textGrowth * 3,
-                  crossAxisSpacing: 14,
-                  mainAxisSpacing: 14,
-                ),
-                itemCount: peers.length,
-                itemBuilder: (BuildContext context, int index) {
-                  return buildOnePeer(peers[index], false);
+              final large = peerCardUiType.value == PeerUiType.grid;
+              final preferredWidth = large ? 258.0 : 300.0;
+              final gap = large ? 14.0 : 12.0;
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
+                  final tileWidth = math.min(width, preferredWidth);
+                  final columns = math.max(
+                    1,
+                    ((width + gap) / (tileWidth + gap)).floor(),
+                  );
+                  final remainder = math.max(
+                    0.0,
+                    width - columns * tileWidth - (columns - 1) * gap,
+                  );
+                  // Keep the first column anchored and fit extra columns in the spare space.
+                  return GridView.builder(
+                    controller: scrollController,
+                    key: PageStorageKey(widget.peers.name),
+                    padding: EdgeInsetsDirectional.only(
+                      end: remainder,
+                      bottom: 12,
+                    ),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      mainAxisExtent: large
+                          ? 176 + textGrowth * 3
+                          : 72 + textGrowth * 2,
+                      crossAxisSpacing: gap,
+                      mainAxisSpacing: large ? 14 : 10,
+                    ),
+                    itemCount: peers.length,
+                    itemBuilder: (context, index) =>
+                        buildOnePeer(peers[index], false),
+                  );
                 },
               );
             });
