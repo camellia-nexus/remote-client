@@ -27,14 +27,16 @@ FLUTTER_DIR = CLIENT_ROOT / "flutter"
 
 
 def run_command(cmd: list[str], cwd: Path) -> str:
-    """Execute command and return stdout."""
+    """Return stdout from a successful quality check."""
     res = subprocess.run(
         cmd,
         cwd=cwd,
         stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
         text=True,
     )
+    if res.returncode:
+        sys.stderr.write(res.stdout)
+        res.check_returncode()
     return res.stdout
 
 
@@ -120,16 +122,14 @@ def collect_clippy_diagnostics(raw_input: str | None = None) -> list[dict[str, A
 def collect_flutter_diagnostics(raw_input: str | None = None) -> list[dict[str, Any]]:
     """Collect and normalize Flutter/Dart analyze diagnostics."""
     if raw_input is None:
-        cmd = ["dart", "analyze", "--format=json"]
+        cmd = ["dart", "analyze", "--format=json", "--no-fatal-warnings"]
         raw_input = run_command(cmd, FLUTTER_DIR)
 
     diagnostics: list[dict[str, Any]] = []
-    try:
-        data = json.loads(raw_input)
-        raw_list = data.get("diagnostics", [])
-    except json.JSONDecodeError as err:
-        sys.stderr.write(f"Failed to parse Dart analyze JSON: {err}\n")
-        return []
+    data = json.loads(raw_input)
+    raw_list = data.get("diagnostics") if isinstance(data, dict) else None
+    if not isinstance(raw_list, list):
+        raise ValueError("Dart analyze JSON must contain a diagnostics list")
 
     for item in raw_list:
         code = item.get("code", "unknown")
@@ -436,4 +436,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.CalledProcessError) as err:
+        sys.exit(f"Quality check failed: {err}")
