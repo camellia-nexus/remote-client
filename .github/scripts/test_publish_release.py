@@ -67,6 +67,7 @@ class ReleasePublisherTests(unittest.TestCase):
             "GITHUB_REPOSITORY": "example/remote",
             "MOCK_RELEASE_ROOT": str(self.root),
             "VERIFY_TAG_ALIGNMENT": "false",
+            "VERIFY_GITHUB_ATTESTATIONS": "true",
             "FAIL_ATTESTATION": "false",
             "FAIL_UPLOAD": "false",
             "CORRUPT_DOWNLOAD": "false",
@@ -146,6 +147,16 @@ class ReleasePublisherTests(unittest.TestCase):
         self.assertNotEqual(self.run_publish().returncode, 0)
         self.assertEqual(self.calls(), [])
         self.assertEqual((self.remote / "package.tar.gz").read_bytes(), b"old package")
+
+    def test_private_release_publishes_after_checksum_readback_without_github_attestation(self):
+        self.environment["VERIFY_GITHUB_ATTESTATIONS"] = "false"
+        self.environment["FAIL_ATTESTATION"] = "true"
+        result = self.run_publish()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        self.assertTrue(all(call[0] == "release" for call in calls))
+        self.assertTrue(any(call[:2] == ["release", "download"] for call in calls))
+        self.assertEqual(calls[-1][:2], ["release", "edit"])
 
     def test_bad_attestation_does_not_modify_existing_release(self):
         self.existing_release()

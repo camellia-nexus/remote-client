@@ -65,7 +65,7 @@ device RIDs/usernames are never guessed to be database identifiers; use
 
 ## Release
 
-Run the GitHub Release workflow on the selected revision and enter a version, for example `1.2.3`. A pushed `v1.2.3` tag also builds that version. Use the release checksums and attestations to verify downloads. See the [release runbook](docs/releasing.md) and [signing guide](docs/release-signing.md).
+Run the GitHub Release workflow on the selected revision and enter a version, for example `1.2.3`. A pushed `v1.2.3` tag also builds that version. Verify downloads with the release checksums and the GitHub attestations supplied with public releases. See the [release runbook](docs/releasing.md) and [signing guide](docs/release-signing.md).
 
 ## Self-hosting
 

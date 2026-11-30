@@ -28,9 +28,9 @@ appropriate. Keep private material outside Git and never print Secret payloads.
 
 | Platform | Output |
 | --- | --- |
-| Windows | Unsigned ZIP, portable EXE, and MSI; checksums and attestations remain present |
+| Windows | Unsigned ZIP, portable EXE, and MSI with checksums |
 | macOS | Ad-hoc-signed app in ZIP/DMG; no publisher identity or notarization |
-| Linux | Unsigned tar/DEB/AppImage plus checksums and attestations; no detached OpenPGP signature |
+| Linux | Unsigned tar/DEB/AppImage with checksums |
 | Android | `-unsigned.apk` and `-unsigned.aab` re-signing inputs; the formal workflow never falls back to the debug keystore |
 | iOS | Unsigned `-unsigned-xcarchive.zip` and `-unsigned.ipa` re-signing inputs |
 | Web | Deployment archives; native signing is not applicable |
@@ -314,8 +314,8 @@ verification, and repository documentation consistent during rotation.
 - Rotate each credential group atomically; a half-rotated group blocks release.
 - Never generate a production private key inside GitHub Actions.
 - Revoke/distrust a compromised identity before uploading its replacement.
-- Download the published asset and verify checksum, attestation, native
-  signature, exact identity, installation, upgrade, rollback, and uninstall on
-  the target platform.
+- Download the published asset and verify its checksum, any configured native
+  signature, and GitHub attestation for a public release. Check the publisher
+  identity, installation, upgrade, rollback, and uninstall on the target platform.
 - A release with an unexpected signing mode remains a no-go. Rebuild with the intended signing identity and verify
   replacement assets before updating the Release.

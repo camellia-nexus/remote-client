@@ -11,9 +11,11 @@ assets="${1:?Release asset directory is required}"
 (cd "$assets" && sha256sum --check --strict SHA256SUMS)
 for asset in "$assets"/*; do
   [[ -f "$asset" && ! -L "$asset" ]] || exit 1
-  gh attestation verify "$asset" --repo "$GITHUB_REPOSITORY" \
-    --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
-    --source-digest "$GITHUB_SHA"
+  if [[ "${VERIFY_GITHUB_ATTESTATIONS:-true}" != false ]]; then
+    gh attestation verify "$asset" --repo "$GITHUB_REPOSITORY" \
+      --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+      --source-digest "$GITHUB_SHA"
+  fi
 done
 
 if gh release view "$TAG_NAME" --json tagName >/dev/null 2>&1; then

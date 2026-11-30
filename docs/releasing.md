@@ -10,7 +10,7 @@ Manual Release uses the selected source and the requested version. A pushed `v1.
 
 When Protocol is private, set the Client Actions secret `CAMELLIA_SOURCE_READ_TOKEN` to a fine-grained token with **Contents: Read-only** on Client and Protocol. CI, release, performance, and analysis checkouts use it to fetch the recorded submodule revision. Use branches in the private Client repository for changes that need this credential because fork workflows do not receive it by default. On a developer machine, run `gh auth login` and `gh auth setup-git` before `git submodule update --init --recursive`.
 
-Download private release assets with an authenticated account using `gh release download VERSION_TAG --repo OWNER/CLIENT`. Private GitHub artifact attestations require Enterprise Cloud. Private CodeQL uploads also require GitHub Code Security to be enabled for the repository.
+Download private release assets with an authenticated account using `gh release download VERSION_TAG --repo OWNER/CLIENT`. Private releases provide checksums, exact-source build metadata, and configured platform signatures. Public releases also provide GitHub attestations. Private CodeQL uploads require GitHub Code Security to be enabled for the repository.
 
 ## Supported release outputs
 
@@ -33,6 +33,7 @@ Configure native signing as described in [the signing guide](release-signing.md)
 
 ```bash
 sha256sum --check SHA256SUMS
+# Public releases
 gh attestation verify ./PACKAGE --repo OWNER/REPOSITORY \
   --signer-workflow OWNER/REPOSITORY/.github/workflows/release.yml \
   --source-digest FULL_SOURCE_SHA
