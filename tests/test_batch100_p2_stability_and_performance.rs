@@ -11,7 +11,9 @@
 #![deny(warnings)]
 
 use arboard::ClipboardData;
-use camellia_remote::clipboard::{append_owner_marker, ClipboardSide, CAMELLIA_CLIPBOARD_OWNER_FORMAT};
+use camellia_remote::clipboard::{
+    append_owner_marker, ClipboardSide, CAMELLIA_CLIPBOARD_OWNER_FORMAT,
+};
 use camellia_remote::server::uinput::symmetric_round_half;
 use camellia_remote::server::video_service::{
     is_dxgi_access_lost, millis_since_last_scroll, notify_scrolled, DxgiRecoveryStateMachine,
