@@ -5,12 +5,18 @@ use super::{
 use camellia_remote_protocol::{
     config::{Config, DiscoveryPeer},
     crypto::sign,
-    sha2::{Digest, Sha256},
     tokio::sync::mpsc::Sender,
-    whoami, ResultType,
+    ResultType,
+};
+#[cfg(not(target_os = "ios"))]
+use camellia_remote_protocol::{
+    sha2::{Digest, Sha256},
+    whoami,
 };
 use if_addrs::{IfAddr, Interface};
-use mdns_sd::{ResolvedService, ScopedIp, ServiceDaemon, ServiceEvent, ServiceInfo};
+#[cfg(not(target_os = "ios"))]
+use mdns_sd::ServiceInfo;
+use mdns_sd::{ResolvedService, ScopedIp, ServiceDaemon, ServiceEvent};
 use std::{
     collections::HashMap,
     net::{SocketAddr, SocketAddrV6},
@@ -33,12 +39,14 @@ impl Drop for Daemon {
     }
 }
 
+#[cfg(not(target_os = "ios"))]
 pub(crate) struct Publisher {
     daemon: Daemon,
     fullname: String,
     pub(crate) id: String,
 }
 
+#[cfg(not(target_os = "ios"))]
 impl Publisher {
     pub(crate) fn new(id: String, port: u16) -> ResultType<Self> {
         let (_, key) = Config::get_key_pair();
@@ -77,6 +85,7 @@ impl Publisher {
     }
 }
 
+#[cfg(not(target_os = "ios"))]
 impl Drop for Publisher {
     fn drop(&mut self) {
         let _ = self.daemon.0.unregister(&self.fullname);
