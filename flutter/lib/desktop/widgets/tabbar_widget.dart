@@ -414,7 +414,7 @@ class DesktopTabController {
       clear();
     }
     try {
-      await rustDeskWinManager.call(WindowType.Main, kWindowEventHide, {
+      await remoteWindowManager.call(WindowType.Main, kWindowEventHide, {
         "id": wId,
       });
     } catch (e) {
@@ -903,7 +903,7 @@ class _DesktopTabState extends State<DesktopTab>
       }
 
       try {
-        await rustDeskWinManager.call(WindowType.Main, kWindowEventHide, {
+        await remoteWindowManager.call(WindowType.Main, kWindowEventHide, {
           "id": wId,
         });
       } catch (e) {
@@ -972,8 +972,8 @@ class _DesktopTabState extends State<DesktopTab>
 
     if (isMainWindow) {
       await _saveFrame(flush: true);
-      if (rustDeskWinManager.getActiveWindows().contains(kMainWindowId)) {
-        await rustDeskWinManager.unregisterActiveWindow(kMainWindowId);
+      if (remoteWindowManager.getActiveWindows().contains(kMainWindowId)) {
+        await remoteWindowManager.unregisterActiveWindow(kMainWindowId);
       }
       if (isMacOS && await windowManager.isFullScreen()) {
         await windowManager.setFullScreen(false);
@@ -2028,7 +2028,7 @@ class AddButton extends StatelessWidget {
       message: 'New Connection',
       icon: CamelliaIcons.add,
       onTap: () =>
-          rustDeskWinManager.call(WindowType.Main, kWindowMainWindowOnTop, ""),
+          remoteWindowManager.call(WindowType.Main, kWindowMainWindowOnTop, ""),
       isClose: false,
     );
   }

@@ -15,13 +15,13 @@ pub struct DeleteCertReport {
 
 #[cfg(windows)]
 extern "C" {
-    fn DeleteRustDeskTestCertsWithReport() -> DeleteCertReport;
-    fn DeleteRustDeskTestCertsW() -> std::os::raw::c_int;
+    fn DeleteCamelliaTestCertsWithReport() -> DeleteCertReport;
+    fn DeleteCamelliaTestCertsW() -> std::os::raw::c_int;
 }
 
 #[cfg(windows)]
 pub fn uninstall_cert_report() -> camellia_remote_protocol::ResultType<DeleteCertReport> {
-    let report = unsafe { DeleteRustDeskTestCertsWithReport() };
+    let report = unsafe { DeleteCamelliaTestCertsWithReport() };
     if report.success == 0 || report.errors_encountered > 0 {
         camellia_remote_protocol::bail!(
             "Windows test cert uninstallation failed or encountered errors: {:?}",

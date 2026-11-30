@@ -2175,19 +2175,6 @@ impl ThrottledInterval {
     }
 }
 
-pub type RustDeskInterval = ThrottledInterval;
-
-#[inline]
-pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
-    ThrottledInterval::new(i)
-}
-
-pub fn load_custom_client() {
-    // SECURITY (CONFIG-010): Loading unauthenticated custom client configuration
-    // from CWD, executable directory, or adjacent files is permanently disabled.
-    // Client identity and core configuration must not be hijacked by adjacent drop files.
-}
-
 fn read_custom_client_advanced_settings(
     settings: serde_json::Value,
     map_display_settings: &HashMap<String, &&str>,
@@ -2870,12 +2857,12 @@ mod tests {
     // ThrottledInterval tick at the same time as tokio interval, if no sleeps
     #[allow(non_snake_case)]
     #[tokio::test]
-    async fn test_RustDesk_interval() {
+    async fn test_throttled_interval() {
         let base_intervals = [interval_maker, interval_at_maker];
         for maker in base_intervals.into_iter() {
             let mut tokio_timer = maker();
             let mut tokio_times = Vec::new();
-            let mut timer = rustdesk_interval(maker());
+            let mut timer = ThrottledInterval::new(maker());
             let mut times = Vec::new();
             loop {
                 tokio::select! {
@@ -2919,10 +2906,10 @@ mod tests {
     // ThrottledInterval tick less times than tokio interval, if there're sleeps
     #[allow(non_snake_case)]
     #[tokio::test]
-    async fn test_RustDesk_interval_sleep() {
+    async fn test_throttled_interval_sleep() {
         let base_intervals = [interval_maker, interval_at_maker];
         for (i, maker) in base_intervals.into_iter().enumerate() {
-            let mut timer = rustdesk_interval(maker());
+            let mut timer = ThrottledInterval::new(maker());
             let mut times = Vec::new();
             sleep(Duration::from_secs(3)).await;
             loop {

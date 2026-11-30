@@ -37,7 +37,7 @@ pub fn is_virtual_display_supported() -> bool {
 
 pub fn plug_in_headless() -> ResultType<()> {
     match IDD_IMPL {
-        IDD_IMPL_CAMELLIA => rustdesk_idd::plug_in_headless(),
+        IDD_IMPL_CAMELLIA => camellia_idd::plug_in_headless(),
         IDD_IMPL_AMYUNI => amyuni_idd::plug_in_headless(),
         _ => bail!("Unsupported virtual display implementation."),
     }
@@ -51,7 +51,7 @@ pub fn get_platform_additions() -> serde_json::Map<String, serde_json::Value> {
     map.insert("idd_impl".into(), serde_json::json!(IDD_IMPL));
     match IDD_IMPL {
         IDD_IMPL_CAMELLIA => {
-            let virtual_displays = rustdesk_idd::get_virtual_displays();
+            let virtual_displays = camellia_idd::get_virtual_displays();
             if !virtual_displays.is_empty() {
                 map.insert(
                     "camellia_virtual_displays".into(),
@@ -73,7 +73,7 @@ pub fn get_platform_additions() -> serde_json::Map<String, serde_json::Value> {
 #[inline]
 pub fn plug_in_monitor(idx: u32, modes: Vec<virtual_display::MonitorMode>) -> ResultType<()> {
     match IDD_IMPL {
-        IDD_IMPL_CAMELLIA => rustdesk_idd::plug_in_index_modes(idx, modes),
+        IDD_IMPL_CAMELLIA => camellia_idd::plug_in_index_modes(idx, modes),
         IDD_IMPL_AMYUNI => amyuni_idd::plug_in_monitor(),
         _ => bail!("Unsupported virtual display implementation."),
     }
@@ -83,11 +83,11 @@ pub fn plug_out_monitor(index: i32, force_all: bool, force_one: bool) -> ResultT
     match IDD_IMPL {
         IDD_IMPL_CAMELLIA => {
             let indices = if index == IDD_PLUG_OUT_ALL_INDEX {
-                rustdesk_idd::get_virtual_displays()
+                camellia_idd::get_virtual_displays()
             } else {
                 vec![index as _]
             };
-            rustdesk_idd::plug_out_peer_request(&indices)
+            camellia_idd::plug_out_peer_request(&indices)
         }
         IDD_IMPL_AMYUNI => amyuni_idd::plug_out_monitor(index, force_all, force_one),
         _ => bail!("Unsupported virtual display implementation."),
@@ -96,7 +96,7 @@ pub fn plug_out_monitor(index: i32, force_all: bool, force_one: bool) -> ResultT
 
 pub fn plug_in_peer_request(modes: Vec<Vec<virtual_display::MonitorMode>>) -> ResultType<Vec<u32>> {
     match IDD_IMPL {
-        IDD_IMPL_CAMELLIA => rustdesk_idd::plug_in_peer_request(modes),
+        IDD_IMPL_CAMELLIA => camellia_idd::plug_in_peer_request(modes),
         IDD_IMPL_AMYUNI => {
             amyuni_idd::plug_in_monitor()?;
             Ok(vec![0])
@@ -111,7 +111,7 @@ pub fn plug_out_monitor_indices(
     force_one: bool,
 ) -> ResultType<()> {
     match IDD_IMPL {
-        IDD_IMPL_CAMELLIA => rustdesk_idd::plug_out_peer_request(indices),
+        IDD_IMPL_CAMELLIA => camellia_idd::plug_out_peer_request(indices),
         IDD_IMPL_AMYUNI => {
             for _idx in indices.iter() {
                 amyuni_idd::plug_out_monitor(0, force_all, force_one)?;
@@ -124,7 +124,7 @@ pub fn plug_out_monitor_indices(
 
 pub fn reset_all() -> ResultType<()> {
     match IDD_IMPL {
-        IDD_IMPL_CAMELLIA => rustdesk_idd::reset_all(),
+        IDD_IMPL_CAMELLIA => camellia_idd::reset_all(),
         IDD_IMPL_AMYUNI => amyuni_idd::reset_all(),
         _ => bail!("Unsupported virtual display implementation."),
     }
@@ -253,7 +253,7 @@ pub fn reset_owner_registry() {
     }
 }
 
-pub mod rustdesk_idd {
+pub mod camellia_idd {
     use super::windows;
     use camellia_remote_protocol::{allow_err, bail, lazy_static, log, ResultType};
     use std::{

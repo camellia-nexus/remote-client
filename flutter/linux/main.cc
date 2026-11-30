@@ -3,7 +3,7 @@
 #include <cstring>
 #include "my_application.h"
 
-#define RUSTDESK_LIB_PATH "camellia_remote.so"
+#define CAMELLIA_REMOTE_LIB_PATH "camellia_remote.so"
 typedef int (*CamelliaRemoteCoreMainStatus)(int* exit_code);
 typedef bool (*CamelliaRemoteCoreMain)();
 bool gIsConnectionManager = false;
@@ -18,9 +18,9 @@ void print_help_install_pkg(const char* so);
 
 int flutter_camellia_remote_core_main(int* exit_code) {
   *exit_code = 1;
-  void* camellia_remote = dlopen(RUSTDESK_LIB_PATH, RTLD_LAZY);
+  void* camellia_remote = dlopen(CAMELLIA_REMOTE_LIB_PATH, RTLD_LAZY);
   if (!camellia_remote) {
-    fprintf(stderr, "Failed to load \"%s\"\n", RUSTDESK_LIB_PATH);
+    fprintf(stderr, "Failed to load \"%s\"\n", CAMELLIA_REMOTE_LIB_PATH);
     const char* error = dlerror();
     if (error != nullptr) {
       fprintf(stderr, "%s\n", error);

@@ -126,15 +126,15 @@ export 'generated_bridge/flutter_ffi.dart' hide translate;
 export 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show ExternalLibrary;
 
-class RustdeskImpl {
-  const RustdeskImpl();
+class RemoteBridge {
+  const RemoteBridge();
 
 """
         + "\n".join(methods)
         + "\n}\n"
     )
 
-    print(f"Generated {len(methods)} RustdeskImpl bridge facade methods")
+    print(f"Generated {len(methods)} RemoteBridge bridge facade methods")
 
 
 if __name__ == "__main__":

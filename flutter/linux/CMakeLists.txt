@@ -185,12 +185,12 @@ foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
 endforeach(bundled_library)
 
 # flutter_rust_bridge
-set(RUSTDESK_LIB_BUILD_TYPE $<IF:$<CONFIG:Debug>,debug,release>)
-string(TOLOWER ${CMAKE_BUILD_TYPE} ${RUSTDESK_LIB_BUILD_TYPE})
-message(STATUS "camellia lib build type: ${RUSTDESK_LIB_BUILD_TYPE}")
+set(CAMELLIA_REMOTE_LIB_BUILD_TYPE $<IF:$<CONFIG:Debug>,debug,release>)
+string(TOLOWER ${CMAKE_BUILD_TYPE} ${CAMELLIA_REMOTE_LIB_BUILD_TYPE})
+message(STATUS "camellia lib build type: ${CAMELLIA_REMOTE_LIB_BUILD_TYPE}")
 
-set(RUSTDESK_LIB "../../target/${RUSTDESK_LIB_BUILD_TYPE}/libcamellia_remote.so")
-install(FILES "${RUSTDESK_LIB}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+set(CAMELLIA_REMOTE_LIB "../../target/${CAMELLIA_REMOTE_LIB_BUILD_TYPE}/libcamellia_remote.so")
+install(FILES "${CAMELLIA_REMOTE_LIB}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
 COMPONENT Runtime RENAME camellia_remote.so)
 
 # Fully re-copy the assets directory on each build to avoid having stale files

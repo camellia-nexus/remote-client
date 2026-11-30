@@ -90,6 +90,13 @@ WEB_JS_DIR="${WEB_DIR}/js"
 WEB_JS_PKG="${WEB_JS_DIR}/package.json"
 WEB_JS_LOCK="${WEB_JS_DIR}/package-lock.json"
 REPO_ROOT="$(cd "${FLUTTER_ROOT}/.." && pwd)"
+if [[ "$RUN" == "false" ]]; then
+  SOURCE_REVISION="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+  SOURCE_STATE="clean"
+  if [[ -n "$(git -C "$REPO_ROOT" status --porcelain --untracked-files=no)" ]]; then
+    SOURCE_STATE="dirty"
+  fi
+fi
 PUBSPEC_FILE="${FLUTTER_ROOT}/pubspec.yaml"
 APP_VERSION_VALUE="${APP_VERSION:-}"
 APP_NAME_VALUE="${APP_NAME:-}"
@@ -232,11 +239,12 @@ if [[ "$RUN" == "false" ]]; then
     exit 6
   fi
 
-  SOURCE_REVISION="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+  if [[ "$(git -C "$REPO_ROOT" rev-parse HEAD)" != "$SOURCE_REVISION" ]]; then
+    echo "Client checkout changed during the Web build. Rebuild from the selected commit." >&2
+    exit 7
+  fi
   if [[ -n "$(git -C "$REPO_ROOT" status --porcelain --untracked-files=no)" ]]; then
     SOURCE_STATE="dirty"
-  else
-    SOURCE_STATE="clean"
   fi
   printf '%s %s\n' "$SOURCE_REVISION" "$SOURCE_STATE" > "${FLUTTER_ROOT}/build/web/.source_revision"
 
@@ -245,10 +253,9 @@ import hashlib, json, os, sys
 from pathlib import Path
 
 web_build = Path(sys.argv[1])
-repo_root = Path(sys.argv[2])
-revision = sys.argv[3]
-state = sys.argv[4]
-base_href = sys.argv[5]
+revision = sys.argv[2]
+state = sys.argv[3]
+base_href = sys.argv[4]
 
 files = {}
 for root, _, filenames in os.walk(web_build):
@@ -280,5 +287,5 @@ manifest_file = web_build / "build_manifest.json"
 with manifest_file.open("w", encoding="utf-8") as f:
     json.dump(manifest, f, indent=2, sort_keys=True)
     f.write("\n")
-' "${FLUTTER_ROOT}/build/web" "$REPO_ROOT" "$SOURCE_REVISION" "$SOURCE_STATE" "$BASE_HREF"
+' "${FLUTTER_ROOT}/build/web" "$SOURCE_REVISION" "$SOURCE_STATE" "$BASE_HREF"
 fi

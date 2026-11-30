@@ -75,7 +75,7 @@ class StartupResult {
 
 class PlatformFFI {
   final _eventHandlers = <String, Map<String, HandleEvent>>{};
-  final RustdeskImpl _ffiBind = RustdeskImpl();
+  final RemoteBridge _ffiBind = RemoteBridge();
   final _terminalUtf8Carry = <int, List<int>>{};
   final _terminalUtf16Mode = <int>{};
   final _terminalUtf16Carry = <int, int>{};
@@ -105,7 +105,7 @@ class PlatformFFI {
   static final PlatformFFI instance = PlatformFFI._();
 
   static String get localeName => web.window.navigator.language;
-  RustdeskImpl get ffiBind => _ffiBind;
+  RemoteBridge get ffiBind => _ffiBind;
 
   static Future<String> getVersion() async {
     final info = await PackageInfo.fromPlatform();

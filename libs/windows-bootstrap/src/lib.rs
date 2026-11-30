@@ -5,7 +5,7 @@ use std::{error::Error, fmt};
 
 /// Original executable-name metadata, and the only parent environment value
 /// permitted in the SYSTEM child. This is not a credential transport.
-pub const PORTABLE_APP_NAME_ENV_KEY: &str = "RUSTDESK_APPNAME";
+pub const PORTABLE_APP_NAME_ENV_KEY: &str = "CAMELLIA_REMOTE_APP_NAME";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BootstrapStage {

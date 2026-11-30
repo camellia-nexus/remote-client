@@ -461,7 +461,7 @@ class _LoginWidgetUserPassState extends State<LoginWidgetUserPass> {
             onSubmitted: (_) {
               if (!widget.isInProgress &&
                   (widget.curOP.value.isEmpty ||
-                      widget.curOP.value == 'rustdesk')) {
+                      widget.curOP.value == 'remote')) {
                 widget.onLogin();
               }
             },
@@ -496,7 +496,7 @@ class _LoginWidgetUserPassState extends State<LoginWidgetUserPass> {
             onPressed:
                 !widget.isInProgress &&
                     (widget.curOP.value.isEmpty ||
-                        widget.curOP.value == 'rustdesk')
+                        widget.curOP.value == 'remote')
                 ? () => widget.onLogin()
                 : null,
             child: Text(translate('Login')),
@@ -840,7 +840,7 @@ Future<bool?> loginDialog() async {
           return;
         }
         final requestGen = AuthGenerationTracker.nextGen();
-        curOP.value = 'rustdesk';
+        curOP.value = 'remote';
         if (context.mounted) {
           setState(() {
             authBannerMsg = null;
@@ -883,7 +883,7 @@ Future<bool?> loginDialog() async {
         }
         if (!dialogClosed &&
             (requestGen == AuthGenerationTracker.currentAuthGen ||
-                curOP.value == 'rustdesk')) {
+                curOP.value == 'remote')) {
           curOP.value = '';
           if (context.mounted) {
             setState(() => isInProgress = false);

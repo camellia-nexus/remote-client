@@ -1622,7 +1622,7 @@ Future<void> _connectDialog(
           icon: CamelliaIcons.shield,
           title: translate('Connection password'),
           children: [
-            descWidget(translate('verify_rustdesk_password_tip')),
+            descWidget(translate('verify_remote_password_tip')),
             Obx(
               () => PasswordWidget(
                 controller: passwordController,

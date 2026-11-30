@@ -202,7 +202,7 @@ def insert_components_between_tags(lines, index_start, app_name, exe_name, dist_
 
 def gen_auto_component(app_name, exe_name, dist_dir):
     return gen_content_between_tags(
-        "Package/Components/RustDesk.wxs",
+        "Package/Components/CamelliaRemote.wxs",
         "<!--$AutoComonentStart$-->",
         "<!--$AutoComponentEnd$-->",
         lambda lines, index_start: insert_components_between_tags(
@@ -249,7 +249,7 @@ def replace_app_name_in_langs(app_name):
         with file_path.open("r", encoding="utf-8") as f:
             lines = f.readlines()
         for i, line in enumerate(lines):
-            lines[i] = line.replace("RustDesk", app_name)
+            lines[i] = line.replace("Camellia Remote", app_name)
         with file_path.open("w", encoding="utf-8", newline="\n") as f:
             f.writelines(lines)
 
@@ -262,7 +262,7 @@ def replace_app_name_in_custom_actions(app_name):
         with file_path.open("r", encoding="utf-8") as f:
             lines = f.readlines()
         for i, line in enumerate(lines):
-            line = re.sub(r"\bRustDesk\b", app_name, line)
+            line = line.replace("Camellia Remote", app_name)
             line = line.replace(
                 f"{app_name} v4 Printer Driver", "Camellia v4 Printer Driver"
             )

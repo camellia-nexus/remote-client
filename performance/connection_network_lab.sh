@@ -207,7 +207,7 @@ if [[ $scenario == live-* ]]; then
   wait_for test -s "$scratch/display"
   export DISPLAY
   DISPLAY=:$(<"$scratch/display")
-  export XDG_SESSION_TYPE=x11 RUSTDESK_FORCED_DISPLAY_SERVER=x11
+  export XDG_SESSION_TYPE=x11 CAMELLIA_REMOTE_FORCED_DISPLAY_SERVER=x11
   nsenter --net --target "$host" python3 "$lab_files/network_display_stimulus.py" "${CAMELLIA_LAB_SCENE:-stress}" \
     > "$scratch/stimulus.log" 2>&1 &
   children+=("$!")

@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -537647741;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -586567857;
 
 // Section: executor
 
@@ -3843,35 +3843,6 @@ fn wire__crate__flutter_ffi__main_get_trusted_devices_impl(
                     std::result::Result::Ok(output_ok)
                 })())
             }
-        },
-    )
-}
-fn wire__crate__flutter_ffi__main_get_unlock_pin_impl(
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "main_get_unlock_pin",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(crate::flutter_ffi::main_get_unlock_pin())?;
-                std::result::Result::Ok(output_ok)
-            })())
         },
     )
 }
@@ -12031,474 +12002,474 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        121 => wire__crate__flutter_ffi__main_get_uuid_impl(port, ptr, rust_vec_len, data_len),
-        122 => wire__crate__flutter_ffi__main_get_version_impl(port, ptr, rust_vec_len, data_len),
-        124 => {
+        120 => wire__crate__flutter_ffi__main_get_uuid_impl(port, ptr, rust_vec_len, data_len),
+        121 => wire__crate__flutter_ffi__main_get_version_impl(port, ptr, rust_vec_len, data_len),
+        123 => {
             wire__crate__flutter_ffi__main_handle_relay_id_impl(port, ptr, rust_vec_len, data_len)
         }
-        125 => wire__crate__flutter_ffi__main_handle_wayland_screencast_restore_token_impl(
+        124 => wire__crate__flutter_ffi__main_handle_wayland_screencast_restore_token_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        133 => wire__crate__flutter_ffi__main_http_request_impl(port, ptr, rust_vec_len, data_len),
-        134 => wire__crate__flutter_ffi__main_init_impl(port, ptr, rust_vec_len, data_len),
-        144 => wire__crate__flutter_ffi__main_is_root_impl(port, ptr, rust_vec_len, data_len),
-        146 => wire__crate__flutter_ffi__main_is_using_public_server_impl(
+        132 => wire__crate__flutter_ffi__main_http_request_impl(port, ptr, rust_vec_len, data_len),
+        133 => wire__crate__flutter_ffi__main_init_impl(port, ptr, rust_vec_len, data_len),
+        143 => wire__crate__flutter_ffi__main_is_root_impl(port, ptr, rust_vec_len, data_len),
+        145 => wire__crate__flutter_ffi__main_is_using_public_server_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        147 => wire__crate__flutter_ffi__main_load_ab_impl(port, ptr, rust_vec_len, data_len),
-        148 => {
+        146 => wire__crate__flutter_ffi__main_load_ab_impl(port, ptr, rust_vec_len, data_len),
+        147 => {
             wire__crate__flutter_ffi__main_load_fav_peers_impl(port, ptr, rust_vec_len, data_len)
         }
-        149 => wire__crate__flutter_ffi__main_load_group_impl(port, ptr, rust_vec_len, data_len),
-        150 => {
+        148 => wire__crate__flutter_ffi__main_load_group_impl(port, ptr, rust_vec_len, data_len),
+        149 => {
             wire__crate__flutter_ffi__main_load_lan_peers_impl(port, ptr, rust_vec_len, data_len)
         }
-        151 => {
+        150 => {
             wire__crate__flutter_ffi__main_load_recent_peers_impl(port, ptr, rust_vec_len, data_len)
         }
-        152 => wire__crate__flutter_ffi__main_load_recent_peers_for_ab_impl(
+        151 => wire__crate__flutter_ffi__main_load_recent_peers_for_ab_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        153 => wire__crate__flutter_ffi__main_management_operation_journal_impl(
+        152 => wire__crate__flutter_ffi__main_management_operation_journal_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        155 => wire__crate__flutter_ffi__main_on_main_window_close_impl(
+        154 => wire__crate__flutter_ffi__main_on_main_window_close_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        156 => wire__crate__flutter_ffi__main_peer_exists_impl(port, ptr, rust_vec_len, data_len),
-        157 => {
+        155 => wire__crate__flutter_ffi__main_peer_exists_impl(port, ptr, rust_vec_len, data_len),
+        156 => {
             wire__crate__flutter_ffi__main_peer_has_password_impl(port, ptr, rust_vec_len, data_len)
         }
-        159 => {
+        158 => {
             wire__crate__flutter_ffi__main_remove_discovered_impl(port, ptr, rust_vec_len, data_len)
         }
-        160 => wire__crate__flutter_ffi__main_remove_peer_impl(port, ptr, rust_vec_len, data_len),
-        161 => wire__crate__flutter_ffi__main_remove_trusted_devices_impl(
+        159 => wire__crate__flutter_ffi__main_remove_peer_impl(port, ptr, rust_vec_len, data_len),
+        160 => wire__crate__flutter_ffi__main_remove_trusted_devices_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        163 => wire__crate__flutter_ffi__main_save_ab_impl(port, ptr, rust_vec_len, data_len),
-        164 => wire__crate__flutter_ffi__main_save_group_impl(port, ptr, rust_vec_len, data_len),
-        165 => wire__crate__flutter_ffi__main_set_common_impl(port, ptr, rust_vec_len, data_len),
-        168 => wire__crate__flutter_ffi__main_set_home_dir_impl(port, ptr, rust_vec_len, data_len),
-        169 => {
+        162 => wire__crate__flutter_ffi__main_save_ab_impl(port, ptr, rust_vec_len, data_len),
+        163 => wire__crate__flutter_ffi__main_save_group_impl(port, ptr, rust_vec_len, data_len),
+        164 => wire__crate__flutter_ffi__main_set_common_impl(port, ptr, rust_vec_len, data_len),
+        167 => wire__crate__flutter_ffi__main_set_home_dir_impl(port, ptr, rust_vec_len, data_len),
+        168 => {
             wire__crate__flutter_ffi__main_set_input_source_impl(port, ptr, rust_vec_len, data_len)
         }
-        170 => {
+        169 => {
             wire__crate__flutter_ffi__main_set_local_option_impl(port, ptr, rust_vec_len, data_len)
         }
-        171 => wire__crate__flutter_ffi__main_set_option_impl(port, ptr, rust_vec_len, data_len),
-        172 => wire__crate__flutter_ffi__main_set_options_impl(port, ptr, rust_vec_len, data_len),
-        173 => {
+        170 => wire__crate__flutter_ffi__main_set_option_impl(port, ptr, rust_vec_len, data_len),
+        171 => wire__crate__flutter_ffi__main_set_options_impl(port, ptr, rust_vec_len, data_len),
+        172 => {
             wire__crate__flutter_ffi__main_set_peer_alias_impl(port, ptr, rust_vec_len, data_len)
         }
-        175 => {
+        174 => {
             wire__crate__flutter_ffi__main_set_peer_option_impl(port, ptr, rust_vec_len, data_len)
         }
-        177 => wire__crate__flutter_ffi__main_set_peer_rdp_options_impl(
+        176 => wire__crate__flutter_ffi__main_set_peer_rdp_options_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        178 => wire__crate__flutter_ffi__main_set_permanent_password_with_result_impl(
+        177 => wire__crate__flutter_ffi__main_set_permanent_password_with_result_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        179 => wire__crate__flutter_ffi__main_set_share_rdp_impl(port, ptr, rust_vec_len, data_len),
-        180 => wire__crate__flutter_ffi__main_set_socks_impl(port, ptr, rust_vec_len, data_len),
-        182 => wire__crate__flutter_ffi__main_set_user_default_option_impl(
+        178 => wire__crate__flutter_ffi__main_set_share_rdp_impl(port, ptr, rust_vec_len, data_len),
+        179 => wire__crate__flutter_ffi__main_set_socks_impl(port, ptr, rust_vec_len, data_len),
+        181 => wire__crate__flutter_ffi__main_set_user_default_option_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        184 => {
+        183 => {
             wire__crate__flutter_ffi__main_start_dbus_server_impl(port, ptr, rust_vec_len, data_len)
         }
-        185 => wire__crate__flutter_ffi__main_start_ipc_url_server_impl(
+        184 => wire__crate__flutter_ffi__main_start_ipc_url_server_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        186 => wire__crate__flutter_ffi__main_start_service_impl(port, ptr, rust_vec_len, data_len),
-        187 => wire__crate__flutter_ffi__main_stop_service_impl(port, ptr, rust_vec_len, data_len),
-        188 => wire__crate__flutter_ffi__main_store_fav_impl(port, ptr, rust_vec_len, data_len),
-        189 => wire__crate__flutter_ffi__main_support_remove_wallpaper_impl(
+        185 => wire__crate__flutter_ffi__main_start_service_impl(port, ptr, rust_vec_len, data_len),
+        186 => wire__crate__flutter_ffi__main_stop_service_impl(port, ptr, rust_vec_len, data_len),
+        187 => wire__crate__flutter_ffi__main_store_fav_impl(port, ptr, rust_vec_len, data_len),
+        188 => wire__crate__flutter_ffi__main_support_remove_wallpaper_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        193 => wire__crate__flutter_ffi__main_test_if_valid_server_impl(
+        192 => wire__crate__flutter_ffi__main_test_if_valid_server_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        194 => {
+        193 => {
             wire__crate__flutter_ffi__main_test_wallpaper_impl(port, ptr, rust_vec_len, data_len)
         }
-        196 => wire__crate__flutter_ffi__main_update_temporary_password_impl(
+        195 => wire__crate__flutter_ffi__main_update_temporary_password_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        198 => wire__crate__flutter_ffi__main_verify2fa_impl(port, ptr, rust_vec_len, data_len),
-        199 => wire__crate__flutter_ffi__main_verify_bot_impl(port, ptr, rust_vec_len, data_len),
-        201 => wire__crate__flutter_ffi__main_wol_impl(port, ptr, rust_vec_len, data_len),
-        202 => wire__crate__flutter_ffi__option_synced_impl(port, ptr, rust_vec_len, data_len),
-        205 => wire__crate__flutter_ffi__plugin_event_impl(port, ptr, rust_vec_len, data_len),
-        209 => wire__crate__flutter_ffi__plugin_install_impl(port, ptr, rust_vec_len, data_len),
-        211 => wire__crate__flutter_ffi__plugin_list_reload_impl(port, ptr, rust_vec_len, data_len),
-        212 => wire__crate__flutter_ffi__plugin_register_event_stream_impl(
+        197 => wire__crate__flutter_ffi__main_verify2fa_impl(port, ptr, rust_vec_len, data_len),
+        198 => wire__crate__flutter_ffi__main_verify_bot_impl(port, ptr, rust_vec_len, data_len),
+        200 => wire__crate__flutter_ffi__main_wol_impl(port, ptr, rust_vec_len, data_len),
+        201 => wire__crate__flutter_ffi__option_synced_impl(port, ptr, rust_vec_len, data_len),
+        204 => wire__crate__flutter_ffi__plugin_event_impl(port, ptr, rust_vec_len, data_len),
+        208 => wire__crate__flutter_ffi__plugin_install_impl(port, ptr, rust_vec_len, data_len),
+        210 => wire__crate__flutter_ffi__plugin_list_reload_impl(port, ptr, rust_vec_len, data_len),
+        211 => wire__crate__flutter_ffi__plugin_register_event_stream_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        213 => wire__crate__flutter_ffi__plugin_reload_impl(port, ptr, rust_vec_len, data_len),
-        214 => wire__crate__flutter_ffi__plugin_set_session_option_impl(
+        212 => wire__crate__flutter_ffi__plugin_reload_impl(port, ptr, rust_vec_len, data_len),
+        213 => wire__crate__flutter_ffi__plugin_set_session_option_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        215 => wire__crate__flutter_ffi__plugin_set_shared_option_impl(
+        214 => wire__crate__flutter_ffi__plugin_set_shared_option_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        216 => wire__crate__flutter_ffi__plugin_sync_ui_impl(port, ptr, rust_vec_len, data_len),
-        217 => wire__crate__flutter_ffi__query_onlines_impl(port, ptr, rust_vec_len, data_len),
-        218 => wire__crate__flutter_ffi__send_url_scheme_impl(port, ptr, rust_vec_len, data_len),
-        220 => wire__crate__flutter_ffi__session_add_job_impl(port, ptr, rust_vec_len, data_len),
-        221 => wire__crate__flutter_ffi__session_add_port_forward_impl(
+        215 => wire__crate__flutter_ffi__plugin_sync_ui_impl(port, ptr, rust_vec_len, data_len),
+        216 => wire__crate__flutter_ffi__query_onlines_impl(port, ptr, rust_vec_len, data_len),
+        217 => wire__crate__flutter_ffi__send_url_scheme_impl(port, ptr, rust_vec_len, data_len),
+        219 => wire__crate__flutter_ffi__session_add_job_impl(port, ptr, rust_vec_len, data_len),
+        220 => wire__crate__flutter_ffi__session_add_port_forward_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        223 => wire__crate__flutter_ffi__session_cancel_job_impl(port, ptr, rust_vec_len, data_len),
-        224 => wire__crate__flutter_ffi__session_change_resolution_impl(
+        222 => wire__crate__flutter_ffi__session_cancel_job_impl(port, ptr, rust_vec_len, data_len),
+        223 => wire__crate__flutter_ffi__session_change_resolution_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        225 => wire__crate__flutter_ffi__session_close_impl(port, ptr, rust_vec_len, data_len),
-        226 => {
+        224 => wire__crate__flutter_ffi__session_close_impl(port, ptr, rust_vec_len, data_len),
+        225 => {
             wire__crate__flutter_ffi__session_close_terminal_impl(port, ptr, rust_vec_len, data_len)
         }
-        227 => wire__crate__flutter_ffi__session_close_voice_call_impl(
+        226 => wire__crate__flutter_ffi__session_close_voice_call_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        228 => wire__crate__flutter_ffi__session_create_dir_impl(port, ptr, rust_vec_len, data_len),
-        229 => {
+        227 => wire__crate__flutter_ffi__session_create_dir_impl(port, ptr, rust_vec_len, data_len),
+        228 => {
             wire__crate__flutter_ffi__session_ctrl_alt_del_impl(port, ptr, rust_vec_len, data_len)
         }
-        230 => {
+        229 => {
             wire__crate__flutter_ffi__session_elevate_direct_impl(port, ptr, rust_vec_len, data_len)
         }
-        231 => wire__crate__flutter_ffi__session_elevate_with_logon_impl(
+        230 => wire__crate__flutter_ffi__session_elevate_with_logon_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        235 => wire__crate__flutter_ffi__session_get_common_impl(port, ptr, rust_vec_len, data_len),
-        240 => wire__crate__flutter_ffi__session_get_edge_scroll_edge_thickness_impl(
+        234 => wire__crate__flutter_ffi__session_get_common_impl(port, ptr, rust_vec_len, data_len),
+        239 => wire__crate__flutter_ffi__session_get_edge_scroll_edge_thickness_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        242 => wire__crate__flutter_ffi__session_get_flutter_option_impl(
+        241 => wire__crate__flutter_ffi__session_get_flutter_option_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        244 => wire__crate__flutter_ffi__session_get_keyboard_mode_impl(
+        243 => wire__crate__flutter_ffi__session_get_keyboard_mode_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        246 => wire__crate__flutter_ffi__session_get_option_impl(port, ptr, rust_vec_len, data_len),
-        247 => wire__crate__flutter_ffi__session_get_peer_option_impl(
+        245 => wire__crate__flutter_ffi__session_get_option_impl(port, ptr, rust_vec_len, data_len),
+        246 => wire__crate__flutter_ffi__session_get_peer_option_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        248 => {
+        247 => {
             wire__crate__flutter_ffi__session_get_platform_impl(port, ptr, rust_vec_len, data_len)
         }
-        249 => {
+        248 => {
             wire__crate__flutter_ffi__session_get_remember_impl(port, ptr, rust_vec_len, data_len)
         }
-        253 => wire__crate__flutter_ffi__session_get_scroll_style_impl(
+        252 => wire__crate__flutter_ffi__session_get_scroll_style_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        254 => wire__crate__flutter_ffi__session_get_toggle_option_impl(
+        253 => wire__crate__flutter_ffi__session_get_toggle_option_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        256 => wire__crate__flutter_ffi__session_get_trackpad_speed_impl(
+        255 => wire__crate__flutter_ffi__session_get_trackpad_speed_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        258 => {
+        257 => {
             wire__crate__flutter_ffi__session_get_view_style_impl(port, ptr, rust_vec_len, data_len)
         }
-        259 => wire__crate__flutter_ffi__session_handle_flutter_key_event_impl(
+        258 => wire__crate__flutter_ffi__session_handle_flutter_key_event_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        260 => wire__crate__flutter_ffi__session_handle_flutter_raw_key_event_impl(
+        259 => wire__crate__flutter_ffi__session_handle_flutter_raw_key_event_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        261 => wire__crate__flutter_ffi__session_handle_screenshot_impl(
+        260 => wire__crate__flutter_ffi__session_handle_screenshot_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        263 => wire__crate__flutter_ffi__session_input_key_impl(port, ptr, rust_vec_len, data_len),
-        264 => wire__crate__flutter_ffi__session_input_os_password_impl(
+        262 => wire__crate__flutter_ffi__session_input_key_impl(port, ptr, rust_vec_len, data_len),
+        263 => wire__crate__flutter_ffi__session_input_os_password_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        265 => wire__crate__flutter_ffi__session_input_stored_os_password_impl(
+        264 => wire__crate__flutter_ffi__session_input_stored_os_password_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        266 => {
+        265 => {
             wire__crate__flutter_ffi__session_input_string_impl(port, ptr, rust_vec_len, data_len)
         }
-        269 => wire__crate__flutter_ffi__session_load_last_transfer_jobs_impl(
+        268 => wire__crate__flutter_ffi__session_load_last_transfer_jobs_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        270 => {
+        269 => {
             wire__crate__flutter_ffi__session_lock_screen_impl(port, ptr, rust_vec_len, data_len)
         }
-        271 => wire__crate__flutter_ffi__session_login_impl(port, ptr, rust_vec_len, data_len),
-        272 => wire__crate__flutter_ffi__session_new_rdp_impl(port, ptr, rust_vec_len, data_len),
-        274 => wire__crate__flutter_ffi__session_on_waiting_for_image_dialog_show_impl(
+        270 => wire__crate__flutter_ffi__session_login_impl(port, ptr, rust_vec_len, data_len),
+        271 => wire__crate__flutter_ffi__session_new_rdp_impl(port, ptr, rust_vec_len, data_len),
+        273 => wire__crate__flutter_ffi__session_on_waiting_for_image_dialog_show_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        275 => {
+        274 => {
             wire__crate__flutter_ffi__session_open_terminal_impl(port, ptr, rust_vec_len, data_len)
         }
-        276 => {
+        275 => {
             wire__crate__flutter_ffi__session_peer_option_impl(port, ptr, rust_vec_len, data_len)
         }
-        277 => wire__crate__flutter_ffi__session_printer_response_impl(
+        276 => wire__crate__flutter_ffi__session_printer_response_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        278 => wire__crate__flutter_ffi__session_read_dir_to_remove_recursive_impl(
+        277 => wire__crate__flutter_ffi__session_read_dir_to_remove_recursive_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        279 => wire__crate__flutter_ffi__session_read_local_dir_sync_impl(
+        278 => wire__crate__flutter_ffi__session_read_local_dir_sync_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        280 => wire__crate__flutter_ffi__session_read_local_empty_dirs_recursive_sync_impl(
+        279 => wire__crate__flutter_ffi__session_read_local_empty_dirs_recursive_sync_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        281 => wire__crate__flutter_ffi__session_read_remote_dir_impl(
+        280 => wire__crate__flutter_ffi__session_read_remote_dir_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        282 => wire__crate__flutter_ffi__session_read_remote_empty_dirs_recursive_sync_impl(
+        281 => wire__crate__flutter_ffi__session_read_remote_empty_dirs_recursive_sync_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        283 => wire__crate__flutter_ffi__session_reconnect_impl(port, ptr, rust_vec_len, data_len),
-        284 => {
+        282 => wire__crate__flutter_ffi__session_reconnect_impl(port, ptr, rust_vec_len, data_len),
+        283 => {
             wire__crate__flutter_ffi__session_record_screen_impl(port, ptr, rust_vec_len, data_len)
         }
-        285 => wire__crate__flutter_ffi__session_refresh_impl(port, ptr, rust_vec_len, data_len),
-        288 => wire__crate__flutter_ffi__session_remove_all_empty_dirs_impl(
+        284 => wire__crate__flutter_ffi__session_refresh_impl(port, ptr, rust_vec_len, data_len),
+        287 => wire__crate__flutter_ffi__session_remove_all_empty_dirs_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        289 => {
+        288 => {
             wire__crate__flutter_ffi__session_remove_file_impl(port, ptr, rust_vec_len, data_len)
         }
-        290 => wire__crate__flutter_ffi__session_remove_port_forward_impl(
+        289 => wire__crate__flutter_ffi__session_remove_port_forward_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        291 => {
+        290 => {
             wire__crate__flutter_ffi__session_rename_file_impl(port, ptr, rust_vec_len, data_len)
         }
-        292 => wire__crate__flutter_ffi__session_request_new_display_init_msgs_impl(
+        291 => wire__crate__flutter_ffi__session_request_new_display_init_msgs_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        293 => wire__crate__flutter_ffi__session_request_voice_call_impl(
+        292 => wire__crate__flutter_ffi__session_request_voice_call_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        294 => wire__crate__flutter_ffi__session_resize_terminal_impl(
+        293 => wire__crate__flutter_ffi__session_resize_terminal_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        295 => wire__crate__flutter_ffi__session_restart_remote_device_impl(
+        294 => wire__crate__flutter_ffi__session_restart_remote_device_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        296 => wire__crate__flutter_ffi__session_resume_job_impl(port, ptr, rust_vec_len, data_len),
-        297 => wire__crate__flutter_ffi__session_send2fa_impl(port, ptr, rust_vec_len, data_len),
-        298 => wire__crate__flutter_ffi__session_send_chat_impl(port, ptr, rust_vec_len, data_len),
-        299 => wire__crate__flutter_ffi__session_send_files_impl(port, ptr, rust_vec_len, data_len),
-        300 => wire__crate__flutter_ffi__session_send_mouse_impl(port, ptr, rust_vec_len, data_len),
-        301 => wire__crate__flutter_ffi__session_send_note_impl(port, ptr, rust_vec_len, data_len),
-        302 => {
+        295 => wire__crate__flutter_ffi__session_resume_job_impl(port, ptr, rust_vec_len, data_len),
+        296 => wire__crate__flutter_ffi__session_send2fa_impl(port, ptr, rust_vec_len, data_len),
+        297 => wire__crate__flutter_ffi__session_send_chat_impl(port, ptr, rust_vec_len, data_len),
+        298 => wire__crate__flutter_ffi__session_send_files_impl(port, ptr, rust_vec_len, data_len),
+        299 => wire__crate__flutter_ffi__session_send_mouse_impl(port, ptr, rust_vec_len, data_len),
+        300 => wire__crate__flutter_ffi__session_send_note_impl(port, ptr, rust_vec_len, data_len),
+        301 => {
             wire__crate__flutter_ffi__session_send_pointer_impl(port, ptr, rust_vec_len, data_len)
         }
-        303 => wire__crate__flutter_ffi__session_send_selected_session_id_impl(
+        302 => wire__crate__flutter_ffi__session_send_selected_session_id_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        304 => wire__crate__flutter_ffi__session_send_terminal_input_impl(
+        303 => wire__crate__flutter_ffi__session_send_terminal_input_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        305 => {
+        304 => {
             wire__crate__flutter_ffi__session_set_audit_guid_impl(port, ptr, rust_vec_len, data_len)
         }
-        306 => wire__crate__flutter_ffi__session_set_common_impl(port, ptr, rust_vec_len, data_len),
-        307 => wire__crate__flutter_ffi__session_set_confirm_override_file_impl(
+        305 => wire__crate__flutter_ffi__session_set_common_impl(port, ptr, rust_vec_len, data_len),
+        306 => wire__crate__flutter_ffi__session_set_confirm_override_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        308 => wire__crate__flutter_ffi__session_set_displays_as_individual_windows_impl(
+        307 => wire__crate__flutter_ffi__session_set_displays_as_individual_windows_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        309 => wire__crate__flutter_ffi__session_set_edge_scroll_edge_thickness_impl(
+        308 => wire__crate__flutter_ffi__session_set_edge_scroll_edge_thickness_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        310 => wire__crate__flutter_ffi__session_set_flutter_option_impl(
+        309 => wire__crate__flutter_ffi__session_set_flutter_option_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        311 => wire__crate__flutter_ffi__session_set_keyboard_mode_impl(
+        310 => wire__crate__flutter_ffi__session_set_keyboard_mode_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        312 => wire__crate__flutter_ffi__session_set_reverse_mouse_wheel_impl(
+        311 => wire__crate__flutter_ffi__session_set_reverse_mouse_wheel_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        313 => wire__crate__flutter_ffi__session_set_scroll_style_impl(
+        312 => wire__crate__flutter_ffi__session_set_scroll_style_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        314 => wire__crate__flutter_ffi__session_set_size_impl(port, ptr, rust_vec_len, data_len),
-        315 => wire__crate__flutter_ffi__session_set_trackpad_speed_impl(
+        313 => wire__crate__flutter_ffi__session_set_size_impl(port, ptr, rust_vec_len, data_len),
+        314 => wire__crate__flutter_ffi__session_set_trackpad_speed_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        316 => {
+        315 => {
             wire__crate__flutter_ffi__session_set_use_all_my_displays_for_the_remote_session_impl(
                 port,
                 ptr,
@@ -12506,69 +12477,69 @@ fn pde_ffi_dispatcher_primary_impl(
                 data_len,
             )
         }
-        317 => {
+        316 => {
             wire__crate__flutter_ffi__session_set_view_style_impl(port, ptr, rust_vec_len, data_len)
         }
-        318 => wire__crate__flutter_ffi__session_start_impl(port, ptr, rust_vec_len, data_len),
-        319 => wire__crate__flutter_ffi__session_start_with_displays_impl(
+        317 => wire__crate__flutter_ffi__session_start_impl(port, ptr, rust_vec_len, data_len),
+        318 => wire__crate__flutter_ffi__session_start_with_displays_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        320 => {
+        319 => {
             wire__crate__flutter_ffi__session_switch_display_impl(port, ptr, rust_vec_len, data_len)
         }
-        321 => {
+        320 => {
             wire__crate__flutter_ffi__session_switch_sides_impl(port, ptr, rust_vec_len, data_len)
         }
-        322 => wire__crate__flutter_ffi__session_take_screenshot_impl(
+        321 => wire__crate__flutter_ffi__session_take_screenshot_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        323 => {
+        322 => {
             wire__crate__flutter_ffi__session_toggle_option_impl(port, ptr, rust_vec_len, data_len)
         }
-        324 => wire__crate__flutter_ffi__session_toggle_privacy_mode_impl(
+        323 => wire__crate__flutter_ffi__session_toggle_privacy_mode_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        325 => wire__crate__flutter_ffi__session_toggle_virtual_display_impl(
+        324 => wire__crate__flutter_ffi__session_toggle_virtual_display_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        326 => wire__crate__flutter_ffi__set_cur_session_id_impl(port, ptr, rust_vec_len, data_len),
-        327 => wire__crate__flutter_ffi__set_local_flutter_option_impl(
+        325 => wire__crate__flutter_ffi__set_cur_session_id_impl(port, ptr, rust_vec_len, data_len),
+        326 => wire__crate__flutter_ffi__set_local_flutter_option_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        328 => wire__crate__flutter_ffi__set_local_kb_layout_type_impl(
+        327 => wire__crate__flutter_ffi__set_local_kb_layout_type_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        329 => wire__crate__flutter_ffi__set_voice_call_input_device_impl(
+        328 => wire__crate__flutter_ffi__set_voice_call_input_device_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        330 => wire__crate__flutter_ffi__start_global_event_stream_impl(
+        329 => wire__crate__flutter_ffi__start_global_event_stream_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        331 => wire__crate__flutter_ffi__stop_global_event_stream_impl(
+        330 => wire__crate__flutter_ffi__stop_global_event_stream_impl(
             port,
             ptr,
             rust_vec_len,
@@ -12660,152 +12631,151 @@ fn pde_ffi_dispatcher_sync_impl(
         }
         111 => wire__crate__flutter_ffi__main_get_peer_sync_impl(ptr, rust_vec_len, data_len),
         112 => wire__crate__flutter_ffi__main_get_printer_names_impl(ptr, rust_vec_len, data_len),
-        118 => wire__crate__flutter_ffi__main_get_unlock_pin_impl(ptr, rust_vec_len, data_len),
-        119 => {
+        118 => {
             wire__crate__flutter_ffi__main_get_use_texture_render_impl(ptr, rust_vec_len, data_len)
         }
-        120 => {
+        119 => {
             wire__crate__flutter_ffi__main_get_user_default_option_impl(ptr, rust_vec_len, data_len)
         }
-        123 => wire__crate__flutter_ffi__main_goto_install_impl(ptr, rust_vec_len, data_len),
-        126 => wire__crate__flutter_ffi__main_has_file_clipboard_impl(ptr, rust_vec_len, data_len),
-        127 => {
+        122 => wire__crate__flutter_ffi__main_goto_install_impl(ptr, rust_vec_len, data_len),
+        125 => wire__crate__flutter_ffi__main_has_file_clipboard_impl(ptr, rust_vec_len, data_len),
+        126 => {
             wire__crate__flutter_ffi__main_has_gpu_texture_render_impl(ptr, rust_vec_len, data_len)
         }
-        128 => wire__crate__flutter_ffi__main_has_hwcodec_impl(ptr, rust_vec_len, data_len),
-        129 => wire__crate__flutter_ffi__main_has_valid_2fa_sync_impl(ptr, rust_vec_len, data_len),
-        130 => wire__crate__flutter_ffi__main_has_valid_bot_sync_impl(ptr, rust_vec_len, data_len),
-        131 => wire__crate__flutter_ffi__main_has_vram_impl(ptr, rust_vec_len, data_len),
-        132 => wire__crate__flutter_ffi__main_hide_dock_impl(ptr, rust_vec_len, data_len),
-        135 => wire__crate__flutter_ffi__main_init_input_source_impl(ptr, rust_vec_len, data_len),
-        136 => {
+        127 => wire__crate__flutter_ffi__main_has_hwcodec_impl(ptr, rust_vec_len, data_len),
+        128 => wire__crate__flutter_ffi__main_has_valid_2fa_sync_impl(ptr, rust_vec_len, data_len),
+        129 => wire__crate__flutter_ffi__main_has_valid_bot_sync_impl(ptr, rust_vec_len, data_len),
+        130 => wire__crate__flutter_ffi__main_has_vram_impl(ptr, rust_vec_len, data_len),
+        131 => wire__crate__flutter_ffi__main_hide_dock_impl(ptr, rust_vec_len, data_len),
+        134 => wire__crate__flutter_ffi__main_init_input_source_impl(ptr, rust_vec_len, data_len),
+        135 => {
             wire__crate__flutter_ffi__main_is_can_input_monitoring_impl(ptr, rust_vec_len, data_len)
         }
-        137 => {
+        136 => {
             wire__crate__flutter_ffi__main_is_can_screen_recording_impl(ptr, rust_vec_len, data_len)
         }
-        138 => wire__crate__flutter_ffi__main_is_installed_impl(ptr, rust_vec_len, data_len),
-        139 => wire__crate__flutter_ffi__main_is_installed_daemon_impl(ptr, rust_vec_len, data_len),
-        140 => wire__crate__flutter_ffi__main_is_installed_lower_version_impl(
+        137 => wire__crate__flutter_ffi__main_is_installed_impl(ptr, rust_vec_len, data_len),
+        138 => wire__crate__flutter_ffi__main_is_installed_daemon_impl(ptr, rust_vec_len, data_len),
+        139 => wire__crate__flutter_ffi__main_is_installed_lower_version_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        141 => wire__crate__flutter_ffi__main_is_login_wayland_impl(ptr, rust_vec_len, data_len),
-        142 => wire__crate__flutter_ffi__main_is_option_fixed_impl(ptr, rust_vec_len, data_len),
-        143 => wire__crate__flutter_ffi__main_is_process_trusted_impl(ptr, rust_vec_len, data_len),
-        145 => wire__crate__flutter_ffi__main_is_share_rdp_impl(ptr, rust_vec_len, data_len),
-        154 => wire__crate__flutter_ffi__main_max_encrypt_len_impl(ptr, rust_vec_len, data_len),
-        158 => {
+        140 => wire__crate__flutter_ffi__main_is_login_wayland_impl(ptr, rust_vec_len, data_len),
+        141 => wire__crate__flutter_ffi__main_is_option_fixed_impl(ptr, rust_vec_len, data_len),
+        142 => wire__crate__flutter_ffi__main_is_process_trusted_impl(ptr, rust_vec_len, data_len),
+        144 => wire__crate__flutter_ffi__main_is_share_rdp_impl(ptr, rust_vec_len, data_len),
+        153 => wire__crate__flutter_ffi__main_max_encrypt_len_impl(ptr, rust_vec_len, data_len),
+        157 => {
             wire__crate__flutter_ffi__main_peer_has_rdp_password_impl(ptr, rust_vec_len, data_len)
         }
-        162 => wire__crate__flutter_ffi__main_resolve_avatar_url_impl(ptr, rust_vec_len, data_len),
-        166 => wire__crate__flutter_ffi__main_set_cursor_position_impl(ptr, rust_vec_len, data_len),
-        167 => wire__crate__flutter_ffi__main_set_env_impl(ptr, rust_vec_len, data_len),
-        174 => wire__crate__flutter_ffi__main_set_peer_flutter_option_sync_impl(
+        161 => wire__crate__flutter_ffi__main_resolve_avatar_url_impl(ptr, rust_vec_len, data_len),
+        165 => wire__crate__flutter_ffi__main_set_cursor_position_impl(ptr, rust_vec_len, data_len),
+        166 => wire__crate__flutter_ffi__main_set_env_impl(ptr, rust_vec_len, data_len),
+        173 => wire__crate__flutter_ffi__main_set_peer_flutter_option_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        176 => {
+        175 => {
             wire__crate__flutter_ffi__main_set_peer_option_sync_impl(ptr, rust_vec_len, data_len)
         }
-        181 => wire__crate__flutter_ffi__main_set_unlock_pin_impl(ptr, rust_vec_len, data_len),
-        183 => wire__crate__flutter_ffi__main_show_option_impl(ptr, rust_vec_len, data_len),
-        190 => {
+        180 => wire__crate__flutter_ffi__main_set_unlock_pin_impl(ptr, rust_vec_len, data_len),
+        182 => wire__crate__flutter_ffi__main_show_option_impl(ptr, rust_vec_len, data_len),
+        189 => {
             wire__crate__flutter_ffi__main_supported_hwdecodings_impl(ptr, rust_vec_len, data_len)
         }
-        191 => {
+        190 => {
             wire__crate__flutter_ffi__main_supported_input_source_impl(ptr, rust_vec_len, data_len)
         }
-        192 => wire__crate__flutter_ffi__main_supported_privacy_mode_impls_impl(
+        191 => wire__crate__flutter_ffi__main_supported_privacy_mode_impls_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        195 => wire__crate__flutter_ffi__main_update_me_impl(ptr, rust_vec_len, data_len),
-        197 => wire__crate__flutter_ffi__main_uri_prefix_sync_impl(ptr, rust_vec_len, data_len),
-        200 => {
+        194 => wire__crate__flutter_ffi__main_update_me_impl(ptr, rust_vec_len, data_len),
+        196 => wire__crate__flutter_ffi__main_uri_prefix_sync_impl(ptr, rust_vec_len, data_len),
+        199 => {
             wire__crate__flutter_ffi__main_video_save_directory_impl(ptr, rust_vec_len, data_len)
         }
-        203 => wire__crate__flutter_ffi__peer_get_sessions_count_impl(ptr, rust_vec_len, data_len),
-        204 => wire__crate__flutter_ffi__plugin_enable_impl(ptr, rust_vec_len, data_len),
-        206 => {
+        202 => wire__crate__flutter_ffi__peer_get_sessions_count_impl(ptr, rust_vec_len, data_len),
+        203 => wire__crate__flutter_ffi__plugin_enable_impl(ptr, rust_vec_len, data_len),
+        205 => {
             wire__crate__flutter_ffi__plugin_feature_is_enabled_impl(ptr, rust_vec_len, data_len)
         }
-        207 => {
+        206 => {
             wire__crate__flutter_ffi__plugin_get_session_option_impl(ptr, rust_vec_len, data_len)
         }
-        208 => wire__crate__flutter_ffi__plugin_get_shared_option_impl(ptr, rust_vec_len, data_len),
-        210 => wire__crate__flutter_ffi__plugin_is_enabled_impl(ptr, rust_vec_len, data_len),
-        219 => wire__crate__flutter_ffi__session_add_existed_sync_impl(ptr, rust_vec_len, data_len),
-        222 => wire__crate__flutter_ffi__session_add_sync_impl(ptr, rust_vec_len, data_len),
-        232 => wire__crate__flutter_ffi__session_enter_or_leave_impl(ptr, rust_vec_len, data_len),
-        233 => wire__crate__flutter_ffi__session_get_audit_guid_impl(ptr, rust_vec_len, data_len),
-        234 => wire__crate__flutter_ffi__session_get_audit_server_sync_impl(
+        207 => wire__crate__flutter_ffi__plugin_get_shared_option_impl(ptr, rust_vec_len, data_len),
+        209 => wire__crate__flutter_ffi__plugin_is_enabled_impl(ptr, rust_vec_len, data_len),
+        218 => wire__crate__flutter_ffi__session_add_existed_sync_impl(ptr, rust_vec_len, data_len),
+        221 => wire__crate__flutter_ffi__session_add_sync_impl(ptr, rust_vec_len, data_len),
+        231 => wire__crate__flutter_ffi__session_enter_or_leave_impl(ptr, rust_vec_len, data_len),
+        232 => wire__crate__flutter_ffi__session_get_audit_guid_impl(ptr, rust_vec_len, data_len),
+        233 => wire__crate__flutter_ffi__session_get_audit_server_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        236 => wire__crate__flutter_ffi__session_get_common_sync_impl(ptr, rust_vec_len, data_len),
-        237 => {
+        235 => wire__crate__flutter_ffi__session_get_common_sync_impl(ptr, rust_vec_len, data_len),
+        236 => {
             wire__crate__flutter_ffi__session_get_conn_session_id_impl(ptr, rust_vec_len, data_len)
         }
-        238 => wire__crate__flutter_ffi__session_get_conn_token_impl(ptr, rust_vec_len, data_len),
-        239 => wire__crate__flutter_ffi__session_get_displays_as_individual_windows_impl(
+        237 => wire__crate__flutter_ffi__session_get_conn_token_impl(ptr, rust_vec_len, data_len),
+        238 => wire__crate__flutter_ffi__session_get_displays_as_individual_windows_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        241 => wire__crate__flutter_ffi__session_get_enable_trusted_devices_impl(
+        240 => wire__crate__flutter_ffi__session_get_enable_trusted_devices_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        243 => wire__crate__flutter_ffi__session_get_is_recording_impl(ptr, rust_vec_len, data_len),
-        245 => {
+        242 => wire__crate__flutter_ffi__session_get_is_recording_impl(ptr, rust_vec_len, data_len),
+        244 => {
             wire__crate__flutter_ffi__session_get_last_audit_note_impl(ptr, rust_vec_len, data_len)
         }
-        250 => wire__crate__flutter_ffi__session_get_reverse_mouse_wheel_sync_impl(
+        249 => wire__crate__flutter_ffi__session_get_reverse_mouse_wheel_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        251 => wire__crate__flutter_ffi__session_get_rgba_frame_impl(ptr, rust_vec_len, data_len),
-        252 => wire__crate__flutter_ffi__session_get_rgba_size_impl(ptr, rust_vec_len, data_len),
-        255 => wire__crate__flutter_ffi__session_get_toggle_option_sync_impl(
+        250 => wire__crate__flutter_ffi__session_get_rgba_frame_impl(ptr, rust_vec_len, data_len),
+        251 => wire__crate__flutter_ffi__session_get_rgba_size_impl(ptr, rust_vec_len, data_len),
+        254 => wire__crate__flutter_ffi__session_get_toggle_option_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        257 => {
+        256 => {
             wire__crate__flutter_ffi__session_get_use_all_my_displays_for_the_remote_session_impl(
                 ptr,
                 rust_vec_len,
                 data_len,
             )
         }
-        262 => wire__crate__flutter_ffi__session_has_os_password_impl(ptr, rust_vec_len, data_len),
-        267 => wire__crate__flutter_ffi__session_is_keyboard_mode_supported_impl(
+        261 => wire__crate__flutter_ffi__session_has_os_password_impl(ptr, rust_vec_len, data_len),
+        266 => wire__crate__flutter_ffi__session_is_keyboard_mode_supported_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        268 => {
+        267 => {
             wire__crate__flutter_ffi__session_is_multi_ui_session_impl(ptr, rust_vec_len, data_len)
         }
-        273 => wire__crate__flutter_ffi__session_next_rgba_impl(ptr, rust_vec_len, data_len),
-        286 => {
+        272 => wire__crate__flutter_ffi__session_next_rgba_impl(ptr, rust_vec_len, data_len),
+        285 => {
             wire__crate__flutter_ffi__session_register_gpu_texture_impl(ptr, rust_vec_len, data_len)
         }
-        287 => wire__crate__flutter_ffi__session_register_pixelbuffer_texture_impl(
+        286 => wire__crate__flutter_ffi__session_register_pixelbuffer_texture_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        332 => wire__crate__flutter_ffi__translate_impl(ptr, rust_vec_len, data_len),
-        333 => wire__crate__flutter_ffi__version_to_number_impl(ptr, rust_vec_len, data_len),
-        334 => wire__crate__flutter_ffi__will_session_close_close_session_impl(
+        331 => wire__crate__flutter_ffi__translate_impl(ptr, rust_vec_len, data_len),
+        332 => wire__crate__flutter_ffi__version_to_number_impl(ptr, rust_vec_len, data_len),
+        333 => wire__crate__flutter_ffi__will_session_close_close_session_impl(
             ptr,
             rust_vec_len,
             data_len,

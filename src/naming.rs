@@ -21,7 +21,7 @@ fn main() {
             api,
             relay,
         }) {
-            Ok(name) => println!("rustdesk-custom_serverd-{}.exe", name),
+            Ok(name) => println!("camellia-remote-config-{}.exe", name),
             Err(e) => println!("{:?}", e),
         }
     }

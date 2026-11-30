@@ -9,7 +9,7 @@ import 'package:camellia_remote_app/generated_bridge.dart';
 import 'package:camellia_remote_app/models/model.dart';
 import 'package:camellia_remote_app/models/platform_model.dart';
 
-class _FakeRustdeskImpl extends RustdeskImpl {
+class _FakeRemoteBridge extends RemoteBridge {
   final Map<String, String> localOptions = {};
   String sessionAddSyncResult = '';
   int sessionAddSyncCalls = 0;
@@ -134,10 +134,10 @@ class _FakeRustdeskImpl extends RustdeskImpl {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  late _FakeRustdeskImpl fakeBridge;
+  late _FakeRemoteBridge fakeBridge;
 
   setUp(() {
-    fakeBridge = _FakeRustdeskImpl();
+    fakeBridge = _FakeRemoteBridge();
     platformFFI.ffiBind = fakeBridge;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(const MethodChannel('texture_rgba_renderer'), (

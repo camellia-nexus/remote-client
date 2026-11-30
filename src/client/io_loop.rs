@@ -149,7 +149,7 @@ pub struct Remote<T: InvokeUiSession> {
     read_jobs: Vec<fs::TransferJob>,
     write_jobs: Vec<fs::TransferJob>,
     remove_jobs: HashMap<i32, RemoveJob>,
-    timer: crate::RustDeskInterval,
+    timer: crate::ThrottledInterval,
     last_update_jobs_status: (Instant, HashMap<i32, u64>),
     is_connected: bool,
     video_startup: VideoStartup,
@@ -287,7 +287,7 @@ impl<T: InvokeUiSession> Remote<T> {
             read_jobs: Vec::new(),
             write_jobs: Vec::new(),
             remove_jobs: Default::default(),
-            timer: crate::rustdesk_interval(time::interval(SEC30)),
+            timer: crate::ThrottledInterval::new(time::interval(SEC30)),
             last_update_jobs_status: (Instant::now(), Default::default()),
             is_connected: false,
             video_startup: VideoStartup::new(),
@@ -440,7 +440,7 @@ impl<T: InvokeUiSession> Remote<T> {
                 let mut rx_clip_client = rx_clip_client_holder.0.lock().await;
 
                 let mut status_timer =
-                    crate::rustdesk_interval(time::interval(Duration::new(1, 0)));
+                    crate::ThrottledInterval::new(time::interval(Duration::new(1, 0)));
                 let mut fps_instant = Instant::now();
 
                 let _keep_it = client::hc_connection(feedback, rendezvous_server, token).await;
@@ -521,7 +521,7 @@ impl<T: InvokeUiSession> Remote<T> {
                                 }
                                 self.update_jobs_status();
                             } else {
-                                self.timer = crate::rustdesk_interval(time::interval_at(Instant::now() + SEC30, SEC30));
+                                self.timer = crate::ThrottledInterval::new(time::interval_at(Instant::now() + SEC30, SEC30));
                             }
                         }
                         _ = status_timer.tick() => {
@@ -966,7 +966,7 @@ impl<T: InvokeUiSession> Remote<T> {
                             }
                             let total_size = job.total_size();
                             self.read_jobs.push(job);
-                            self.timer = crate::rustdesk_interval(time::interval(MILLI1));
+                            self.timer = crate::ThrottledInterval::new(time::interval(MILLI1));
                             allow_err!(
                                 peer.send(&fs::new_receive(id, to, file_num, files, total_size))
                                     .await
@@ -1032,7 +1032,7 @@ impl<T: InvokeUiSession> Remote<T> {
                             );
                             job.is_last_job = true;
                             self.read_jobs.push(job);
-                            self.timer = crate::rustdesk_interval(time::interval(MILLI1));
+                            self.timer = crate::ThrottledInterval::new(time::interval(MILLI1));
                         }
                     }
                 }
@@ -1574,44 +1574,21 @@ impl<T: InvokeUiSession> Remote<T> {
         self.sender.send(Data::Message(msg)).ok();
     }
 
-    fn check_view_camera_support(&self, peer_version: &str, peer_platform: &str) -> bool {
+    fn check_view_camera_support(&self) -> bool {
         if self.peer_info.support_view_camera {
             return true;
         }
-        if camellia_remote_protocol::get_version_number(&peer_version)
-            < camellia_remote_protocol::get_version_number("1.3.9")
-            && (peer_platform == "Windows" || peer_platform == "Linux")
-        {
-            self.handler.msgbox(
-                "error",
-                "Download new version",
-                "upgrade_remote_rustdesk_client_to_{1.3.9}_tip",
-                "",
-            );
-        } else {
-            self.handler.on_error("view_camera_unsupported_tip");
-        }
-        return false;
+        self.handler.on_error("view_camera_unsupported_tip");
+        false
     }
 
-    fn check_terminal_support(&self, peer_version: &str) -> bool {
+    fn check_terminal_support(&self) -> bool {
         if self.peer_info.support_terminal {
             return true;
         }
-        if camellia_remote_protocol::get_version_number(&peer_version)
-            < camellia_remote_protocol::get_version_number("1.4.1")
-        {
-            self.handler.msgbox(
-                "error",
-                "Remote terminal not supported",
-                "Remote terminal is not supported by the remote side. Please upgrade to version 1.4.1 or higher.",
-                "",
-            );
-        } else {
-            self.handler
-                .on_error("Remote terminal is not supported by the remote side");
-        }
-        return false;
+        self.handler
+            .on_error("Remote terminal is not supported by the remote side");
+        false
     }
 
     async fn handle_msg_from_peer(&mut self, data: &[u8], peer: &mut Stream) -> bool {
@@ -1715,13 +1692,13 @@ impl<T: InvokeUiSession> Remote<T> {
                         let peer_platform = pi.platform.clone();
                         self.set_peer_info(&pi);
                         if self.handler.is_view_camera() {
-                            if !self.check_view_camera_support(&peer_version, &peer_platform) {
+                            if !self.check_view_camera_support() {
                                 self.handler.lc.write().unwrap().handle_peer_info(&pi);
                                 return false;
                             }
                         }
                         if self.handler.is_terminal() {
-                            if !self.check_terminal_support(&peer_version) {
+                            if !self.check_terminal_support() {
                                 self.handler.lc.write().unwrap().handle_peer_info(&pi);
                                 return false;
                             }

@@ -79,7 +79,7 @@ class PlatformFFI {
   set homeDir(String value) => _homeDir = value;
 
   final _eventHandlers = <String, Map<String, HandleEvent>>{};
-  RustdeskImpl _ffiBind = const RustdeskImpl();
+  RemoteBridge _ffiBind = const RemoteBridge();
   String _appType = '';
   StreamEventHandler? _eventCallback;
 
@@ -88,8 +88,8 @@ class PlatformFFI {
   static final PlatformFFI instance = PlatformFFI._();
   final _toAndroidChannel = const MethodChannel('mChannel');
 
-  RustdeskImpl get ffiBind => _ffiBind;
-  set ffiBind(RustdeskImpl value) => _ffiBind = value;
+  RemoteBridge get ffiBind => _ffiBind;
+  set ffiBind(RemoteBridge value) => _ffiBind = value;
   F3? _session_get_rgba;
   FCopyRgba? _session_copy_rgba;
   StreamSubscription<String>? _globalEventSubscription;
@@ -107,7 +107,7 @@ class PlatformFFI {
     _globalEventQueue.clear();
     _isProcessingGlobalEvent = false;
     _eventHandlers.clear();
-    _ffiBind = const RustdeskImpl();
+    _ffiBind = const RemoteBridge();
     _session_get_rgba = null;
     _session_copy_rgba = null;
     _initialized = false;
@@ -129,7 +129,7 @@ class PlatformFFI {
     _isProcessingGlobalEvent = false;
     _session_get_rgba = null;
     _session_copy_rgba = null;
-    _ffiBind = const RustdeskImpl();
+    _ffiBind = const RemoteBridge();
   }
 
   static get localeName => Platform.localeName;
@@ -306,7 +306,7 @@ class PlatformFFI {
         _dir = docDir;
       }
       await RustLib.init(externalLibrary: externalLibrary);
-      _ffiBind = const RustdeskImpl();
+      _ffiBind = const RemoteBridge();
       _startupStage = StartupStage.bridgeInitialized;
     } catch (e, st) {
       debugPrintStack(label: 'RustLib.init / bridge setup failed: $e');
@@ -437,17 +437,17 @@ class PlatformFFI {
   }
 
   /// Start listening to the Rust core's events and frames.
-  void startListenEvent(RustdeskImpl rustdeskImpl) {
-    _startListenEvent(rustdeskImpl);
+  void startListenEvent(RemoteBridge remoteBridge) {
+    _startListenEvent(remoteBridge);
   }
 
-  void _startListenEvent(RustdeskImpl rustdeskImpl) {
+  void _startListenEvent(RemoteBridge remoteBridge) {
     _globalEventSubscription?.cancel();
     _globalEventQueue.clear();
     final appType = _appType == kAppTypeDesktopRemote
         ? '$_appType,$kWindowId'
         : _appType;
-    var sink = rustdeskImpl.startGlobalEventStream(appType: appType);
+    var sink = remoteBridge.startGlobalEventStream(appType: appType);
     _globalEventSubscription = sink.listen(
       (message) {
         _globalEventQueue.add(message);
@@ -485,7 +485,7 @@ class PlatformFFI {
     }
   }
 
-  void stopListenEvent([RustdeskImpl? rustdeskImpl]) {
+  void stopListenEvent([RemoteBridge? remoteBridge]) {
     _globalEventSubscription?.cancel();
     _globalEventSubscription = null;
     _globalEventQueue.clear();
@@ -493,7 +493,7 @@ class PlatformFFI {
         ? '$_appType,$kWindowId'
         : _appType;
     try {
-      (rustdeskImpl ?? _ffiBind).stopGlobalEventStream(appType: appType);
+      (remoteBridge ?? _ffiBind).stopGlobalEventStream(appType: appType);
     } catch (e) {
       debugPrint('stopGlobalEventStream error: $e');
     }
@@ -549,7 +549,6 @@ class PlatformFFI {
   ) async {
     final legacyItems = <String>{
       'camellia_remote.toml',
-      'rustdesk.toml',
       'peers',
       'config2.toml',
       'LocalConfig',
@@ -559,9 +558,7 @@ class PlatformFFI {
       'audit-evidence-outbox-v1',
       'audit_outbox',
       'camellia_remote_ab',
-      'rustdesk_ab',
       'camellia_remote_group',
-      'rustdesk_group',
     };
 
     final docDirectory = Directory(docDir);

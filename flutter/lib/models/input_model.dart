@@ -1435,7 +1435,7 @@ class InputModel {
   static Future<Rect?> fillRemoteCoordsAndGetCurFrame(
     List<RemoteWindowCoords> remoteWindowCoords,
   ) async {
-    final coords = await rustDeskWinManager
+    final coords = await remoteWindowManager
         .getOtherRemoteWindowCoordsFromMain();
     final wc = WindowController.fromWindowId(kWindowId!);
     try {

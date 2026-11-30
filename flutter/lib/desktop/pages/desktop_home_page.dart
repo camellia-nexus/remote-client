@@ -332,7 +332,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             tone: GlassBadgeTone.brand,
             actionLabel: translate('Install'),
             onAction: () async {
-              await rustDeskWinManager.closeAllSubWindows();
+              await remoteWindowManager.closeAllSubWindows();
               bind.mainGotoInstall();
             },
           ),
@@ -346,7 +346,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             tone: GlassBadgeTone.warning,
             actionLabel: translate('Click to upgrade'),
             onAction: () async {
-              await rustDeskWinManager.closeAllSubWindows();
+              await remoteWindowManager.closeAllSubWindows();
               bind.mainUpdateMe();
             },
           ),
@@ -613,7 +613,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       }
     });
     Get.put<RxBool>(svcStopped, tag: 'stop-service');
-    rustDeskWinManager.registerActiveWindowListener(onActiveWindowChanged);
+    remoteWindowManager.registerActiveWindowListener(onActiveWindowChanged);
 
     Map<String, dynamic> screenToMap(window_size.Screen screen) => {
       'frame': {
@@ -639,7 +639,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       return false;
     }
 
-    rustDeskWinManager.setMethodHandler((call, fromWindowId) async {
+    remoteWindowManager.setMethodHandler((call, fromWindowId) async {
       if (!isChattyMethod(call.method)) {
         debugPrint(
           "[Main] call ${call.method} with args ${LogSanitizer.sanitize(call.arguments.toString())} from window $fromWindowId",
@@ -663,9 +663,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       } else if (call.method == kWindowActionRebuild) {
         reloadCurrentWindow();
       } else if (call.method == kWindowEventShow) {
-        await rustDeskWinManager.registerActiveWindow(call.arguments['id']);
+        await remoteWindowManager.registerActiveWindow(call.arguments['id']);
       } else if (call.method == kWindowEventHide) {
-        await rustDeskWinManager.unregisterActiveWindow(call.arguments['id']);
+        await remoteWindowManager.unregisterActiveWindow(call.arguments['id']);
       } else if (call.method == kWindowConnect) {
         await connectMainDesktop(
           call.arguments['id'],
@@ -699,7 +699,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           debugPrint("Failed to parse window type '${call.arguments}': $e");
         }
         if (windowId != null && windowType != null) {
-          await rustDeskWinManager.moveTabToNewWindow(
+          await remoteWindowManager.moveTabToNewWindow(
             windowId,
             args[1],
             args[2],
@@ -714,7 +714,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         final displayCount = args['display_count'] as int;
         final windowType = args['window_type'] as int;
         final screenRect = parseParamScreenRect(args);
-        await rustDeskWinManager.openMonitorSession(
+        await remoteWindowManager.openMonitorSession(
           windowId,
           peerId,
           display,
@@ -726,7 +726,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         final windowId = int.tryParse(call.arguments);
         if (windowId != null) {
           return jsonEncode(
-            await rustDeskWinManager.getOtherRemoteWindowCoords(windowId),
+            await remoteWindowManager.getOtherRemoteWindowCoords(windowId),
           );
         }
       }
@@ -755,7 +755,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   void dispose() {
     _initialMaximizedTimer?.cancel();
-    rustDeskWinManager.unregisterActiveWindowListener(onActiveWindowChanged);
+    remoteWindowManager.unregisterActiveWindowListener(onActiveWindowChanged);
     windowManager.removeListener(this);
     _uniLinksSubscription?.cancel();
     if (Get.isRegistered<RxBool>(tag: 'stop-service')) {
@@ -858,7 +858,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     if (closeToTray && isDesktop) {
       await windowManager.hide();
     } else {
-      await rustDeskWinManager.closeAllSubWindows();
+      await remoteWindowManager.closeAllSubWindows();
       await windowManager.setPreventClose(false);
       await windowManager.close();
       if (isMacOS) {

@@ -36,7 +36,7 @@ class EventToUI_Texture implements EventToUI {
   bool get field1 => f1;
 }
 
-class RustdeskImpl {
+class RemoteBridge {
   Future<void> stopGlobalEventStream({required String appType, dynamic hint}) {
     throw UnimplementedError("stopGlobalEventStream");
   }
@@ -1033,10 +1033,7 @@ class RustdeskImpl {
     return js.context.callMethod('getByName', ['app-name']);
   }
 
-  String mainUriPrefixSync({dynamic hint}) {
-    final appName = mainGetAppNameSync(hint: hint).trim().toLowerCase();
-    return '${appName.isEmpty ? 'rustdesk' : appName}://';
-  }
+  String mainUriPrefixSync({dynamic hint}) => 'camellia-remote://';
 
   Future<String> mainGetLicense({dynamic hint}) {
     // TODO: implement
@@ -2193,10 +2190,6 @@ class RustdeskImpl {
 
   Future<String> mainVerifyBot({required String token, dynamic hint}) {
     throw UnimplementedError("mainVerifyBot");
-  }
-
-  String mainGetUnlockPin({dynamic hint}) {
-    throw UnimplementedError("mainGetUnlockPin");
   }
 
   String mainSetUnlockPin({required String pin, dynamic hint}) {

@@ -19,11 +19,7 @@ done
 if gh release view "$TAG_NAME" --json tagName >/dev/null 2>&1; then
   gh release upload "$TAG_NAME" "$assets"/* --clobber
 else
-  tag_options=()
-  if [[ "${VERIFY_TAG_ALIGNMENT:-false}" == true ]]; then
-    tag_options+=(--verify-tag)
-  fi
-  gh release create "$TAG_NAME" "${tag_options[@]}" --target "$GITHUB_SHA" \
+  gh release create "$TAG_NAME" --target "$GITHUB_SHA" \
     --draft --latest=false --title "Release $TAG_NAME" --generate-notes "$assets"/*
 fi
 

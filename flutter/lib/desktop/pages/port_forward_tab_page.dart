@@ -70,7 +70,7 @@ class _PortForwardTabPageState extends State<PortForwardTabPage> {
   void initState() {
     super.initState();
 
-    rustDeskWinManager.setMethodHandler((call, fromWindowId) async {
+    remoteWindowManager.setMethodHandler((call, fromWindowId) async {
       debugPrint(
         "[Port Forward] call ${call.method} with args ${LogSanitizer.sanitize(call.arguments.toString())} from window $fromWindowId",
       );

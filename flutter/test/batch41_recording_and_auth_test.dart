@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uuid/uuid.dart';
 
-class _FakeRustdeskImpl extends Fake implements RustdeskImpl {
+class _FakeRemoteBridge extends Fake implements RemoteBridge {
   final Map<String, String> localOptions = {};
   @override
   String mainGetLocalOption({required String key}) => localOptions[key] ?? '';
@@ -60,7 +60,7 @@ void main() {
 
   setUp(() {
     isTest = true;
-    platformFFI.ffiBind = _FakeRustdeskImpl();
+    platformFFI.ffiBind = _FakeRemoteBridge();
   });
 
   group('Batch 41 Recording and Auth UI Tests', () {

@@ -334,7 +334,7 @@ class MainFlutterWindow: NSWindow {
         self.contentViewController = flutterViewController
         self.setFrame(windowFrame, display: true)
         // register self method handler
-        let registrar = flutterViewController.registrar(forPlugin: "RustDeskPlugin")
+        let registrar = flutterViewController.registrar(forPlugin: "CamelliaRemotePlugin")
         setMethodHandler(registrar: registrar)
 
         RegisterGeneratedPlugins(registry: flutterViewController)
@@ -342,7 +342,7 @@ class MainFlutterWindow: NSWindow {
         FlutterMultiWindowPlugin.setOnWindowCreatedCallback { controller in
             // Keep this in sync with GeneratedPluginRegistrant. The multi-window
             // plugin has already registered its child-window channel at this point.
-            self.setMethodHandler(registrar: controller.registrar(forPlugin: "RustDeskPlugin"))
+            self.setMethodHandler(registrar: controller.registrar(forPlugin: "CamelliaRemotePlugin"))
             DesktopDropPlugin.register(with: controller.registrar(forPlugin: "DesktopDropPlugin"))
             DeviceInfoPlusMacosPlugin.register(with: controller.registrar(forPlugin: "DeviceInfoPlusMacosPlugin"))
             FilePickerPlugin.register(with: controller.registrar(forPlugin: "FilePickerPlugin"))

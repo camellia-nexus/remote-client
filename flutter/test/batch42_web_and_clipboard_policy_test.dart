@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uuid/uuid.dart';
 
-class _FakeRustdeskImplForClipboard extends Fake implements RustdeskImpl {
+class _FakeRemoteBridgeForClipboard extends Fake implements RemoteBridge {
   final Map<String, bool> toggleOptions = {};
 
   @override
@@ -28,12 +28,12 @@ class _FakeRustdeskImplForClipboard extends Fake implements RustdeskImpl {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  late _FakeRustdeskImplForClipboard fakeBind;
+  late _FakeRemoteBridgeForClipboard fakeBind;
   final List<String> clipboardLog = [];
 
   setUp(() {
     isTest = true;
-    fakeBind = _FakeRustdeskImplForClipboard();
+    fakeBind = _FakeRemoteBridgeForClipboard();
     platformFFI.ffiBind = fakeBind;
     clipboardLog.clear();
 

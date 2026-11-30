@@ -259,7 +259,7 @@ class CamelliaTrayPanel extends StatelessWidget {
                     onTap: () async {
                       Navigator.of(context, rootNavigator: true).pop();
                       await gFFI.serverModel.closeAll();
-                      await rustDeskWinManager.closeAllSubWindows();
+                      await remoteWindowManager.closeAllSubWindows();
                     },
                   ),
                 _TrayActionRow(
@@ -275,7 +275,7 @@ class CamelliaTrayPanel extends StatelessWidget {
                         debugPrint('Error saving main window position: $e');
                       }
                     }
-                    await rustDeskWinManager.closeAllSubWindows();
+                    await remoteWindowManager.closeAllSubWindows();
                     await windowManager.setPreventClose(false);
                     await windowManager.close();
                     if (isMacOS) {

@@ -12,7 +12,7 @@ import 'package:camellia_remote_app/generated_bridge.dart';
 import 'package:camellia_remote_app/models/model.dart';
 import 'package:camellia_remote_app/models/platform_model.dart';
 
-class _FakeRustdeskImpl extends Fake implements RustdeskImpl {
+class _FakeRemoteBridge extends Fake implements RemoteBridge {
   final Map<String, String> localOptions = {};
   final Map<String, String> options = {};
   String langsJson = '[["en","English"],["zh-CN","简体中文"]]';
@@ -113,7 +113,7 @@ class _FakeRustdeskImpl extends Fake implements RustdeskImpl {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  late _FakeRustdeskImpl fakeBridge;
+  late _FakeRemoteBridge fakeBridge;
   late FFI globalFFI;
   late OverlayKeyState overlayState;
 
@@ -124,7 +124,7 @@ void main() {
         ) async {
           return false;
         });
-    fakeBridge = _FakeRustdeskImpl();
+    fakeBridge = _FakeRemoteBridge();
     platformFFI.ffiBind = fakeBridge;
     isTest = true;
     Get.reset();

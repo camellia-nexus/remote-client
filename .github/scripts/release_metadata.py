@@ -93,12 +93,27 @@ def load_metadata(root: Path) -> ReleaseMetadata:
             f"flutter/pubspec.yaml={flutter_version}"
         )
 
+    return metadata_for(manifest_version, build_number)
+
+
+def metadata_for(version: str, build_number: str | None = None) -> ReleaseMetadata:
+    match = SEMVER_RE.fullmatch(version)
+    if match is None:
+        raise MetadataError("version must be stable SemVer MAJOR.MINOR.PATCH")
     major, minor, patch = match.groups()
+    if build_number is None:
+        major_number, minor_number, patch_number = map(int, (major, minor, patch))
+        if major_number > 255 or minor_number > 255 or patch_number > 999:
+            raise MetadataError("Client version exceeds installer bounds (255.255.999)")
+        number = major_number * 1_000_000 + minor_number * 1_000 + patch_number
+        if number == 0:
+            raise MetadataError("Client release version must have a positive build number")
+        build_number = str(number)
     return ReleaseMetadata(
-        version=manifest_version,
-        app_version=f"{manifest_version}+{build_number}",
+        version=version,
+        app_version=f"{version}+{build_number}",
         build_number=build_number,
-        tag=f"v{manifest_version}",
+        tag=f"v{version}",
         major=major,
         minor=minor,
         patch=patch,
@@ -119,14 +134,20 @@ def main(argv: list[str] | None = None) -> int:
         default=Path(__file__).resolve().parents[2],
         help="repository root (defaults to the repository containing .github/)",
     )
-    parser.add_argument("--expect-tag", help="require this exact canonical v-prefixed tag")
+    parser.add_argument("--workflow", action="store_true", help="resolve the manual version or pushed tag")
     parser.add_argument("--github-output", action="store_true")
     args = parser.parse_args(argv)
 
     try:
         metadata = load_metadata(args.root)
-        if args.expect_tag is not None and args.expect_tag != metadata.tag:
-            raise MetadataError(f"expected tag {metadata.tag}, got {args.expect_tag}")
+        if args.workflow:
+            version = os.environ.get("RELEASE_VERSION", "")
+            if os.environ.get("GITHUB_EVENT_NAME") == "push":
+                tag = os.environ.get("GITHUB_REF_NAME", "")
+                if not tag.startswith("v"):
+                    raise MetadataError("release tag must start with v")
+                version = tag[1:]
+            metadata = metadata_for(version)
         if args.github_output:
             output_path = os.environ.get("GITHUB_OUTPUT")
             if not output_path:

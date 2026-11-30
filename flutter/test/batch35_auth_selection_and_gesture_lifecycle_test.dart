@@ -15,7 +15,7 @@ import 'package:camellia_remote_app/models/peer_model.dart';
 import 'package:camellia_remote_app/models/platform_model.dart';
 import 'package:camellia_remote_app/models/user_model.dart';
 
-class _FakeRustdeskImpl extends RustdeskImpl {
+class _FakeRemoteBridge extends RemoteBridge {
   final Map<String, String> localOptions = {};
   String savedGroupJson = '';
   int logoutCalls = 0;
@@ -128,11 +128,11 @@ class _FakeRustdeskImpl extends RustdeskImpl {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  late _FakeRustdeskImpl fakeBridge;
+  late _FakeRemoteBridge fakeBridge;
   late FFI globalFFI;
 
   setUp(() async {
-    fakeBridge = _FakeRustdeskImpl();
+    fakeBridge = _FakeRemoteBridge();
     platformFFI.ffiBind = fakeBridge;
     AuthGenerationTracker.resetForTesting();
     isTest = true;

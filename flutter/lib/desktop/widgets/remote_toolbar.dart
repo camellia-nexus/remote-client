@@ -1990,7 +1990,7 @@ class ScreenAdjustor {
   }
 
   _getScreenInfoDesktop() async {
-    final v = await rustDeskWinManager.call(
+    final v = await remoteWindowManager.call(
       WindowType.Main,
       kWindowGetWindowInfo,
       '',

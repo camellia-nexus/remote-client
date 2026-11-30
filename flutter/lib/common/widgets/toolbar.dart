@@ -736,7 +736,7 @@ List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
             final res = await loginDialog();
             if (res != true) return;
             if (isDesktop) {
-              rustDeskWinManager.call(
+              remoteWindowManager.call(
                 WindowType.Main,
                 kWindowRefreshCurrentUser,
                 "",
@@ -1518,7 +1518,7 @@ bool showVirtualDisplayMenu(FFI ffi) {
   if (!ffi.ffiModel.pi.isInstalled) {
     return false;
   }
-  if (ffi.ffiModel.pi.isRustDeskIdd || ffi.ffiModel.pi.isAmyuniIdd) {
+  if (ffi.ffiModel.pi.isCamelliaIdd || ffi.ffiModel.pi.isAmyuniIdd) {
     return true;
   }
   return false;
@@ -1534,8 +1534,8 @@ List<Widget> getVirtualDisplayMenuChildren(
   }
   final pi = ffi.ffiModel.pi;
   final privacyModeState = PrivacyModeState.find(id);
-  if (pi.isRustDeskIdd) {
-    final virtualDisplays = ffi.ffiModel.pi.RustDeskVirtualDisplays;
+  if (pi.isCamelliaIdd) {
+    final virtualDisplays = ffi.ffiModel.pi.CamelliaVirtualDisplays;
     final children = <Widget>[];
     for (var i = 0; i < kMaxVirtualDisplayCount; i++) {
       children.add(

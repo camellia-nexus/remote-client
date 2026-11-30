@@ -20,7 +20,7 @@ const APP_METADATA_CONFIG: &str = "meta.toml";
 const PACKAGE_SHA256_PREFIX: &str = "package_sha256 = \"";
 const APP_DIRECTORY: &str = "Camellia";
 const PORTABLE_DIRECTORY: &str = "Portable";
-const APPNAME_RUNTIME_ENV_KEY: &str = "RUSTDESK_APPNAME";
+const APPNAME_RUNTIME_ENV_KEY: &str = "CAMELLIA_REMOTE_APP_NAME";
 #[cfg(windows)]
 const SET_FOREGROUND_WINDOW_ENV_KEY: &str = "SET_FOREGROUND_WINDOW";
 

@@ -126,8 +126,8 @@ void main() {
   });
 
   group('Milestone 1: R2 Connection State Reset & Dead Window Pruning', () {
-    test('RustDeskMultiWindowManager prunes window ID from active and typed lists on unregister', () async {
-      final manager = RustDeskMultiWindowManager.instance;
+    test('RemoteWindowManager prunes window ID from active and typed lists on unregister', () async {
+      final manager = RemoteWindowManager.instance;
       const testWindowId = 8888;
 
       await manager.registerActiveWindow(testWindowId);

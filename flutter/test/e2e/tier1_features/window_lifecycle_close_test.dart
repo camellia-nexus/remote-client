@@ -245,7 +245,7 @@ void main() {
     testWidgets(
       '8. (F05) Sub-window cleanup routine executes without throwing unhandled exceptions',
       (tester) async {
-        expect(() async => await rustDeskWinManager.closeAllSubWindows(), returnsNormally);
+        expect(() async => await remoteWindowManager.closeAllSubWindows(), returnsNormally);
 
         await TestAppHarness.tearDown(tester);
       },

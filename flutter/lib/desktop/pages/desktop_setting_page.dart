@@ -1958,7 +1958,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
 
     final bool hasWhitelist = whitelistNotEmpty();
     final bool isWhitelistFixed = isOptionFixed(kOptionWhitelist);
-    final bool hasPin = bind.mainGetUnlockPin().isNotEmpty;
+    final bool hasPin = bind.mainGetCommonSync(key: 'has-unlock-pin') == 'true';
 
     return SettingsGroup(
       title: translate('Security'),
@@ -3482,8 +3482,10 @@ Widget _lock(bool locked, String label, Function() onUnlock) {
                       minHeight: 38,
                       icon: const Icon(Icons.lock_open_rounded, size: 17),
                       onPressed: () async {
-                        final unlockPin = bind.mainGetUnlockPin();
-                        if (unlockPin.isEmpty || isUnlockPinDisabled()) {
+                        final hasPin =
+                            bind.mainGetCommonSync(key: 'has-unlock-pin') ==
+                            'true';
+                        if (!hasPin || isUnlockPinDisabled()) {
                           final checked =
                               await callMainCheckSuperUserPermission();
                           if (checked) {

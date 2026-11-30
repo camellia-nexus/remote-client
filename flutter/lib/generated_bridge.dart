@@ -11,8 +11,8 @@ export 'generated_bridge/flutter_ffi.dart' hide translate;
 export 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show ExternalLibrary;
 
-class RustdeskImpl {
-  const RustdeskImpl();
+class RemoteBridge {
+  const RemoteBridge();
 
   Stream<String> startGlobalEventStream({required String appType}) =>
       ffi.startGlobalEventStream(appType: appType);
@@ -883,7 +883,6 @@ class RustdeskImpl {
       ffi.mainUpdateTemporaryPassword();
   Future<bool> mainCheckSuperUserPermission() =>
       ffi.mainCheckSuperUserPermission();
-  String mainGetUnlockPin() => ffi.mainGetUnlockPin();
   String mainSetUnlockPin({required String pin}) =>
       ffi.mainSetUnlockPin(pin: pin);
   Future<void> mainCheckMouseTime() => ffi.mainCheckMouseTime();

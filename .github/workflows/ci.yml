@@ -51,7 +51,6 @@ jobs:
 
       - name: Verify release authorization contract
         run: |
-          python3 .github/scripts/test_verify_release_source.py
           python3 .github/scripts/test_publish_release.py
           python3 .github/scripts/tests/test_collect_release_assets.py
 

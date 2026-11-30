@@ -879,7 +879,7 @@ mod tests {
 
     fn unique_acl_test_path(prefix: &str) -> PathBuf {
         std::env::temp_dir().join(format!(
-            "rustdesk_acl_{}_{}_{}",
+            "camellia_acl_{}_{}_{}",
             prefix,
             std::process::id(),
             camellia_remote_protocol::rand::random::<u32>()

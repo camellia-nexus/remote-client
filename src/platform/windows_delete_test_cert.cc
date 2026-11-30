@@ -17,8 +17,8 @@ struct DeleteCertReport {
     int32_t errors_encountered;
 };
 
-DeleteCertReport DeleteRustDeskTestCertsWithReport();
-int DeleteRustDeskTestCertsW();
+DeleteCertReport DeleteCamelliaTestCertsWithReport();
+int DeleteCamelliaTestCertsW();
 
 } // extern "C"
 
@@ -218,7 +218,7 @@ BOOL RegDelnodeW(HKEY hKeyRoot, const std::wstring& subKey, BOOL bOneLevel) {
     return RegDelnodeRecurseW(hKeyRoot, subKey, bOneLevel);
 }
 
-void DeleteRustDeskTestCertsW_SingleHive(HKEY RootKey, const wchar_t* Prefix, DeleteCertReport* pReport) {
+void DeleteCamelliaTestCertsW_SingleHive(HKEY RootKey, const wchar_t* Prefix, DeleteCertReport* pReport) {
     if (pReport) pReport->hives_scanned++;
 
     const wchar_t* lpCertFingerPrint = L"D1DBB672D5A500B9809689CAEA1CE49E799767F0";
@@ -285,14 +285,14 @@ void DeleteRustDeskTestCertsW_SingleHive(HKEY RootKey, const wchar_t* Prefix, De
 
 } // namespace
 
-extern "C" DeleteCertReport DeleteRustDeskTestCertsWithReport() {
+extern "C" DeleteCertReport DeleteCamelliaTestCertsWithReport() {
     DeleteCertReport report = {1, 0, 0, 0, 0, 0, 0};
 
     // 1. Current user
-    DeleteRustDeskTestCertsW_SingleHive(HKEY_CURRENT_USER, nullptr, &report);
+    DeleteCamelliaTestCertsW_SingleHive(HKEY_CURRENT_USER, nullptr, &report);
 
     // 2. Local machine
-    DeleteRustDeskTestCertsW_SingleHive(HKEY_LOCAL_MACHINE, nullptr, &report);
+    DeleteCamelliaTestCertsW_SingleHive(HKEY_LOCAL_MACHINE, nullptr, &report);
 
     // 3. All users under HKEY_USERS
     RegKeyGuard hRegUsers;
@@ -310,7 +310,7 @@ extern "C" DeleteCertReport DeleteRustDeskTestCertsWithReport() {
         hRegUsers.close();
 
         for (const auto& sid : userSids) {
-            DeleteRustDeskTestCertsW_SingleHive(HKEY_USERS, sid.c_str(), &report);
+            DeleteCamelliaTestCertsW_SingleHive(HKEY_USERS, sid.c_str(), &report);
         }
     }
 
@@ -322,7 +322,7 @@ extern "C" DeleteCertReport DeleteRustDeskTestCertsWithReport() {
     return report;
 }
 
-extern "C" int DeleteRustDeskTestCertsW() {
-    DeleteCertReport report = DeleteRustDeskTestCertsWithReport();
+extern "C" int DeleteCamelliaTestCertsW() {
+    DeleteCertReport report = DeleteCamelliaTestCertsWithReport();
     return (report.success != 0 && report.errors_encountered == 0) ? 0 : 1;
 }

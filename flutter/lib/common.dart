@@ -1358,12 +1358,12 @@ Future<void> windowOnTop(int? id) async {
     }
     await windowManager.show();
     await windowManager.focus();
-    await rustDeskWinManager.registerActiveWindow(kWindowMainId);
+    await remoteWindowManager.registerActiveWindow(kWindowMainId);
   } else {
     WindowController.fromWindowId(id)
       ..focus()
       ..show();
-    rustDeskWinManager.call(WindowType.Main, kWindowEventShow, {"id": id});
+    remoteWindowManager.call(WindowType.Main, kWindowEventShow, {"id": id});
   }
 }
 
@@ -2891,8 +2891,8 @@ String formatUserFriendlyError(String text) {
   if (text.contains('file_operation_failed')) {
     return translate('file_operation_failed');
   }
-  if (text.contains('upgrade_remote_rustdesk_client_to_')) {
-    return translate('upgrade_remote_rustdesk_client_to_{1.3.9}_tip');
+  if (text.contains('upgrade_remote_client_to_')) {
+    return translate('upgrade_remote_client_to_{1.3.9}_tip');
   }
   if (text.contains('Remote terminal not supported') ||
       text.contains('Remote terminal is not supported')) {
@@ -3754,7 +3754,7 @@ Future<bool> restoreWindowPosition(
   int? display,
 }) async {
   if (bind
-      .mainGetEnv(key: "DISABLE_RUSTDESK_RESTORE_WINDOW_POSITION")
+      .mainGetEnv(key: "CAMELLIA_REMOTE_DISABLE_RESTORE_WINDOW_POSITION")
       .isNotEmpty) {
     return false;
   }
@@ -4143,7 +4143,7 @@ Future<bool> handleUriLink({
     try {
       switch (type) {
         case UriLinkType.remoteDesktop:
-          await rustDeskWinManager.newRemoteDesktop(
+          await remoteWindowManager.newRemoteDesktop(
             id,
             password: password,
             switchUuid: switchUuid,
@@ -4151,21 +4151,21 @@ Future<bool> handleUriLink({
           );
           return true;
         case UriLinkType.fileTransfer:
-          await rustDeskWinManager.newFileTransfer(
+          await remoteWindowManager.newFileTransfer(
             id,
             password: password,
             forceRelay: forceRelay,
           );
           return true;
         case UriLinkType.viewCamera:
-          await rustDeskWinManager.newViewCamera(
+          await remoteWindowManager.newViewCamera(
             id,
             password: password,
             forceRelay: forceRelay,
           );
           return true;
         case UriLinkType.portForward:
-          await rustDeskWinManager.newPortForward(
+          await remoteWindowManager.newPortForward(
             id,
             false,
             password: password,
@@ -4173,7 +4173,7 @@ Future<bool> handleUriLink({
           );
           return true;
         case UriLinkType.rdp:
-          await rustDeskWinManager.newPortForward(
+          await remoteWindowManager.newPortForward(
             id,
             true,
             password: password,
@@ -4181,7 +4181,7 @@ Future<bool> handleUriLink({
           );
           return true;
         case UriLinkType.terminal:
-          await rustDeskWinManager.newTerminal(
+          await remoteWindowManager.newTerminal(
             id,
             password: password,
             forceRelay: forceRelay,
@@ -4343,7 +4343,7 @@ connectMainDesktop(
   bool isTerminalRunAsAdmin = false,
 }) async {
   if (isFileTransfer) {
-    await rustDeskWinManager.newFileTransfer(
+    await remoteWindowManager.newFileTransfer(
       id,
       password: password,
       isSharedPassword: isSharedPassword,
@@ -4351,7 +4351,7 @@ connectMainDesktop(
       forceRelay: forceRelay,
     );
   } else if (isViewCamera) {
-    await rustDeskWinManager.newViewCamera(
+    await remoteWindowManager.newViewCamera(
       id,
       password: password,
       isSharedPassword: isSharedPassword,
@@ -4359,7 +4359,7 @@ connectMainDesktop(
       forceRelay: forceRelay,
     );
   } else if (isTcpTunneling || isRDP) {
-    await rustDeskWinManager.newPortForward(
+    await remoteWindowManager.newPortForward(
       id,
       isRDP,
       password: password,
@@ -4368,7 +4368,7 @@ connectMainDesktop(
       forceRelay: forceRelay,
     );
   } else if (isTerminal) {
-    await rustDeskWinManager.newTerminal(
+    await remoteWindowManager.newTerminal(
       id,
       password: password,
       isSharedPassword: isSharedPassword,
@@ -4377,7 +4377,7 @@ connectMainDesktop(
       isTerminalRunAsAdmin: isTerminalRunAsAdmin,
     );
   } else {
-    await rustDeskWinManager.newRemoteDesktop(
+    await remoteWindowManager.newRemoteDesktop(
       id,
       password: password,
       isSharedPassword: isSharedPassword,
@@ -4444,7 +4444,7 @@ connect(
           isTerminalRunAsAdmin: isTerminalRunAsAdmin,
         );
       } else {
-        await rustDeskWinManager.call(WindowType.Main, kWindowConnect, {
+        await remoteWindowManager.call(WindowType.Main, kWindowConnect, {
           'id': id,
           'isFileTransfer': isFileTransfer,
           'isViewCamera': isViewCamera,
@@ -4659,18 +4659,18 @@ bool isRunningInPortableMode() {
 /// Window status callback
 Future<void> onActiveWindowChanged() async {
   print(
-    "[MultiWindowHandler] active window changed: ${rustDeskWinManager.getActiveWindows()}",
+    "[MultiWindowHandler] active window changed: ${remoteWindowManager.getActiveWindows()}",
   );
-  if (rustDeskWinManager.getActiveWindows().isEmpty) {
+  if (remoteWindowManager.getActiveWindows().isEmpty) {
     // close all sub windows
     try {
       if (isLinux) {
         await Future.wait([
           saveWindowPosition(WindowType.Main),
-          rustDeskWinManager.closeAllSubWindows(),
+          remoteWindowManager.closeAllSubWindows(),
         ]);
       } else {
-        await rustDeskWinManager.closeAllSubWindows();
+        await remoteWindowManager.closeAllSubWindows();
       }
     } catch (err) {
       debugPrintStack(label: "$err");
@@ -5257,7 +5257,7 @@ Future<List<Rect>> getScreenListWayland() async {
       screenRectList.add(rect);
     }
   } else {
-    final screenList = await rustDeskWinManager.call(
+    final screenList = await remoteWindowManager.call(
       WindowType.Main,
       kWindowGetScreenList,
       '',

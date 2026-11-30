@@ -17,7 +17,7 @@ import 'package:camellia_remote_app/models/model.dart';
 import 'package:camellia_remote_app/models/platform_model.dart';
 import 'package:camellia_remote_app/utils/event_loop.dart';
 
-class _FakeRustdeskImpl extends RustdeskImpl {
+class _FakeRemoteBridge extends RemoteBridge {
   final Map<String, String> localOptions = {};
   int confirmOverrideCallCount = 0;
   int registerPixelbufferCallCount = 0;
@@ -169,7 +169,7 @@ class _TestEventLoop extends BaseEventLoop<String, String> {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  platformFFI.ffiBind = _FakeRustdeskImpl();
+  platformFFI.ffiBind = _FakeRemoteBridge();
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(MethodChannel('texture_rgba_renderer'), (
         call,
@@ -492,7 +492,7 @@ void main() {
       () async {
         final sessionFFI = FFI(Uuid().v4obj(), isGlobal: false);
         final fileModel = sessionFFI.fileModel;
-        final fakeBind = platformFFI.ffiBind as _FakeRustdeskImpl;
+        final fakeBind = platformFFI.ffiBind as _FakeRemoteBridge;
         final initialCallCount = fakeBind.confirmOverrideCallCount;
 
         // When closed, overrideFileConfirm aborts before and after any dialog logic
@@ -514,7 +514,7 @@ void main() {
       () async {
         final sessionFFI = FFI(Uuid().v4obj(), isGlobal: false);
         final texture = PixelbufferTexture();
-        final fakeBind = platformFFI.ffiBind as _FakeRustdeskImpl;
+        final fakeBind = platformFFI.ffiBind as _FakeRemoteBridge;
         final initialRegistrations = fakeBind.registerPixelbufferCallCount;
 
         // Simulate a concurrent teardown during creation:
@@ -670,7 +670,7 @@ void main() {
 
     test('Login request cancellation prevents token persistence', () async {
       final requestGen = AuthGenerationTracker.nextGen();
-      final fakeBind = platformFFI.ffiBind as _FakeRustdeskImpl;
+      final fakeBind = platformFFI.ffiBind as _FakeRemoteBridge;
       fakeBind.localOptions.remove('access_token');
 
       // User cancels dialog before HTTP response completes
@@ -697,7 +697,7 @@ void main() {
     test(
       'Generational fencing prevents out-of-order response overwriting newer credentials',
       () async {
-        final fakeBind = platformFFI.ffiBind as _FakeRustdeskImpl;
+        final fakeBind = platformFFI.ffiBind as _FakeRemoteBridge;
 
         // User initiates first login attempt (e.g. slow network)
         final gen1 = AuthGenerationTracker.nextGen();
@@ -744,7 +744,7 @@ void main() {
     test(
       'Verification code dialog cancellation prevents late 2FA token persistence',
       () async {
-        final fakeBind = platformFFI.ffiBind as _FakeRustdeskImpl;
+        final fakeBind = platformFFI.ffiBind as _FakeRemoteBridge;
         fakeBind.localOptions['access_token'] = 'initial_token';
 
         final verifyGen = AuthGenerationTracker.nextGen();

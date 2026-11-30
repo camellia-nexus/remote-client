@@ -9,7 +9,7 @@ import 'package:camellia_remote_app/common.dart';
 import 'package:camellia_remote_app/models/ab_model.dart';
 import 'package:camellia_remote_app/ui/camellia_design.dart';
 import 'package:camellia_remote_app/models/platform_model.dart';
-import 'fake_rustdesk_bridge.dart';
+import 'fake_remote_bridge.dart';
 import 'mock_window_controller.dart';
 import 'test_data_fixtures.dart';
 
@@ -17,7 +17,7 @@ import 'test_data_fixtures.dart';
 class TestAppHarness {
   TestAppHarness._();
 
-  static late FakeRustdeskBridge fakeBridge;
+  static late FakeRemoteBridge fakeBridge;
   static late MockWindowController windowController;
   static final ValueNotifier<ThemeMode> themeModeNotifier =
       ValueNotifier<ThemeMode>(ThemeMode.light);
@@ -42,7 +42,7 @@ class TestAppHarness {
     Get.put<RxBool>(false.obs, tag: 'stop-service');
 
     // 3. Mock Rust FFI Bridge with in-memory storage
-    fakeBridge = FakeRustdeskBridge(
+    fakeBridge = FakeRemoteBridge(
       serverId: initialServerId,
       password: initialPassword,
       fingerprint: initialFingerprint,

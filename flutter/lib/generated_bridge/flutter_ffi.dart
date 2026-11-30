@@ -1426,9 +1426,6 @@ Future<void> mainUpdateTemporaryPassword() =>
 Future<bool> mainCheckSuperUserPermission() =>
     RustLib.instance.api.crateFlutterFfiMainCheckSuperUserPermission();
 
-String mainGetUnlockPin() =>
-    RustLib.instance.api.crateFlutterFfiMainGetUnlockPin();
-
 String mainSetUnlockPin({required String pin}) =>
     RustLib.instance.api.crateFlutterFfiMainSetUnlockPin(pin: pin);
 

@@ -50,7 +50,7 @@ static mut LATEST_SEED: i32 = 0;
 #[inline]
 fn get_update_temp_dir() -> PathBuf {
     let euid = unsafe { camellia_remote_protocol::libc::geteuid() };
-    Path::new("/tmp").join(format!(".rustdeskupdate-{}", euid))
+    Path::new("/tmp").join(format!(".camellia-remote-update-{}", euid))
 }
 
 #[inline]
@@ -317,11 +317,8 @@ fn update_daemon_agent(
 fn correct_app_name(s: &str) -> String {
     let mut s = s.to_owned();
     if let Some(bundleid) = get_bundle_id() {
-        s = s.replace("com.carriez.rustdesk", &bundleid);
         s = s.replace("com.camellia.remote", &bundleid);
     }
-    s = s.replace("rustdesk", "camellia-remote");
-    s = s.replace("RustDesk", "Camellia Remote");
     s
 }
 

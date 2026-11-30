@@ -5,7 +5,7 @@ import 'package:camellia_remote_app/common.dart';
 import 'package:camellia_remote_app/models/platform_model.dart';
 import 'package:camellia_remote_app/ui/camellia_design.dart';
 import '../harness/test_app_harness.dart';
-import '../harness/fake_rustdesk_bridge.dart';
+import '../harness/fake_remote_bridge.dart';
 
 /// Standard WCAG 2.1 Relative Luminance calculation.
 double _relativeLuminance(Color color) {
@@ -35,7 +35,7 @@ double _contrastRatio(Color c1, Color c2) {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-class _ThrowingRustdeskBridge extends FakeRustdeskBridge {
+class _ThrowingRemoteBridge extends FakeRemoteBridge {
   @override
   String mainGetLocalOption({required String key}) {
     throw Exception('simulated bridge failure');
@@ -454,7 +454,7 @@ void main() {
         MyTheme.themeNotifier.value = CamelliaThemePreference.light;
         final originalBind = platformFFI.ffiBind;
         try {
-          platformFFI.ffiBind = _ThrowingRustdeskBridge();
+          platformFFI.ffiBind = _ThrowingRemoteBridge();
 
           expect(MyTheme.getThemeModePreference(), equals(ThemeMode.light));
 

@@ -256,7 +256,7 @@ def build_portable(output: Path, target: str | None) -> None:
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "-f", "--folder", default="./rustdesk", help="folder to compress"
+        "-f", "--folder", default="./camellia-remote", help="folder to compress"
     )
     parser.add_argument(
         "-o",

@@ -53,17 +53,17 @@ void main() {
       expect(result, equals('pong'));
     });
 
-    test('RustDeskMultiWindowManager.getOtherRemoteWindowCoordsFromMain recovers gracefully on timeout or error', () async {
+    test('RemoteWindowManager.getOtherRemoteWindowCoordsFromMain recovers gracefully on timeout or error', () async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(eventChannel, (MethodCall call) async {
         throw PlatformException(code: 'rpc_error', message: 'Target window closed');
       });
 
-      final coords = await rustDeskWinManager.getOtherRemoteWindowCoordsFromMain();
+      final coords = await remoteWindowManager.getOtherRemoteWindowCoordsFromMain();
       expect(coords, isEmpty);
     });
 
-    test('RustDeskMultiWindowManager.getOtherRemoteWindowCoordsFromMain successfully parses coords payload', () async {
+    test('RemoteWindowManager.getOtherRemoteWindowCoordsFromMain successfully parses coords payload', () async {
       final canvas = CanvasCoords();
       canvas.x = 10.0;
       canvas.y = 20.0;
@@ -87,7 +87,7 @@ void main() {
         return payload;
       });
 
-      final coords = await rustDeskWinManager.getOtherRemoteWindowCoordsFromMain();
+      final coords = await remoteWindowManager.getOtherRemoteWindowCoordsFromMain();
       expect(coords.length, equals(1));
       expect(coords.first.windowRect.left, equals(100.0));
       expect(coords.first.windowRect.top, equals(100.0));

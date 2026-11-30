@@ -14,7 +14,7 @@ import 'package:camellia_remote_app/generated_bridge.dart';
 import 'package:camellia_remote_app/models/model.dart';
 import 'package:camellia_remote_app/models/platform_model.dart';
 
-class _FakeRustdeskImpl extends Fake implements RustdeskImpl {
+class _FakeRemoteBridge extends Fake implements RemoteBridge {
   final Map<String, String> localOptions = {};
   Completer<String>? testServerCompleter;
   int mainSetSocksCallCount = 0;
@@ -206,7 +206,7 @@ void main() {
   });
 
   group('Milestone 1 Feature 4 & 5: Dialog Constraints & SOCKS5 Proxy', () {
-    late _FakeRustdeskImpl fakeBridge;
+    late _FakeRemoteBridge fakeBridge;
     late FFI globalFFI;
     late OverlayKeyState overlayState;
 
@@ -216,7 +216,7 @@ void main() {
               (MethodCall methodCall) async {
         return false;
       });
-      fakeBridge = _FakeRustdeskImpl();
+      fakeBridge = _FakeRemoteBridge();
       platformFFI.ffiBind = fakeBridge;
       isTest = true;
       Get.reset();

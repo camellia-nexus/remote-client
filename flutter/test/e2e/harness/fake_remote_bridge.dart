@@ -5,9 +5,9 @@ import 'package:uuid/uuid.dart';
 import 'package:camellia_remote_app/generated_bridge.dart';
 import 'package:camellia_remote_app/common.dart';
 
-/// Pure in-memory [RustdeskImpl] mock for deterministic desktop E2E testing.
-class FakeRustdeskBridge extends RustdeskImpl {
-  FakeRustdeskBridge({
+/// Pure in-memory [RemoteBridge] mock for deterministic desktop E2E testing.
+class FakeRemoteBridge extends RemoteBridge {
+  FakeRemoteBridge({
     this.serverId = '888 999 111',
     this.password = 'TestPassword123',
     this.fingerprint = 'SHA256:abcd1234ef567890',
@@ -362,9 +362,6 @@ class FakeRustdeskBridge extends RustdeskImpl {
   // --- Pin & Security ---
 
   @override
-  String mainGetUnlockPin() => unlockPin;
-
-  @override
   String mainSetUnlockPin({required String pin}) {
     unlockPin = pin;
     return '';
@@ -453,7 +450,8 @@ class FakeRustdeskBridge extends RustdeskImpl {
   Future<String> mainGetCommon({required String key}) async => '';
 
   @override
-  String mainGetCommonSync({required String key}) => '';
+  String mainGetCommonSync({required String key}) =>
+      key == 'has-unlock-pin' ? unlockPin.isNotEmpty.toString() : '';
 
   @override
   Future<bool> mainSetPermanentPasswordWithResult({
@@ -463,7 +461,7 @@ class FakeRustdeskBridge extends RustdeskImpl {
   @override
   dynamic noSuchMethod(Invocation invocation) {
     debugPrint(
-      'FakeRustdeskBridge.noSuchMethod fallback: ${invocation.memberName}',
+      'FakeRemoteBridge.noSuchMethod fallback: ${invocation.memberName}',
     );
     try {
       return super.noSuchMethod(invocation);

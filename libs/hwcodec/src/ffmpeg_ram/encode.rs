@@ -72,7 +72,7 @@ impl Encoder {
             offset.resize(AV_NUM_DATA_POINTERS as _, 0);
             let mut length = Vec::<i32>::new();
             length.resize(1, 0);
-            let gpu = std::env::var("RUSTDESK_HWCODEC_NVENC_GPU")
+            let gpu = std::env::var("CAMELLIA_REMOTE_HWCODEC_NVENC_GPU")
                 .unwrap_or("-1".to_owned())
                 .parse()
                 .unwrap_or(-1);

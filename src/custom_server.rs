@@ -115,10 +115,10 @@ mod test {
 
     #[test]
     fn test_filename_license_string() {
-        assert!(get_custom_server_from_string("rustdesk.exe").is_err());
-        assert!(get_custom_server_from_string("rustdesk").is_err());
+        assert!(get_custom_server_from_string("camellia-remote.exe").is_err());
+        assert!(get_custom_server_from_string("camellia-remote").is_err());
         assert_eq!(
-            get_custom_server_from_string("rustdesk-host=server.example.net.exe").unwrap(),
+            get_custom_server_from_string("camellia-remote-host=server.example.net.exe").unwrap(),
             CustomServer {
                 host: "server.example.net".to_owned(),
                 key: "".to_owned(),
@@ -127,7 +127,7 @@ mod test {
             }
         );
         assert_eq!(
-            get_custom_server_from_string("rustdesk-host=server.example.net,.exe").unwrap(),
+            get_custom_server_from_string("camellia-remote-host=server.example.net,.exe").unwrap(),
             CustomServer {
                 host: "server.example.net".to_owned(),
                 key: "".to_owned(),
@@ -138,7 +138,7 @@ mod test {
         // key in these tests is "foobar.,2" base64 encoded
         assert_eq!(
             get_custom_server_from_string(
-                "rustdesk-host=server.example.net,api=abc,key=Zm9vYmFyLiwyCg==.exe"
+                "camellia-remote-host=server.example.net,api=abc,key=Zm9vYmFyLiwyCg==.exe"
             )
             .unwrap(),
             CustomServer {
@@ -150,7 +150,7 @@ mod test {
         );
         assert_eq!(
             get_custom_server_from_string(
-                "rustdesk-host=server.example.net,key=Zm9vYmFyLiwyCg==,.exe"
+                "camellia-remote-host=server.example.net,key=Zm9vYmFyLiwyCg==,.exe"
             )
             .unwrap(),
             CustomServer {
@@ -162,7 +162,7 @@ mod test {
         );
         assert_eq!(
             get_custom_server_from_string(
-                "rustdesk-host=server.example.net,key=Zm9vYmFyLiwyCg==,relay=server.example.net.exe"
+                "camellia-remote-host=server.example.net,key=Zm9vYmFyLiwyCg==,relay=server.example.net.exe"
             )
             .unwrap(),
             CustomServer {
@@ -174,7 +174,7 @@ mod test {
         );
         assert_eq!(
             get_custom_server_from_string(
-                "rustdesk-Host=server.example.net,Key=Zm9vYmFyLiwyCg==,RELAY=server.example.net.exe"
+                "camellia-remote-Host=server.example.net,Key=Zm9vYmFyLiwyCg==,RELAY=server.example.net.exe"
             )
             .unwrap(),
             CustomServer {
@@ -191,31 +191,31 @@ mod test {
             relay: "".to_owned(),
         };
         assert_eq!(
-            get_custom_server_from_string("rustdesk-licensed-Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh.exe")
+            get_custom_server_from_string("camellia-remote-licensed-Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh.exe")
                 .unwrap(), lic);
         assert_eq!(
-            get_custom_server_from_string("rustdesk-licensed-Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh(1).exe")
+            get_custom_server_from_string("camellia-remote-licensed-Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh(1).exe")
                 .unwrap(), lic);
         assert_eq!(
-            get_custom_server_from_string("rustdesk--Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh(1).exe")
+            get_custom_server_from_string("camellia-remote--Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh(1).exe")
                 .unwrap(), lic);
         assert_eq!(
-            get_custom_server_from_string("rustdesk-licensed-Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh (1).exe")
+            get_custom_server_from_string("camellia-remote-licensed-Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh (1).exe")
                 .unwrap(), lic);
         assert_eq!(
-            get_custom_server_from_string("rustdesk-licensed-Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh (1) (2).exe")
+            get_custom_server_from_string("camellia-remote-licensed-Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh (1) (2).exe")
                 .unwrap(), lic);
         assert_eq!(
-            get_custom_server_from_string("rustdesk-licensed-Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh--abc.exe")
+            get_custom_server_from_string("camellia-remote-licensed-Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh--abc.exe")
                 .unwrap(), lic);
         assert_eq!(
-            get_custom_server_from_string("rustdesk-licensed--Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh--.exe")
+            get_custom_server_from_string("camellia-remote-licensed--Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh--.exe")
                 .unwrap(), lic);
         assert_eq!(
-            get_custom_server_from_string("rustdesk-licensed---Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh--.exe")
+            get_custom_server_from_string("camellia-remote-licensed---Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh--.exe")
                 .unwrap(), lic);
         assert_eq!(
-            get_custom_server_from_string("rustdesk-licensed--Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh--.exe")
+            get_custom_server_from_string("camellia-remote-licensed--Ao5FGblJXpgmGchNaMuEjLx4SMnS3cvhGp900VsFHZVBVdIlncwpHS4V0bOZ0dtVldrpVO4JHdCp0YV5WdzUGZzdnYRVDLZnXZrNKh--.exe")
                 .unwrap(), lic);
     }
 }

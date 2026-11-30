@@ -951,7 +951,7 @@ class FfiModel with ChangeNotifier {
       case kUrlActionClose:
         debugPrint("closing all instances");
         Future.microtask(() async {
-          await rustDeskWinManager.closeAllSubWindows();
+          await remoteWindowManager.closeAllSubWindows();
           windowManager.close();
         });
         break;
@@ -2158,7 +2158,7 @@ class FfiModel with ChangeNotifier {
     }
 
     if (updateData.isEmpty) {
-      _pi.platformAdditions.remove(kPlatformAdditionsRustDeskVirtualDisplays);
+      _pi.platformAdditions.remove(kPlatformAdditionsCamelliaVirtualDisplays);
       _pi.platformAdditions.remove(kPlatformAdditionsAmyuniVirtualDisplays);
     } else {
       try {
@@ -2174,10 +2174,10 @@ class FfiModel with ChangeNotifier {
           _pi.platformAdditions[key] = updateJson[key];
         }
         if (!updateJson.containsKey(
-          kPlatformAdditionsRustDeskVirtualDisplays,
+          kPlatformAdditionsCamelliaVirtualDisplays,
         )) {
           _pi.platformAdditions.remove(
-            kPlatformAdditionsRustDeskVirtualDisplays,
+            kPlatformAdditionsCamelliaVirtualDisplays,
           );
         }
         if (!updateJson.containsKey(kPlatformAdditionsAmyuniVirtualDisplays)) {
@@ -3200,7 +3200,7 @@ class CanvasModel with ChangeNotifier {
 
       var bumpMouseSucceeded =
           _bumpMouseIsWorking &&
-          (await rustDeskWinManager.call(WindowType.Main, kWindowBumpMouse, {
+          (await remoteWindowManager.call(WindowType.Main, kWindowBumpMouse, {
             "dx": bumpAmount.x.round(),
             "dy": bumpAmount.y.round(),
           })).result;
@@ -5030,8 +5030,8 @@ class PeerInfo with ChangeNotifier {
   bool get isInstalled =>
       platform != kPeerPlatformWindows ||
       platformAdditions[kPlatformAdditionsIsInstalled] == true;
-  List<int> get RustDeskVirtualDisplays => List<int>.from(
-    platformAdditions[kPlatformAdditionsRustDeskVirtualDisplays] ?? [],
+  List<int> get CamelliaVirtualDisplays => List<int>.from(
+    platformAdditions[kPlatformAdditionsCamelliaVirtualDisplays] ?? [],
   );
   int get amyuniVirtualDisplayCount =>
       platformAdditions[kPlatformAdditionsAmyuniVirtualDisplays] ?? 0;
@@ -5042,7 +5042,7 @@ class PeerInfo with ChangeNotifier {
 
   bool get cursorEmbedded => tryGetDisplay()?.cursorEmbedded ?? false;
 
-  bool get isRustDeskIdd =>
+  bool get isCamelliaIdd =>
       platformAdditions[kPlatformAdditionsIddImpl] == 'camellia_idd';
   bool get isAmyuniIdd =>
       platformAdditions[kPlatformAdditionsIddImpl] == 'amyuni_idd';

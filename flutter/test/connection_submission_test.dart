@@ -6,10 +6,10 @@ import 'package:camellia_remote_app/consts.dart';
 import 'package:camellia_remote_app/desktop/pages/connection_page.dart';
 import 'package:camellia_remote_app/models/platform_model.dart';
 
-import 'e2e/harness/fake_rustdesk_bridge.dart';
+import 'e2e/harness/fake_remote_bridge.dart';
 import 'e2e/harness/test_app_harness.dart';
 
-class _FailingPermissionBridge extends FakeRustdeskBridge {
+class _FailingPermissionBridge extends FakeRemoteBridge {
   final pending = Completer<void>();
   int permissionWrites = 0;
 

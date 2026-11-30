@@ -46,7 +46,6 @@ if __name__ == "__main__":
         {
             "version": os.environ["VERSION"],
             "source_commit": os.environ["GITHUB_SHA"],
-            "ci_run_id": os.environ.get("CI_RUN_ID") or None,
             "release_run_id": os.environ.get("GITHUB_RUN_ID"),
         },
     )

@@ -7,7 +7,7 @@ import 'package:camellia_remote_app/generated_bridge.dart';
 import 'package:camellia_remote_app/models/model.dart';
 import 'package:camellia_remote_app/models/platform_model.dart';
 
-class _FakeRustdeskImpl extends RustdeskImpl {
+class _FakeRemoteBridge extends RemoteBridge {
   @override
   String mainGetLocalOption({required String key}) => '';
   @override
@@ -39,7 +39,7 @@ class _FakeRustdeskImpl extends RustdeskImpl {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  platformFFI.ffiBind = _FakeRustdeskImpl();
+  platformFFI.ffiBind = _FakeRemoteBridge();
 
   group('Batch 31: SharedState Generation Fencing and Safe Disposal (STATE-005)', () {
     const testId = 'peer_test_session_123';

@@ -10,7 +10,7 @@ import 'package:camellia_remote_app/main.dart';
 import 'package:camellia_remote_app/models/platform_model.dart';
 import 'package:camellia_remote_app/models/relative_mouse_model.dart';
 
-class _MockRustdeskImpl extends RustdeskImpl {
+class _MockRemoteBridge extends RemoteBridge {
   @override
   bool mainCurrentIsWayland() => false;
 
@@ -36,7 +36,7 @@ void main() {
     final List<Map<String, dynamic>> sentMessagesB = [];
 
     setUp(() {
-      platformFFI.ffiBind = _MockRustdeskImpl();
+      platformFFI.ffiBind = _MockRemoteBridge();
       nativeCalls.clear();
       sentMessagesA.clear();
       sentMessagesB.clear();

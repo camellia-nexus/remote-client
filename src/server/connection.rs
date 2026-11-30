@@ -421,8 +421,8 @@ pub struct Connection {
     server: super::ServerPtrWeak,
     hash: Hash,
     read_jobs: Vec<fs::TransferJob>,
-    timer: crate::RustDeskInterval,
-    file_timer: crate::RustDeskInterval,
+    timer: crate::ThrottledInterval,
+    file_timer: crate::ThrottledInterval,
     file_transfer: Option<(String, bool)>,
     view_camera: bool,
     lan_video_direct: bool,
@@ -690,8 +690,8 @@ impl Connection {
             server,
             hash,
             read_jobs: Vec::new(),
-            timer: crate::rustdesk_interval(time::interval(SEC30)),
-            file_timer: crate::rustdesk_interval(time::interval(SEC30)),
+            timer: crate::ThrottledInterval::new(time::interval(SEC30)),
+            file_timer: crate::ThrottledInterval::new(time::interval(SEC30)),
             file_transfer: None,
             view_camera: false,
             lan_video_direct,
@@ -836,7 +836,7 @@ impl Connection {
             conn.send_permission(Permission::PrivacyMode, false).await;
         }
         let mut test_delay_timer =
-            crate::rustdesk_interval(time::interval_at(Instant::now(), TEST_DELAY_TIMEOUT));
+            crate::ThrottledInterval::new(time::interval_at(Instant::now(), TEST_DELAY_TIMEOUT));
         let mut last_recv_time = Instant::now();
 
         conn.stream.set_send_timeout(
@@ -848,7 +848,8 @@ impl Connection {
         );
 
         // RES-009: handle_input OS thread deferred until business authentication succeeds (self.authorized = true)
-        let mut second_timer = crate::rustdesk_interval(time::interval(Duration::from_secs(1)));
+        let mut second_timer =
+            crate::ThrottledInterval::new(time::interval(Duration::from_secs(1)));
 
         #[cfg(feature = "unix-file-copy-paste")]
         let rx_clip_holder;
@@ -1223,7 +1224,7 @@ impl Connection {
                             }
                         }
                     } else {
-                        conn.file_timer = crate::rustdesk_interval(time::interval_at(Instant::now() + SEC30, SEC30));
+                        conn.file_timer = crate::ThrottledInterval::new(time::interval_at(Instant::now() + SEC30, SEC30));
                     }
                 }
                 Ok(conns) = hbbs_rx.recv() => {
@@ -6108,7 +6109,7 @@ impl Connection {
             if let Some((name, original)) = display_entry {
                 #[cfg(windows)]
                 if let Some(_ok) =
-                    virtual_display_manager::rustdesk_idd::change_resolution_if_is_virtual_display(
+                    virtual_display_manager::camellia_idd::change_resolution_if_is_virtual_display(
                         &name,
                         r.width as _,
                         r.height as _,
@@ -6835,7 +6836,7 @@ impl Connection {
         job.conn_id = self.inner.id();
         self.read_jobs.push(job);
         self.send(fs::new_dir(job_id, path, files.clone())).await;
-        self.file_timer = crate::rustdesk_interval(time::interval(MILLI1));
+        self.file_timer = crate::ThrottledInterval::new(time::interval(MILLI1));
         let audit_files = if job_type == fs::JobType::Printer {
             vec![("Remote print".to_owned(), total_size)]
         } else {
@@ -7688,7 +7689,7 @@ impl Connection {
     #[cfg(all(target_os = "windows", feature = "flutter"))]
     async fn send_printer_request(&mut self, data: Vec<u8>) {
         // This path is only used to identify the printer job.
-        let path = format!("RustDesk://FsJob//Printer/{}", get_time());
+        let path = format!("CamelliaRemote://FsJob//Printer/{}", get_time());
 
         let msg = fs::new_send(0, fs::JobType::Printer, path.clone(), 1, false);
         self.send(msg).await;

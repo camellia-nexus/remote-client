@@ -1840,15 +1840,6 @@ pub fn verify_unlock_pin(candidate: &str) -> bool {
 
 #[cfg(feature = "flutter")]
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-#[deprecated(
-    note = "CRED-005: Plaintext unlock PIN is not retrievable; use has_unlock_pin or verify_unlock_pin"
-)]
-pub fn get_unlock_pin() -> String {
-    String::new()
-}
-
-#[cfg(feature = "flutter")]
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn get_trusted_devices() -> String {
     if let Ok(Some(v)) = get_config("trusted-devices") {
         v

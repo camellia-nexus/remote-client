@@ -5,7 +5,7 @@ import 'package:camellia_remote_app/consts.dart';
 import 'package:camellia_remote_app/generated_bridge.dart';
 import 'package:camellia_remote_app/models/platform_model.dart';
 
-class _MockRustdeskImpl extends RustdeskImpl {
+class _MockRemoteBridge extends RemoteBridge {
   final Map<String, String> _options = {};
   int startServiceCalls = 0;
   int stopServiceCalls = 0;
@@ -81,12 +81,12 @@ class _MockRustdeskImpl extends RustdeskImpl {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  late _MockRustdeskImpl mockBridge;
+  late _MockRemoteBridge mockBridge;
 
   setUp(() async {
     isTest = true;
     Get.reset();
-    mockBridge = _MockRustdeskImpl();
+    mockBridge = _MockRemoteBridge();
     platformFFI.ffiBind = mockBridge;
     await initGlobalFFI();
   });

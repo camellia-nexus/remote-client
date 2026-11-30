@@ -11,10 +11,7 @@
 #![deny(warnings)]
 
 use arboard::ClipboardData;
-use camellia_remote::clipboard::{
-    append_owner_marker, ClipboardSide, CAMELLIA_CLIPBOARD_OWNER_FORMAT,
-    RUSTDESK_CLIPBOARD_OWNER_FORMAT,
-};
+use camellia_remote::clipboard::{append_owner_marker, ClipboardSide, CAMELLIA_CLIPBOARD_OWNER_FORMAT};
 use camellia_remote::server::uinput::symmetric_round_half;
 use camellia_remote::server::video_service::{
     is_dxgi_access_lost, millis_since_last_scroll, notify_scrolled, DxgiRecoveryStateMachine,
@@ -36,11 +33,6 @@ fn test_clip001_owner_format_and_head_insertion() {
         CAMELLIA_CLIPBOARD_OWNER_FORMAT,
         "dyn.com.camellia.remote.owner"
     );
-    assert_eq!(
-        RUSTDESK_CLIPBOARD_OWNER_FORMAT,
-        "dyn.com.camellia.remote.owner"
-    );
-
     // 2. Verify append_owner_marker inserts the marker at index 0 (first element)
     let payload = vec![
         ClipboardData::Text("Hello world".to_string()),

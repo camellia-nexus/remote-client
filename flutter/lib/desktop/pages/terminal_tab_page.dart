@@ -348,7 +348,7 @@ class _TerminalTabPageState extends State<TerminalTabPage> {
 
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
 
-    rustDeskWinManager.setMethodHandler((call, fromWindowId) async {
+    remoteWindowManager.setMethodHandler((call, fromWindowId) async {
       debugPrint(
         "[Remote Terminal] call ${call.method} with args ${LogSanitizer.sanitize(call.arguments.toString())} from window $fromWindowId",
       );

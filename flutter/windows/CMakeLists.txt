@@ -101,10 +101,10 @@ if(PLUGIN_BUNDLED_LIBRARIES)
 endif()
 
 # flutter_rust_bridge
-set(RUSTDESK_LIB_BUILD_TYPE $<IF:$<CONFIG:Debug>,debug,release>)
-message(STATUS "camellia lib build type: ${RUSTDESK_LIB_BUILD_TYPE}")
-set(RUSTDESK_LIB "../../target/${RUSTDESK_LIB_BUILD_TYPE}/camellia_remote.dll")
-install(FILES "${RUSTDESK_LIB}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+set(CAMELLIA_REMOTE_LIB_BUILD_TYPE $<IF:$<CONFIG:Debug>,debug,release>)
+message(STATUS "camellia lib build type: ${CAMELLIA_REMOTE_LIB_BUILD_TYPE}")
+set(CAMELLIA_REMOTE_LIB "../../target/${CAMELLIA_REMOTE_LIB_BUILD_TYPE}/camellia_remote.dll")
+install(FILES "${CAMELLIA_REMOTE_LIB}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
 COMPONENT Runtime RENAME camellia_remote.dll)
 
 # Fully re-copy the assets directory on each build to avoid having stale files

@@ -11,10 +11,10 @@
 #include "flutter_window.h"
 #include "utils.h"
 
-typedef char** (*FUNC_RUSTDESK_CORE_MAIN)(int*);
-typedef void (*FUNC_RUSTDESK_FREE_ARGS)( char**, int);
-typedef int (*FUNC_RUSTDESK_GET_APP_NAME)(wchar_t*, int);
-typedef int (*FUNC_RUSTDESK_IS_DISABLE_INSTALLATION)();
+typedef char** (*FUNC_CAMELLIA_REMOTE_CORE_MAIN)(int*);
+typedef void (*FUNC_CAMELLIA_REMOTE_FREE_ARGS)( char**, int);
+typedef int (*FUNC_CAMELLIA_REMOTE_GET_APP_NAME)(wchar_t*, int);
+typedef int (*FUNC_CAMELLIA_REMOTE_IS_DISABLE_INSTALLATION)();
 /// Note: `--server`, `--service` are already handled in [core_main.rs].
 const std::vector<std::string> parameters_white_list = {"--install", "--cm"};
 
@@ -69,15 +69,15 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     std::cout << "Failed to load camellia_remote.dll." << std::endl;
     return EXIT_FAILURE;
   }
-  FUNC_RUSTDESK_CORE_MAIN camellia_remote_core_main =
-      (FUNC_RUSTDESK_CORE_MAIN)GetProcAddress(hInstance, "camellia_remote_core_main_args");
+  FUNC_CAMELLIA_REMOTE_CORE_MAIN camellia_remote_core_main =
+      (FUNC_CAMELLIA_REMOTE_CORE_MAIN)GetProcAddress(hInstance, "camellia_remote_core_main_args");
   if (!camellia_remote_core_main)
   {
     std::cout << "Failed to get camellia_remote_core_main." << std::endl;
     return EXIT_FAILURE;
   }
-  FUNC_RUSTDESK_FREE_ARGS free_c_args =
-      (FUNC_RUSTDESK_FREE_ARGS)GetProcAddress(hInstance, "free_c_args");
+  FUNC_CAMELLIA_REMOTE_FREE_ARGS free_c_args =
+      (FUNC_CAMELLIA_REMOTE_FREE_ARGS)GetProcAddress(hInstance, "free_c_args");
   if (!free_c_args)
   {
     std::cout << "Failed to get free_c_args." << std::endl;
@@ -105,10 +105,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     }
   }
   free_c_args(c_args, args_len);
-  FUNC_RUSTDESK_IS_DISABLE_INSTALLATION rustdesk_is_disable_installation =
-      (FUNC_RUSTDESK_IS_DISABLE_INSTALLATION)GetProcAddress(hInstance, "rustdesk_is_disable_installation");
+  FUNC_CAMELLIA_REMOTE_IS_DISABLE_INSTALLATION camellia_remote_is_installation_disabled =
+      (FUNC_CAMELLIA_REMOTE_IS_DISABLE_INSTALLATION)GetProcAddress(hInstance, "camellia_remote_is_installation_disabled");
   bool is_disable_installation =
-      rustdesk_is_disable_installation && rustdesk_is_disable_installation() != 0;
+      camellia_remote_is_installation_disabled && camellia_remote_is_installation_disabled() != 0;
   const auto installParam = std::string("--install");
   // Flutter reads the original process command line, not only rust_args, so
   // remove the `--install` injected by the portable wrapper here as well. This
@@ -123,10 +123,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   std::wstring app_name = L"Camellia Remote";
-  FUNC_RUSTDESK_GET_APP_NAME get_rustdesk_app_name = (FUNC_RUSTDESK_GET_APP_NAME)GetProcAddress(hInstance, "get_rustdesk_app_name");
-  if (get_rustdesk_app_name) {
+  FUNC_CAMELLIA_REMOTE_GET_APP_NAME camellia_remote_get_app_name = (FUNC_CAMELLIA_REMOTE_GET_APP_NAME)GetProcAddress(hInstance, "camellia_remote_get_app_name");
+  if (camellia_remote_get_app_name) {
     wchar_t app_name_buffer[512] = {0};
-    if (get_rustdesk_app_name(app_name_buffer, 512) == 0) {
+    if (camellia_remote_get_app_name(app_name_buffer, 512) == 0) {
       app_name = std::wstring(app_name_buffer);
     }
   }

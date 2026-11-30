@@ -6,7 +6,7 @@ import 'package:camellia_remote_app/models/ab_model.dart';
 import 'package:camellia_remote_app/models/peer_model.dart';
 import 'package:camellia_remote_app/models/platform_model.dart';
 
-class _FakeRustdeskImpl extends RustdeskImpl {
+class _FakeRemoteBridge extends RemoteBridge {
   final Map<String, String> localOptions = {};
   final Map<String, String> flutterOptions = {};
 
@@ -25,11 +25,11 @@ class _FakeRustdeskImpl extends RustdeskImpl {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  late _FakeRustdeskImpl fakeBridge;
+  late _FakeRemoteBridge fakeBridge;
 
   setUp(() {
     isTest = true;
-    fakeBridge = _FakeRustdeskImpl();
+    fakeBridge = _FakeRemoteBridge();
     platformFFI.ffiBind = fakeBridge;
   });
 

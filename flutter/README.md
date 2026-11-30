@@ -18,9 +18,6 @@ clipboard, file transfer, and session security.
 - Remote-session command surfaces remain visible, labeled, keyboard reachable,
   and at least 44 logical pixels high.
 
-The complete interaction and responsive contract is documented in
-`../docs/ui-design-system.md`.
-
 ## Local verification
 
 Format the Dart files changed by the branch from the repository root, then run

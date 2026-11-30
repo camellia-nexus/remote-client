@@ -208,7 +208,7 @@ pub extern "C" fn camellia_remote_core_main_args(args_len: *mut c_int) -> *mut *
 }
 
 #[no_mangle]
-pub extern "C" fn rustdesk_is_disable_installation() -> c_int {
+pub extern "C" fn camellia_remote_is_installation_disabled() -> c_int {
     camellia_remote_protocol::config::is_disable_installation() as c_int
 }
 
@@ -308,7 +308,7 @@ pub unsafe extern "C" fn free_c_args(ptr: *mut *mut c_char, len: c_int) {
 
 #[cfg(windows)]
 #[no_mangle]
-pub unsafe extern "C" fn get_rustdesk_app_name(buffer: *mut u16, length: i32) -> i32 {
+pub unsafe extern "C" fn camellia_remote_get_app_name(buffer: *mut u16, length: i32) -> i32 {
     let name = crate::platform::wide_string(&crate::get_app_name());
     if length > name.len() as i32 {
         std::ptr::copy_nonoverlapping(name.as_ptr(), buffer, name.len());

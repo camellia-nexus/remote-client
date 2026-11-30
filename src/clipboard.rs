@@ -18,7 +18,6 @@ pub const CLIPBOARD_INTERVAL: u64 = 333;
 
 // This format is used to store the flag in the clipboard.
 pub const CAMELLIA_CLIPBOARD_OWNER_FORMAT: &'static str = "dyn.com.camellia.remote.owner";
-pub const RUSTDESK_CLIPBOARD_OWNER_FORMAT: &'static str = CAMELLIA_CLIPBOARD_OWNER_FORMAT;
 
 // Add special format for Excel XML Spreadsheet
 const CLIPBOARD_FORMAT_EXCEL_XML_SPREADSHEET: &'static str = "XML Spreadsheet";
@@ -63,7 +62,6 @@ const SUPPORTED_FORMATS: &[ClipboardFormat] = &[
     ClipboardFormat::FileUrl,
     ClipboardFormat::Special(CLIPBOARD_FORMAT_EXCEL_XML_SPREADSHEET),
     ClipboardFormat::Special(CAMELLIA_CLIPBOARD_OWNER_FORMAT),
-    ClipboardFormat::Special("dyn.com.rustdesk.owner"),
 ];
 
 #[cfg(not(target_os = "android"))]
@@ -114,14 +112,14 @@ fn read_clipboard_message(
 }
 
 #[cfg(all(feature = "unix-file-copy-paste", target_os = "macos"))]
-pub fn is_file_url_set_by_rustdesk(url: &Vec<String>) -> bool {
+pub fn is_remote_clipboard_file_url(url: &Vec<String>) -> bool {
     if url.len() != 1 {
         return false;
     }
     url.iter()
         .next()
         .map(|s| {
-            for prefix in &["file:///tmp/.rustdesk_", "//tmp/.rustdesk_"] {
+            for prefix in &["file:///tmp/.camellia_remote_", "//tmp/.camellia_remote_"] {
                 if s.starts_with(prefix) {
                     return s[prefix.len()..].parse::<uuid::Uuid>().is_ok();
                 }
@@ -487,9 +485,7 @@ impl ClipboardContext {
         if !force {
             for c in data.iter() {
                 if let ClipboardData::Special((s, d)) = c {
-                    if (s == CAMELLIA_CLIPBOARD_OWNER_FORMAT || s == "dyn.com.rustdesk.owner")
-                        && side.is_owner(d)
-                    {
+                    if s == CAMELLIA_CLIPBOARD_OWNER_FORMAT && side.is_owner(d) {
                         return Ok(vec![]);
                     }
                 }
@@ -498,9 +494,7 @@ impl ClipboardContext {
         Ok(data
             .into_iter()
             .filter(|c| match c {
-                ClipboardData::Special((s, _)) => {
-                    s != CAMELLIA_CLIPBOARD_OWNER_FORMAT && s != "dyn.com.rustdesk.owner"
-                }
+                ClipboardData::Special((s, _)) => s != CAMELLIA_CLIPBOARD_OWNER_FORMAT,
                 // Skip synchronizing empty text to the remote clipboard
                 ClipboardData::Text(text) => !text.is_empty(),
                 _ => true,
@@ -518,7 +512,6 @@ impl ClipboardContext {
             &[
                 ClipboardFormat::FileUrl,
                 ClipboardFormat::Special(CAMELLIA_CLIPBOARD_OWNER_FORMAT),
-                ClipboardFormat::Special("dyn.com.rustdesk.owner"),
             ],
             side,
             force,
@@ -554,13 +547,13 @@ impl ClipboardContext {
     }
 
     #[cfg(all(feature = "unix-file-copy-paste", target_os = "macos"))]
-    fn get_file_urls_set_by_rustdesk(
+    fn get_remote_clipboard_file_urls(
         data: Vec<ClipboardData>,
         _side: ClipboardSide,
     ) -> Vec<String> {
         for item in data.into_iter() {
             if let ClipboardData::FileUrl(urls) = item {
-                if is_file_url_set_by_rustdesk(&urls) {
+                if is_remote_clipboard_file_url(&urls) {
                     return urls;
                 }
             }
@@ -569,7 +562,10 @@ impl ClipboardContext {
     }
 
     #[cfg(all(feature = "unix-file-copy-paste", target_os = "linux"))]
-    fn get_file_urls_set_by_rustdesk(data: Vec<ClipboardData>, side: ClipboardSide) -> Vec<String> {
+    fn get_remote_clipboard_file_urls(
+        data: Vec<ClipboardData>,
+        side: ClipboardSide,
+    ) -> Vec<String> {
         let exclude_path =
             clipboard::platform::unix::fuse::get_exclude_paths(side == ClipboardSide::Client);
         data.into_iter()
@@ -589,7 +585,7 @@ impl ClipboardContext {
     fn try_empty_clipboard_files(&mut self, side: ClipboardSide) {
         let _lock = ARBOARD_MTX.lock().unwrap();
         if let Ok(data) = self.get_formats(&[ClipboardFormat::FileUrl]) {
-            let urls = Self::get_file_urls_set_by_rustdesk(data, side);
+            let urls = Self::get_remote_clipboard_file_urls(data, side);
             if !urls.is_empty() {
                 // FIXME:
                 // The host-side clear file clipboard `let _ = self.inner.clear();`,

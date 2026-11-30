@@ -106,7 +106,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
     }
     tabController.onRemoved = (_, id) => onRemoveId(id);
     tabController.onTeardownTabs = _teardownTabs;
-    rustDeskWinManager.setMethodHandler(_remoteMethodHandler);
+    remoteWindowManager.setMethodHandler(_remoteMethodHandler);
   }
 
   @override

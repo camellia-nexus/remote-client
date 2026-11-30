@@ -1433,7 +1433,8 @@ async fn check_connect_status_(reconnect: bool, rx: mpsc::UnboundedReceiver<ipc:
 
     loop {
         if let Ok(mut c) = ipc::connect(1000, "").await {
-            let mut timer = crate::rustdesk_interval(time::interval(time::Duration::from_secs(1)));
+            let mut timer =
+                crate::ThrottledInterval::new(time::interval(time::Duration::from_secs(1)));
             loop {
                 tokio::select! {
                     res = c.next() => {
@@ -1792,14 +1793,6 @@ pub fn verify_unlock_pin(candidate: String) -> bool {
     return false;
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     return ipc::verify_unlock_pin(&candidate);
-}
-
-#[cfg(feature = "flutter")]
-#[deprecated(
-    note = "CRED-005: Plaintext unlock PIN is not retrievable; use has_unlock_pin or verify_unlock_pin"
-)]
-pub fn get_unlock_pin() -> String {
-    String::default()
 }
 
 #[cfg(feature = "flutter")]

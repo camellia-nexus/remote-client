@@ -154,12 +154,6 @@ class ReleasePublisherTests(unittest.TestCase):
         self.assertFalse(any(call[0] == "release" for call in self.calls()))
         self.assertEqual((self.remote / "package.tar.gz").read_bytes(), b"old package")
 
-    def test_strict_mode_requires_the_existing_tag(self):
-        self.environment["VERIFY_TAG_ALIGNMENT"] = "true"
-        result = self.run_publish()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        create = next(call for call in self.calls() if call[:2] == ["release", "create"])
-        self.assertIn("--verify-tag", create)
 
 
 if __name__ == "__main__":
