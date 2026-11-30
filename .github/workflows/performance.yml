@@ -40,6 +40,7 @@ jobs:
           path: candidate
           persist-credentials: false
           ref: ${{ github.sha }}
+          token: ${{ secrets.CAMELLIA_SOURCE_READ_TOKEN || github.token }}
           submodules: recursive
 
       - name: Resolve immutable A/B inputs
@@ -93,6 +94,7 @@ jobs:
           path: control
           persist-credentials: false
           ref: ${{ steps.inputs.outputs.control }}
+          token: ${{ secrets.CAMELLIA_SOURCE_READ_TOKEN || github.token }}
           submodules: recursive
 
       - name: Install exact Rust toolchain

@@ -114,6 +114,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          token: ${{ secrets.CAMELLIA_SOURCE_READ_TOKEN || github.token }}
           submodules: recursive
 
       - name: Install Rust toolchain
@@ -194,6 +195,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          token: ${{ secrets.CAMELLIA_SOURCE_READ_TOKEN || github.token }}
           submodules: recursive
 
       - name: Install Rust toolchain
@@ -238,6 +240,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          token: ${{ secrets.CAMELLIA_SOURCE_READ_TOKEN || github.token }}
           submodules: recursive
 
       - name: Download generated bridge
@@ -387,6 +390,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          token: ${{ secrets.CAMELLIA_SOURCE_READ_TOKEN || github.token }}
           submodules: recursive
 
       - name: Download generated bridge
@@ -484,6 +488,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          token: ${{ secrets.CAMELLIA_SOURCE_READ_TOKEN || github.token }}
           submodules: recursive
 
       - name: Download generated bridge
@@ -572,6 +577,7 @@ jobs:
           path: candidate
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha }}
+          token: ${{ secrets.CAMELLIA_SOURCE_READ_TOKEN || github.token }}
           submodules: recursive
 
       - name: Checkout exact control
@@ -580,6 +586,7 @@ jobs:
           path: control
           persist-credentials: false
           ref: ${{ github.event.pull_request.base.sha }}
+          token: ${{ secrets.CAMELLIA_SOURCE_READ_TOKEN || github.token }}
           submodules: recursive
 
       - name: Install exact toolchain

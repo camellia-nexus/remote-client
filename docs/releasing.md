@@ -6,6 +6,12 @@ gh workflow run release.yml --ref main -f version=1.2.3
 
 Manual Release uses the selected source and the requested version. A pushed `v1.2.3` tag builds version `1.2.3`. Ordinary CI uses the version committed in the source. The same release version flows into the Rust binary, Flutter bundle, native installers and asset names.
 
+## Private repositories
+
+When Protocol is private, set the Client Actions secret `CAMELLIA_SOURCE_READ_TOKEN` to a fine-grained token with **Contents: Read-only** on Client and Protocol. CI, release, performance, and analysis checkouts use it to fetch the recorded submodule revision. Use branches in the private Client repository for changes that need this credential because fork workflows do not receive it by default. On a developer machine, run `gh auth login` and `gh auth setup-git` before `git submodule update --init --recursive`.
+
+Download private release assets with an authenticated account using `gh release download VERSION_TAG --repo OWNER/CLIENT`. Private GitHub artifact attestations require Enterprise Cloud. Private CodeQL uploads also require GitHub Code Security to be enabled for the repository.
+
 ## Supported release outputs
 
 | Platform | Published packages |
