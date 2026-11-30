@@ -109,21 +109,21 @@ fn test_platform019_android_clipboard_1mb_limit_and_utf8_truncation() {
     let chinese_sample = "山茶远程控制系统".repeat(100);
     let cut_at = 20; // 20 is not a multiple of 3
     let truncated = truncate_utf8(&chinese_sample, cut_at);
-    assert!(truncated.as_bytes().len() <= cut_at);
-    assert_eq!(truncated.as_bytes().len(), 18); // 6 characters * 3 bytes = 18 bytes
+    assert!(truncated.len() <= cut_at);
+    assert_eq!(truncated.len(), 18); // 6 characters * 3 bytes = 18 bytes
     assert!(std::str::from_utf8(truncated.as_bytes()).is_ok());
 
     // 3. 4-byte UTF-8 emoji boundary safety
     let emoji_sample = "🚀🎯🔥🎉".repeat(50);
     let cut_emoji = 15; // 4-byte emojis, cut at 15
     let truncated_emoji = truncate_utf8(&emoji_sample, cut_emoji);
-    assert!(truncated_emoji.as_bytes().len() <= cut_emoji);
-    assert_eq!(truncated_emoji.as_bytes().len(), 12); // 3 emojis * 4 bytes = 12 bytes
+    assert!(truncated_emoji.len() <= cut_emoji);
+    assert_eq!(truncated_emoji.len(), 12); // 3 emojis * 4 bytes = 12 bytes
 
     // 4. Massive 2MB payload is safely clamped to <= 1MB
     let huge_text = "A".repeat(2 * 1024 * 1024);
     let clamped = truncate_utf8(&huge_text, MAX_BINDER_BYTES);
-    assert_eq!(clamped.as_bytes().len(), MAX_BINDER_BYTES);
+    assert_eq!(clamped.len(), MAX_BINDER_BYTES);
 
     // 5. Verify RdClipboardManager.kt file contains MAX_BINDER_CLIPBOARD_BYTES
     let kt_path = concat!(
@@ -307,13 +307,13 @@ fn test_video001_dxgi_access_lost_recovery_state_machine() {
     let perm_err = Error::new(ErrorKind::PermissionDenied, "UAC secure desktop");
     assert!(is_dxgi_access_lost(&perm_err));
 
-    let code_err = Error::new(ErrorKind::Other, "Error code: 0x887A0026");
+    let code_err = Error::other("Error code: 0x887A0026");
     assert!(is_dxgi_access_lost(&code_err));
 
-    let code_err_lower = Error::new(ErrorKind::Other, "Error code: 0x887a0026");
+    let code_err_lower = Error::other("Error code: 0x887a0026");
     assert!(is_dxgi_access_lost(&code_err_lower));
 
-    let text_err_lower = Error::new(ErrorKind::Other, "access lost during capture");
+    let text_err_lower = Error::other("access lost during capture");
     assert!(is_dxgi_access_lost(&text_err_lower));
 
     let unrelated_err = Error::new(ErrorKind::InvalidInput, "Bad argument");

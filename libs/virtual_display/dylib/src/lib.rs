@@ -31,8 +31,10 @@ fn set_last_error(msg: impl Into<String>) {
     }
 }
 
+/// # Safety
+/// If non-null and `buf_len` is positive, `buf` must be writable for `buf_len` bytes.
 #[no_mangle]
-pub extern "C" fn virtual_display_get_last_error(buf: *mut u8, buf_len: usize) -> i32 {
+pub unsafe extern "C" fn virtual_display_get_last_error(buf: *mut u8, buf_len: usize) -> i32 {
     if buf.is_null() || buf_len == 0 {
         return -1;
     }
@@ -62,8 +64,13 @@ pub extern "C" fn get_driver_install_path() -> &'static str {
     win10::DRIVER_INSTALL_PATH
 }
 
+/// # Safety
+/// If non-null and `buf_len` is positive, `buf` must be writable for `buf_len` bytes.
 #[no_mangle]
-pub extern "C" fn virtual_display_get_driver_install_path(buf: *mut u8, buf_len: usize) -> i32 {
+pub unsafe extern "C" fn virtual_display_get_driver_install_path(
+    buf: *mut u8,
+    buf_len: usize,
+) -> i32 {
     if buf.is_null() || buf_len == 0 {
         return -1;
     }
@@ -115,8 +122,10 @@ fn get_driver_install_abs_path() -> ResultType<PathBuf> {
     Ok(abs_path)
 }
 
+/// # Safety
+/// A non-null `reboot_required` must point to an aligned, writable `i32`.
 #[no_mangle]
-pub extern "C" fn virtual_display_install_update_driver(reboot_required: *mut i32) -> i32 {
+pub unsafe extern "C" fn virtual_display_install_update_driver(reboot_required: *mut i32) -> i32 {
     let mut reboot = false;
     match install_update_driver(&mut reboot) {
         Ok(()) => {
@@ -166,8 +175,10 @@ pub fn install_update_driver(_reboot_required: &mut bool) -> ResultType<()> {
     Ok(())
 }
 
+/// # Safety
+/// A non-null `reboot_required` must point to an aligned, writable `i32`.
 #[no_mangle]
-pub extern "C" fn virtual_display_uninstall_driver(reboot_required: *mut i32) -> i32 {
+pub unsafe extern "C" fn virtual_display_uninstall_driver(reboot_required: *mut i32) -> i32 {
     let mut reboot = false;
     match uninstall_driver(&mut reboot) {
         Ok(()) => {
@@ -327,13 +338,15 @@ type PMonitorMode = win10::idd::PMonitorMode;
 #[cfg(not(windows))]
 type PMonitorMode = *mut std::ffi::c_void;
 
+/// # Safety
+/// If `mode_count` is positive, `modes` must point to `mode_count` readable monitor modes.
 #[no_mangle]
-pub extern "C" fn virtual_display_update_monitor_modes(
+pub unsafe extern "C" fn virtual_display_update_monitor_modes(
     monitor_index: u32,
     mode_count: u32,
     modes: PMonitorMode,
 ) -> i32 {
-    match update_monitor_modes(monitor_index, mode_count, modes) {
+    match unsafe { update_monitor_modes(monitor_index, mode_count, modes) } {
         Ok(()) => 0,
         Err(e) => {
             set_last_error(e.to_string());
@@ -342,8 +355,10 @@ pub extern "C" fn virtual_display_update_monitor_modes(
     }
 }
 
+/// # Safety
+/// If `_mode_count` is positive, `_modes` must point to that many readable monitor modes.
 #[no_mangle]
-pub fn update_monitor_modes(
+pub unsafe fn update_monitor_modes(
     _monitor_index: u32,
     _mode_count: u32,
     _modes: PMonitorMode,

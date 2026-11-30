@@ -1281,7 +1281,7 @@ impl AudioHandler {
             bail!("Invalid audio format");
         }
 
-        let bytes_for = |ms| (format0.sample_rate * ms / 1_000) * u32::from(format0.channels) * 4;
+        let bytes_for = |ms| (format0.sample_rate * ms / 1_000) * format0.channels * 4;
         let buffer = BufferAttr {
             maxlength: bytes_for(AUDIO_PLAYBACK_BUFFER_MS as u32),
             tlength: bytes_for(120),

@@ -94,8 +94,6 @@ fn test_auth025_concurrent_temporary_password_single_use() {
 
 #[tokio::test]
 async fn test_perf013_ipc_connection_stream_error_breaks_loop() {
-    let _lock = acquire_lock();
-
     // 1. Establish duplex stream and wrap in real ConnectionTmpl
     let (client_io, server_io) = tokio::io::duplex(1024);
     let mut client_conn = ConnectionTmpl::new(client_io);
@@ -139,14 +137,12 @@ async fn test_perf013_ipc_connection_stream_error_breaks_loop() {
 
 #[tokio::test]
 async fn test_perf013_listener_stream_none_breaks_loop() {
-    let _lock = acquire_lock();
-
     // Simulate incoming listener stream yielding None
     let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
     drop(tx);
 
     let mut loop_count = 0;
-    while let Some(_) = rx.recv().await {
+    while rx.recv().await.is_some() {
         loop_count += 1;
     }
     assert_eq!(
