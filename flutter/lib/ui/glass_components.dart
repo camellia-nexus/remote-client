@@ -385,7 +385,6 @@ class _GlassButtonState extends State<GlassButton> {
     final glass = CamelliaGlassTokens.of(context);
     final dark = theme.brightness == Brightness.dark;
     final radius = glass.themeStyle.shape(widget.borderRadius);
-    final reduceMotion = CamelliaMotion.reduceMotion(context);
     final height = widget.minHeight ?? 44.0;
 
     Color bgColor;
@@ -432,11 +431,6 @@ class _GlassButtonState extends State<GlassButton> {
     }
 
     final opacity = _enabled || widget.loading ? 1.0 : 0.46;
-    final scale = (!_enabled || reduceMotion || !glass.themeStyle.layered)
-        ? 1.0
-        : _pressed
-        ? 0.98
-        : 1.0;
 
     final bool hasRim =
         widget.variant == GlassButtonVariant.primary ||
@@ -458,84 +452,82 @@ class _GlassButtonState extends State<GlassButton> {
     Widget content = AnimatedOpacity(
       duration: CamelliaMotion.resolve(context, CamelliaMotion.feedback),
       opacity: opacity,
-      child: AnimatedScale(
-        scale: scale,
-        duration: CamelliaMotion.resolve(context, CamelliaMotion.feedback),
-        curve: CamelliaMotion.springSnappy,
-        child: AnimatedContainer(
-          duration: CamelliaMotion.resolve(context, CamelliaMotion.hover),
-          curve: CamelliaMotion.standard,
-          constraints: BoxConstraints(
-            minHeight: height,
-            minWidth: widget.expand ? double.infinity : 0,
+      child: AnimatedContainer(
+        duration: CamelliaMotion.resolve(context, CamelliaMotion.hover),
+        curve: CamelliaMotion.standard,
+        constraints: BoxConstraints(
+          minHeight: height,
+          minWidth: widget.expand ? double.infinity : 0,
+        ),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: radius,
+          border: Border.all(
+            color: _focused ? glass.focusGlow : Colors.transparent,
           ),
-          decoration: BoxDecoration(
-            color: bgColor,
+          boxShadow: [
+            if (_focused &&
+                FocusManager.instance.highlightMode ==
+                    FocusHighlightMode.traditional)
+              BoxShadow(
+                color: glass.focusGlow.withValues(alpha: dark ? 0.35 : 0.25),
+                blurRadius: 8,
+                spreadRadius: 0.5,
+              ),
+            if (widget.variant == GlassButtonVariant.primary && _enabled)
+              BoxShadow(
+                color: bgColor.withValues(alpha: _hovered ? 0.28 : 0.18),
+                blurRadius: _hovered ? 12 : 8,
+                offset: Offset(0, _hovered ? 4 : 2),
+              ),
+            if (widget.variant == GlassButtonVariant.danger && _enabled)
+              BoxShadow(
+                color: CamelliaColors.statusAlertLight.withValues(
+                  alpha: _hovered ? 0.26 : 0.16,
+                ),
+                blurRadius: _hovered ? 12 : 8,
+                offset: Offset(0, _hovered ? 4 : 2),
+              ),
+          ],
+        ),
+        child: CustomPaint(
+          foregroundPainter: SpecularEdgePainter(
             borderRadius: radius,
-            boxShadow: [
-              if (_focused &&
-                  FocusManager.instance.highlightMode ==
-                      FocusHighlightMode.traditional)
-                BoxShadow(
-                  color: glass.focusGlow.withValues(alpha: dark ? 0.35 : 0.25),
-                  blurRadius: 8,
-                  spreadRadius: 0.5,
-                ),
-              if (widget.variant == GlassButtonVariant.primary && _enabled)
-                BoxShadow(
-                  color: bgColor.withValues(alpha: _hovered ? 0.28 : 0.18),
-                  blurRadius: _hovered ? 12 : 8,
-                  offset: Offset(0, _hovered ? 4 : 2),
-                ),
-              if (widget.variant == GlassButtonVariant.danger && _enabled)
-                BoxShadow(
-                  color: CamelliaColors.statusAlertLight.withValues(
-                    alpha: _hovered ? 0.26 : 0.16,
-                  ),
-                  blurRadius: _hovered ? 12 : 8,
-                  offset: Offset(0, _hovered ? 4 : 2),
-                ),
-            ],
+            topColor: rimTop,
+            bottomColor: rimBottom,
+            strokeWidth: hasRim ? 0.85 : 0.0,
           ),
-          child: CustomPaint(
-            foregroundPainter: SpecularEdgePainter(
-              borderRadius: radius,
-              topColor: rimTop,
-              bottomColor: rimBottom,
-              strokeWidth: hasRim ? 0.85 : 0.0,
-            ),
-            child: Padding(
-              padding:
-                  widget.padding ??
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              child: IconTheme(
-                data: IconThemeData(color: fgColor, size: 18),
-                child: DefaultTextStyle(
-                  style: (theme.textTheme.labelLarge ?? const TextStyle())
-                      .copyWith(color: fgColor, fontWeight: FontWeight.w400),
-                  child: Row(
-                    mainAxisSize: widget.expand
-                        ? MainAxisSize.max
-                        : MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (widget.loading) ...[
-                        SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(fgColor),
-                          ),
+          child: Padding(
+            padding:
+                widget.padding ??
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: IconTheme(
+              data: IconThemeData(color: fgColor, size: 18),
+              child: DefaultTextStyle(
+                style: (theme.textTheme.labelLarge ?? const TextStyle())
+                    .copyWith(color: fgColor, fontWeight: FontWeight.w400),
+                child: Row(
+                  mainAxisSize: widget.expand
+                      ? MainAxisSize.max
+                      : MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (widget.loading) ...[
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(fgColor),
                         ),
-                        const SizedBox(width: 8),
-                      ] else if (widget.icon != null) ...[
-                        widget.icon!,
-                        const SizedBox(width: 8),
-                      ],
-                      Flexible(child: widget.child),
+                      ),
+                      const SizedBox(width: 8),
+                    ] else if (widget.icon != null) ...[
+                      widget.icon!,
+                      const SizedBox(width: 8),
                     ],
-                  ),
+                    Flexible(child: widget.child),
+                  ],
                 ),
               ),
             ),
@@ -638,11 +630,13 @@ class _GlassIconButtonState extends State<GlassIconButton> {
     final radius = glass.themeStyle.layered
         ? BorderRadius.circular(widget.size / 2)
         : BorderRadius.circular(glass.themeStyle.controlRadius);
-    final reduceMotion = CamelliaMotion.reduceMotion(context);
 
-    final bg = widget.selected
+    final restingColor = widget.selected
         ? accent.withValues(alpha: dark ? 0.22 : 0.16)
         : (_hovered && _enabled ? glass.hoverOverlay : glass.floatingTint);
+    final bg = _pressed && _enabled
+        ? Color.alphaBlend(accent.withValues(alpha: 0.22), restingColor)
+        : restingColor;
     final fg = widget.selected
         ? accent
         : (_enabled
@@ -688,57 +682,53 @@ class _GlassIconButtonState extends State<GlassIconButton> {
                 widget.onPressed?.call();
               }
             : null,
-        child: AnimatedScale(
-          scale: (!_enabled || reduceMotion || !glass.themeStyle.layered)
-              ? 1.0
-              : (_pressed ? 0.94 : 1.0),
-          duration: CamelliaMotion.resolve(context, CamelliaMotion.feedback),
-          curve: CamelliaMotion.springSnappy,
-          child: AnimatedContainer(
-            duration: CamelliaMotion.resolve(context, CamelliaMotion.hover),
-            width: widget.size,
-            height: widget.size,
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: radius,
-              boxShadow:
-                  (_focused &&
-                      FocusManager.instance.highlightMode ==
-                          FocusHighlightMode.traditional)
-                  ? [
-                      BoxShadow(
-                        color: glass.focusGlow.withValues(
-                          alpha: dark ? 0.35 : 0.25,
-                        ),
-                        blurRadius: 8,
-                        spreadRadius: 0.5,
-                      ),
-                    ]
-                  : const [],
+        child: AnimatedContainer(
+          duration: CamelliaMotion.resolve(context, CamelliaMotion.hover),
+          width: widget.size,
+          height: widget.size,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: radius,
+            border: Border.all(
+              color: _focused ? glass.focusGlow : Colors.transparent,
             ),
-            child: CustomPaint(
-              foregroundPainter: SpecularEdgePainter(
-                borderRadius: radius,
-                topColor: widget.selected
-                    ? accent.withValues(alpha: 0.45)
-                    : glass.specularTop,
-                bottomColor: widget.selected
-                    ? accent.withValues(alpha: 0.22)
-                    : glass.specularBottom,
-                strokeWidth: 0.85,
-              ),
-              child: Center(
-                child: widget.loading
-                    ? SizedBox(
-                        width: widget.iconSize,
-                        height: widget.iconSize,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.0,
-                          valueColor: AlwaysStoppedAnimation<Color>(fg),
-                        ),
-                      )
-                    : Icon(widget.icon, size: widget.iconSize, color: fg),
-              ),
+            boxShadow:
+                (_focused &&
+                    FocusManager.instance.highlightMode ==
+                        FocusHighlightMode.traditional)
+                ? [
+                    BoxShadow(
+                      color: glass.focusGlow.withValues(
+                        alpha: dark ? 0.35 : 0.25,
+                      ),
+                      blurRadius: 8,
+                      spreadRadius: 0.5,
+                    ),
+                  ]
+                : const [],
+          ),
+          child: CustomPaint(
+            foregroundPainter: SpecularEdgePainter(
+              borderRadius: radius,
+              topColor: widget.selected
+                  ? accent.withValues(alpha: 0.45)
+                  : glass.specularTop,
+              bottomColor: widget.selected
+                  ? accent.withValues(alpha: 0.22)
+                  : glass.specularBottom,
+              strokeWidth: 0.85,
+            ),
+            child: Center(
+              child: widget.loading
+                  ? SizedBox(
+                      width: widget.iconSize,
+                      height: widget.iconSize,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.0,
+                        valueColor: AlwaysStoppedAnimation<Color>(fg),
+                      ),
+                    )
+                  : Icon(widget.icon, size: widget.iconSize, color: fg),
             ),
           ),
         ),

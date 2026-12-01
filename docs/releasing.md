@@ -20,7 +20,6 @@ Download private release assets with an authenticated account using `gh release 
 | Windows x64 | ZIP, portable EXE, MSI; optional verified Authenticode |
 | macOS universal | ZIP and DMG; ad-hoc, signed, or notarized according to credentials |
 | Android ARM64 | APK and AAB; unsigned outputs require signing before installation |
-| Web | tar.gz and ZIP |
 
 Windows ARM64 and iOS receive CI/build support but are not packaged by the current release workflow.
 Do not promise downloadable packages for those targets.

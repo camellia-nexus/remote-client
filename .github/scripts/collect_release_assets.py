@@ -7,7 +7,7 @@ import os
 import shutil
 from pathlib import Path
 
-PLATFORMS = ("linux", "windows", "macos", "android", "web")
+PLATFORMS = ("linux", "windows", "macos", "android")
 
 
 def collect(source: Path, destination: Path, metadata: dict) -> None:
@@ -27,8 +27,7 @@ def collect(source: Path, destination: Path, metadata: dict) -> None:
             if target.exists() or artifact.name in {"SHA256SUMS", "release-metadata.json"}:
                 raise ValueError(f"duplicate or reserved release asset name: {artifact.name}")
             shutil.copyfile(artifact, target)
-        if platform != "web":
-            signing[platform] = json.loads((directory / f"native-signing-{platform}.json").read_text())
+        signing[platform] = json.loads((directory / f"native-signing-{platform}.json").read_text())
     metadata["native_signing"] = signing
     (destination / "release-metadata.json").write_text(json.dumps(metadata, sort_keys=True, indent=2) + "\n")
     checksums = []

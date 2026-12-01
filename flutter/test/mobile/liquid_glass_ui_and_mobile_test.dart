@@ -33,11 +33,11 @@ void main() {
 
       expect(
         MyTheme.themePreferenceFromString('midnight'),
-        CamelliaThemePreference.midnight,
+        CamelliaThemePreference.dark,
       );
       expect(
         MyTheme.themePreferenceFromString('oled'),
-        CamelliaThemePreference.midnight,
+        CamelliaThemePreference.dark,
       );
       expect(MyTheme.themeModeFromString('midnight'), ThemeMode.dark);
       expect(

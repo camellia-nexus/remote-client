@@ -42,93 +42,97 @@ late List<String> kBootArgs;
 
 Future<void> main(List<String> args) async {
   LogSanitizer.install();
-  runZonedGuarded(() async {
-    earlyAssert();
-    WidgetsFlutterBinding.ensureInitialized();
+  runZonedGuarded(
+    () async {
+      earlyAssert();
+      WidgetsFlutterBinding.ensureInitialized();
 
-    debugPrint("launch args: ${args.map(LogSanitizer.sanitize).toList()}");
-    kBootArgs = List.from(args);
+      debugPrint("launch args: ${args.map(LogSanitizer.sanitize).toList()}");
+      kBootArgs = List.from(args);
 
-    if (!isDesktop) {
-      runMobileApp();
-      return;
-    }
-    // main window
-    if (args.isNotEmpty && args.first == 'multi_window') {
-      if (args.length < 3) {
-        debugPrint(
-          "Invalid multi_window arguments count: expected >= 3, got ${args.length}",
-        );
-        runMainApp(true);
+      if (!isDesktop) {
+        runMobileApp();
         return;
       }
-      final parsedWindowId = int.tryParse(args[1]);
-      if (parsedWindowId == null) {
-        debugPrint("Invalid multi_window windowId: ${args[1]}");
+      // main window
+      if (args.isNotEmpty && args.first == 'multi_window') {
+        if (args.length < 3) {
+          debugPrint(
+            "Invalid multi_window arguments count: expected >= 3, got ${args.length}",
+          );
+          runMainApp(true);
+          return;
+        }
+        final parsedWindowId = int.tryParse(args[1]);
+        if (parsedWindowId == null) {
+          debugPrint("Invalid multi_window windowId: ${args[1]}");
+          runMainApp(true);
+          return;
+        }
+        kWindowId = parsedWindowId;
+        stateGlobal.setWindowId(kWindowId!);
+        if (!isMacOS) {
+          WindowController.fromWindowId(kWindowId!).showTitleBar(false);
+        }
+        Map<String, dynamic> argument;
+        try {
+          argument = args[2].isEmpty
+              ? <String, dynamic>{}
+              : (jsonDecode(args[2]) as Map<String, dynamic>);
+        } catch (e) {
+          debugPrint("Invalid multi_window argument payload: $e");
+          argument = <String, dynamic>{};
+        }
+        int type = argument['type'] ?? -1;
+        // to-do: No need to parse window id ?
+        // Because stateGlobal.windowId is a global value.
+        argument['windowId'] = kWindowId;
+        kWindowType = type.windowType;
+        switch (kWindowType) {
+          case WindowType.RemoteDesktop:
+            desktopType = DesktopType.remote;
+            runMultiWindow(argument, kAppTypeDesktopRemote);
+            break;
+          case WindowType.FileTransfer:
+            desktopType = DesktopType.fileTransfer;
+            runMultiWindow(argument, kAppTypeDesktopFileTransfer);
+            break;
+          case WindowType.ViewCamera:
+            desktopType = DesktopType.viewCamera;
+            runMultiWindow(argument, kAppTypeDesktopViewCamera);
+            break;
+          case WindowType.PortForward:
+            desktopType = DesktopType.portForward;
+            runMultiWindow(argument, kAppTypeDesktopPortForward);
+            break;
+          case WindowType.Terminal:
+            desktopType = DesktopType.terminal;
+            runMultiWindow(argument, kAppTypeDesktopTerminal);
+          default:
+            break;
+        }
+      } else if (args.isNotEmpty && args.first == '--cm') {
+        debugPrint("--cm started");
+        desktopType = DesktopType.cm;
+        await windowManager.ensureInitialized();
+        runConnectionManagerScreen();
+      } else if (args.contains('--install')) {
+        runInstallPage();
+      } else {
+        desktopType = DesktopType.main;
+        await windowManager.ensureInitialized();
+        windowManager.setPreventClose(true);
+        if (isMacOS) {
+          disableWindowMovable(kWindowId);
+        }
         runMainApp(true);
-        return;
       }
-      kWindowId = parsedWindowId;
-      stateGlobal.setWindowId(kWindowId!);
-      if (!isMacOS) {
-        WindowController.fromWindowId(kWindowId!).showTitleBar(false);
-      }
-      Map<String, dynamic> argument;
-      try {
-        argument = args[2].isEmpty
-            ? <String, dynamic>{}
-            : (jsonDecode(args[2]) as Map<String, dynamic>);
-      } catch (e) {
-        debugPrint("Invalid multi_window argument payload: $e");
-        argument = <String, dynamic>{};
-      }
-      int type = argument['type'] ?? -1;
-      // to-do: No need to parse window id ?
-      // Because stateGlobal.windowId is a global value.
-      argument['windowId'] = kWindowId;
-      kWindowType = type.windowType;
-      switch (kWindowType) {
-        case WindowType.RemoteDesktop:
-          desktopType = DesktopType.remote;
-          runMultiWindow(argument, kAppTypeDesktopRemote);
-          break;
-        case WindowType.FileTransfer:
-          desktopType = DesktopType.fileTransfer;
-          runMultiWindow(argument, kAppTypeDesktopFileTransfer);
-          break;
-        case WindowType.ViewCamera:
-          desktopType = DesktopType.viewCamera;
-          runMultiWindow(argument, kAppTypeDesktopViewCamera);
-          break;
-        case WindowType.PortForward:
-          desktopType = DesktopType.portForward;
-          runMultiWindow(argument, kAppTypeDesktopPortForward);
-          break;
-        case WindowType.Terminal:
-          desktopType = DesktopType.terminal;
-          runMultiWindow(argument, kAppTypeDesktopTerminal);
-        default:
-          break;
-      }
-    } else if (args.isNotEmpty && args.first == '--cm') {
-      debugPrint("--cm started");
-      desktopType = DesktopType.cm;
-      await windowManager.ensureInitialized();
-      runConnectionManagerScreen();
-    } else if (args.contains('--install')) {
-      runInstallPage();
-    } else {
-      desktopType = DesktopType.main;
-      await windowManager.ensureInitialized();
-      windowManager.setPreventClose(true);
-      if (isMacOS) {
-        disableWindowMovable(kWindowId);
-      }
-      runMainApp(true);
-    }
-  }, (error, stack) {
-    debugPrint("Unhandled zone error: $error\n$stack");
-  }, zoneSpecification: LogSanitizer.zoneSpecification());
+    },
+    (error, stack) {
+      debugPrint("Unhandled zone error: $error\n$stack");
+    },
+    zoneSpecification: LogSanitizer.zoneSpecification(),
+  );
 }
 
 Future<StartupResult> initEnv(String appType) async {
@@ -152,10 +156,9 @@ Future<StartupResult> initEnv(String appType) async {
 }
 
 Future<void> showStartupFailure(StartupResult result) async {
-  runApp(StartupErrorFallbackApp(
-    stage: result.stage.name,
-    error: '${result.error}',
-  ));
+  runApp(
+    StartupErrorFallbackApp(stage: result.stage.name, error: '${result.error}'),
+  );
   if (!isDesktop) return;
   final windowId = kWindowId;
   if (windowId != null) {
@@ -183,7 +186,9 @@ void runMainApp(bool startService) async {
   // register uni links
   final startupResult = await initEnv(kAppTypeMain);
   if (!startupResult.isSuccess) {
-    debugPrint('Fatal: runMainApp startup transaction failed: ${startupResult.error}');
+    debugPrint(
+      'Fatal: runMainApp startup transaction failed: ${startupResult.error}',
+    );
     await showStartupFailure(startupResult);
     return;
   }
@@ -234,7 +239,9 @@ void runMainApp(bool startService) async {
 void runMobileApp() async {
   final startupResult = await initEnv(kAppTypeMain);
   if (!startupResult.isSuccess) {
-    debugPrint('Fatal: runMobileApp startup transaction failed: ${startupResult.error}');
+    debugPrint(
+      'Fatal: runMobileApp startup transaction failed: ${startupResult.error}',
+    );
     await showStartupFailure(startupResult);
     return;
   }
@@ -253,7 +260,9 @@ void runMobileApp() async {
 void runMultiWindow(Map<String, dynamic> argument, String appType) async {
   final startupResult = await initEnv(appType);
   if (!startupResult.isSuccess) {
-    debugPrint('Fatal: runMultiWindow startup transaction failed: ${startupResult.error}');
+    debugPrint(
+      'Fatal: runMultiWindow startup transaction failed: ${startupResult.error}',
+    );
     await showStartupFailure(startupResult);
     return;
   }
@@ -336,7 +345,9 @@ void runMultiWindow(Map<String, dynamic> argument, String appType) async {
 void runConnectionManagerScreen() async {
   final startupResult = await initEnv(kAppTypeConnectionManager);
   if (!startupResult.isSuccess) {
-    debugPrint('Fatal: runConnectionManagerScreen startup transaction failed: ${startupResult.error}');
+    debugPrint(
+      'Fatal: runConnectionManagerScreen startup transaction failed: ${startupResult.error}',
+    );
     await showStartupFailure(startupResult);
     return;
   }
@@ -422,14 +433,11 @@ void _runApp(String title, Widget home, ThemeMode themeMode) {
           final pref = MyTheme.themeNotifier.value;
           final resolvedMode = switch (pref) {
             CamelliaThemePreference.light => ThemeMode.light,
-            CamelliaThemePreference.dark ||
-            CamelliaThemePreference.midnight => ThemeMode.dark,
+            CamelliaThemePreference.dark => ThemeMode.dark,
             CamelliaThemePreference.system => ThemeMode.system,
           };
           final lightTheme = MyTheme.lightTheme;
-          final darkTheme = pref == CamelliaThemePreference.midnight
-              ? MyTheme.midnightTheme
-              : MyTheme.darkTheme;
+          final darkTheme = MyTheme.darkTheme;
           return GetMaterialApp(
             navigatorKey: globalKey,
             debugShowCheckedModeBanner: false,
@@ -595,7 +603,9 @@ void runInstallPage() async {
   await windowManager.ensureInitialized();
   final startupResult = await initEnv(kAppTypeMain);
   if (!startupResult.isSuccess) {
-    debugPrint('Fatal: runInstallPage startup transaction failed: ${startupResult.error}');
+    debugPrint(
+      'Fatal: runInstallPage startup transaction failed: ${startupResult.error}',
+    );
     await showStartupFailure(startupResult);
     return;
   }
@@ -714,14 +724,11 @@ class _AppState extends State<App> with WidgetsBindingObserver {
               final pref = MyTheme.themeNotifier.value;
               final resolvedMode = switch (pref) {
                 CamelliaThemePreference.light => ThemeMode.light,
-                CamelliaThemePreference.dark ||
-                CamelliaThemePreference.midnight => ThemeMode.dark,
+                CamelliaThemePreference.dark => ThemeMode.dark,
                 CamelliaThemePreference.system => ThemeMode.system,
               };
               final lightTheme = MyTheme.lightTheme;
-              final darkTheme = pref == CamelliaThemePreference.midnight
-                  ? MyTheme.midnightTheme
-                  : MyTheme.darkTheme;
+              final darkTheme = MyTheme.darkTheme;
               return GetMaterialApp(
                 navigatorKey: globalKey,
                 debugShowCheckedModeBanner: false,
@@ -816,7 +823,9 @@ void _registerEventHandler() {
       if (dark != null) {
         try {
           final style = bind.mainGetLocalOption(key: 'theme_style');
-          MyTheme.themeStyleNotifier.value = CamelliaThemeStyle.fromString(style);
+          MyTheme.themeStyleNotifier.value = CamelliaThemeStyle.fromString(
+            style,
+          );
         } catch (_) {}
         await MyTheme.changeThemePreference(
           MyTheme.themePreferenceFromString(dark),

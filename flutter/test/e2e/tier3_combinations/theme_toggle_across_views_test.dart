@@ -169,7 +169,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
 
-        expect(find.text('General'), findsWidgets);
+        expect(find.text('Common settings'), findsWidgets);
         expect(find.text('Network'), findsWidgets);
 
         // Toggle to Dark Mode
@@ -178,7 +178,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
 
         // Settings sidebar and content remain stable
-        expect(find.text('General'), findsWidgets);
+        expect(find.text('Common settings'), findsWidgets);
         expect(find.text('Network'), findsWidgets);
         expect(tester.takeException(), isNull);
 

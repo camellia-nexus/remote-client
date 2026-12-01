@@ -436,7 +436,7 @@ void main() {
         );
         expect(
           MyTheme.lightTheme.extension<AppDesignTokens>()!.page,
-          equals(const Color(0xFFF5F0E6)),
+          equals(const Color(0xFFF7F1E7)),
         );
 
         // Calling getThemePreference must not mutate themeStyleNotifier
@@ -459,9 +459,6 @@ void main() {
           expect(MyTheme.getThemeModePreference(), equals(ThemeMode.light));
 
           MyTheme.themeNotifier.value = CamelliaThemePreference.dark;
-          expect(MyTheme.getThemeModePreference(), equals(ThemeMode.dark));
-
-          MyTheme.themeNotifier.value = CamelliaThemePreference.midnight;
           expect(MyTheme.getThemeModePreference(), equals(ThemeMode.dark));
 
           MyTheme.themeNotifier.value = CamelliaThemePreference.system;

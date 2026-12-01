@@ -808,6 +808,8 @@ pub struct CheckIfRestart {
     ws: String,
     disable_udp: String,
     api_server: String,
+    relay_server: String,
+    server_key: String,
 }
 
 impl CheckIfRestart {
@@ -820,6 +822,8 @@ impl CheckIfRestart {
             ws: Config::get_option(OPTION_ALLOW_WEBSOCKET),
             disable_udp: Config::get_option(config::keys::OPTION_DISABLE_UDP),
             api_server: Config::get_option("api-server"),
+            relay_server: Config::get_option("relay-server"),
+            server_key: Config::get_option("key"),
         }
     }
 }
@@ -830,6 +834,8 @@ impl Drop for CheckIfRestart {
             || self.ws != Config::get_option(OPTION_ALLOW_WEBSOCKET)
             || self.disable_udp != Config::get_option(config::keys::OPTION_DISABLE_UDP)
             || self.api_server != Config::get_option("api-server")
+            || self.relay_server != Config::get_option("relay-server")
+            || self.server_key != Config::get_option("key")
         {
             RendezvousMediator::restart();
         }
@@ -1988,7 +1994,7 @@ pub fn set_options(value: HashMap<String, String>) -> ResultType<()> {
     if value.contains_key("custom-rendezvous-server") || value.contains_key("rendezvous-servers") {
         crate::common::bump_rendezvous_generation();
     }
-    Config::set_options(value.clone());
+    Config::try_set_options(value.clone())?;
     if let Err(e) = get_ipc_config_sender().try_send(value) {
         log::debug!("ipc config worker queue busy or send failed: {}", e);
     }

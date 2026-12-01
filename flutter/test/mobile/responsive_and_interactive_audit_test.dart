@@ -150,7 +150,7 @@ void main() {
 
   group('Interactive Functional Audit (Buttons, Shortcuts, Live Theme)', () {
     testWidgets(
-      'MyTheme.themeNotifier reactively switches Light -> Dark -> OLED Midnight -> System',
+      'MyTheme.themeNotifier reactively switches Light -> Dark -> System',
       (tester) async {
         final previous = MyTheme.themeNotifier.value;
         addTearDown(() => MyTheme.themeNotifier.value = previous);
@@ -162,15 +162,12 @@ void main() {
             builder: (context, pref, _) {
               final mode = switch (pref) {
                 CamelliaThemePreference.light => ThemeMode.light,
-                CamelliaThemePreference.dark ||
-                CamelliaThemePreference.midnight => ThemeMode.dark,
-                CamelliaThemePreference.system => ThemeMode.light,
+                CamelliaThemePreference.dark => ThemeMode.dark,
+                CamelliaThemePreference.system => ThemeMode.system,
               };
               return MaterialApp(
                 theme: MyTheme.lightTheme,
-                darkTheme: pref == CamelliaThemePreference.midnight
-                    ? MyTheme.midnightTheme
-                    : MyTheme.darkTheme,
+                darkTheme: MyTheme.darkTheme,
                 themeMode: mode,
                 home: Builder(
                   builder: (ctx) => Scaffold(
@@ -190,13 +187,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('midnight=false,dark=true'), findsOneWidget);
 
-        MyTheme.themeNotifier.value = CamelliaThemePreference.midnight;
+        MyTheme.themeNotifier.value = CamelliaThemePreference.system;
         await tester.pumpAndSettle();
-        expect(find.text('midnight=true,dark=true'), findsOneWidget);
-
-        MyTheme.themeNotifier.value = CamelliaThemePreference.dark;
-        await tester.pumpAndSettle();
-        expect(find.text('midnight=false,dark=true'), findsOneWidget);
+        expect(find.text('midnight=false,dark=false'), findsOneWidget);
       },
     );
 

@@ -266,7 +266,6 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
       CamelliaThemePreference.system,
       CamelliaThemePreference.light,
       CamelliaThemePreference.dark,
-      CamelliaThemePreference.midnight,
     ];
     final current = MyTheme.themeNotifier.value;
     final next = order[(order.indexOf(current) + 1) % order.length];
@@ -275,7 +274,6 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
       CamelliaThemePreference.system => translate('Follow System'),
       CamelliaThemePreference.light => translate('Light'),
       CamelliaThemePreference.dark => translate('Dark'),
-      CamelliaThemePreference.midnight => translate('OLED Midnight'),
     };
     showToast(label);
   }
@@ -285,7 +283,6 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
       CamelliaThemePreference.system => Icons.brightness_auto_rounded,
       CamelliaThemePreference.light => Icons.light_mode_rounded,
       CamelliaThemePreference.dark => Icons.dark_mode_rounded,
-      CamelliaThemePreference.midnight => Icons.nights_stay_rounded,
     };
   }
 

@@ -133,7 +133,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 150));
 
         // Settings tabs should remain clickable without fail-closed pointer absorption
-        final securityTabFinder = find.text('Security');
+        final securityTabFinder = find.text('Device and access');
         expect(securityTabFinder, findsOneWidget);
 
         await tester.tap(securityTabFinder);

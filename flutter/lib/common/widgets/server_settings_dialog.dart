@@ -13,6 +13,36 @@ import 'package:get/get.dart';
 
 import '../../common.dart';
 import '../../models/platform_model.dart';
+import '../../models/state_model.dart';
+
+class ServerConnectionStatus extends StatelessWidget {
+  const ServerConnectionStatus({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    String label(SvcStatus status) => translate(switch (status) {
+      SvcStatus.ready => 'Ready',
+      SvcStatus.connecting => 'connecting_status',
+      SvcStatus.notReady => 'not_ready_status',
+    });
+
+    if (isMobile && !isWeb) {
+      final model = gFFI.serverModel;
+      return ListenableBuilder(
+        listenable: model,
+        builder: (context, _) => Text(
+          label(switch (model.connectStatus) {
+            1 => SvcStatus.ready,
+            0 => SvcStatus.connecting,
+            _ => SvcStatus.notReady,
+          }),
+        ),
+      );
+    }
+
+    return Obx(() => Text(label(stateGlobal.svcStatus.value)));
+  }
+}
 
 void showServerSettings(
   OverlayDialogManager dialogManager,
@@ -81,6 +111,15 @@ void showServerSettingsWithValue(
   final RxString relayServerMsg = ''.obs;
   final RxString apiServerMsg = ''.obs;
 
+  final original = serverConfig.toOptions();
+  final managed = original.keys
+      .where((key) => isOptionFixed(key) == true)
+      .toSet();
+  final canEdit = managed.length < original.length;
+  final canRestore = original.entries.any(
+    (entry) => entry.value.isNotEmpty && !managed.contains(entry.key),
+  );
+
   final controllers = [idCtrl, relayCtrl, apiCtrl, keyCtrl];
   final errMsgs = [idServerMsg, relayServerMsg, apiServerMsg];
 
@@ -92,19 +131,7 @@ void showServerSettingsWithValue(
         close();
       }
 
-      void clearAll() {
-        if (isClosed) return;
-        saveError = null;
-        for (final c in controllers) {
-          c.clear();
-        }
-        for (final m in errMsgs) {
-          m.value = '';
-        }
-        setState(() {});
-      }
-
-      Future<bool> submit() async {
+      Future<bool> submit(ServerConfig config) async {
         setState(() {
           isInProgress = true;
           saveError = null;
@@ -113,12 +140,7 @@ void showServerSettingsWithValue(
           return await setServerConfig(
             null,
             errMsgs,
-            ServerConfig(
-              idServer: idCtrl.text.trim(),
-              relayServer: relayCtrl.text.trim(),
-              apiServer: apiCtrl.text.trim(),
-              key: keyCtrl.text.trim(),
-            ),
+            config,
             isCancelled: () => isClosed,
             onApplying: () => setState(() => isApplying = true),
           );
@@ -135,9 +157,17 @@ void showServerSettingsWithValue(
         }
       }
 
-      Future<void> onOk() async {
-        if (isInProgress || isClosed) return;
-        if (await submit()) {
+      Future<void> onOk({bool restore = false}) async {
+        if (isInProgress || isClosed || !canEdit) return;
+        final config = ServerConfig.fromOptions({
+          for (final (index, key) in original.keys.indexed)
+            key: managed.contains(key)
+                ? original[key]!
+                : restore
+                ? ''
+                : controllers[index].text,
+        });
+        if (await submit(config)) {
           if (isClosed) return;
           isClosed = true;
           close();
@@ -182,7 +212,7 @@ void showServerSettingsWithValue(
                       child: const LinearProgressIndicator(minHeight: 2.5),
                     ),
                     const SizedBox(height: 12),
-                  ] else ...[
+                  ] else if (managed.isEmpty) ...[
                     Align(
                       alignment: AlignmentDirectional.centerEnd,
                       child: Wrap(
@@ -194,6 +224,14 @@ void showServerSettingsWithValue(
                       ),
                     ),
                   ],
+                  if (managed.isNotEmpty) ...[
+                    Text(
+                      translate(
+                        'Some settings are managed by your organization',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   serverSettingsTextFormField(
                     label: translate('ID Server'),
                     hintText: isWeb
@@ -203,7 +241,9 @@ void showServerSettingsWithValue(
                     controller: idCtrl,
                     errorMsg: idServerMsg.value,
                     autofocus: isDesktop || isWebDesktop,
-                    readOnly: isInProgress,
+                    readOnly:
+                        isInProgress ||
+                        managed.contains('custom-rendezvous-server'),
                     onSubmitted: (_) => onOk(),
                   ).workaroundFreezeLinuxMint(),
                   const SizedBox(height: 12),
@@ -216,7 +256,8 @@ void showServerSettingsWithValue(
                       prefixIcon: Icons.swap_horiz_rounded,
                       controller: relayCtrl,
                       errorMsg: relayServerMsg.value,
-                      readOnly: isInProgress,
+                      readOnly:
+                          isInProgress || managed.contains('relay-server'),
                       onSubmitted: (_) => onOk(),
                     ).workaroundFreezeLinuxMint(),
                     const SizedBox(height: 12),
@@ -227,7 +268,7 @@ void showServerSettingsWithValue(
                     prefixIcon: Icons.cloud_outlined,
                     controller: apiCtrl,
                     errorMsg: apiServerMsg.value,
-                    readOnly: isInProgress,
+                    readOnly: isInProgress || managed.contains('api-server'),
                     validator: (v) {
                       if (v != null && v.isNotEmpty) {
                         if (!(v.startsWith('http://') ||
@@ -246,7 +287,7 @@ void showServerSettingsWithValue(
                     prefixIcon: Icons.vpn_key_outlined,
                     controller: keyCtrl,
                     errorMsg: '',
-                    readOnly: isInProgress,
+                    readOnly: isInProgress || managed.contains('key'),
                     onSubmitted: (_) => onOk(),
                   ).workaroundFreezeLinuxMint(),
                   if (saveError case final message?) ...[
@@ -270,8 +311,10 @@ void showServerSettingsWithValue(
           GlassButton(
             variant: GlassButtonVariant.ghost,
             minHeight: 38,
-            onPressed: isInProgress ? null : clearAll,
-            child: Text(translate('Clear')),
+            onPressed: isInProgress || !canRestore
+                ? null
+                : () => onOk(restore: true),
+            child: Text(translate('Restore default service')),
           ),
           GlassButton(
             variant: GlassButtonVariant.secondary,
@@ -283,7 +326,7 @@ void showServerSettingsWithValue(
             variant: GlassButtonVariant.primary,
             minHeight: 38,
             loading: isInProgress,
-            onPressed: isInProgress ? null : onOk,
+            onPressed: isInProgress || !canEdit ? null : onOk,
             child: Text(translate('OK')),
           ),
         ],

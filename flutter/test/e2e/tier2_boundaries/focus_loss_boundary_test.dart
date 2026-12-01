@@ -183,7 +183,7 @@ void main() {
         expect(settingBlock.value, isFalse);
 
         // Verify setting page components are immediately responsive
-        final securityTab = find.text('Security');
+        final securityTab = find.text('Device and access');
         expect(securityTab, findsOneWidget);
 
         await tester.tap(securityTab);

@@ -305,6 +305,36 @@ test('COMPAT-008: deriveRelayServer maps WSS to /ws/relay sharing TLS port and q
 // COMPAT-008: Candidate Building & Round-Robin Preservation
 // -----------------------------------------------------------------------------
 
+test('custom server settings isolate the hosted profile and clearing them restores it', () => {
+  const runtime = createTestRuntime();
+  (runtime as any).startConnectStatusProbe = () => {};
+  (runtime as any).scheduleConnectStatusProbe = () => {};
+  const id = 'wss://hosted.example.com:443/ws/id?tenant=a;b,c';
+  const relay = 'wss://relay.example.com:9443/ws/relay?tenant=a;b,c';
+  runtime.setByName('bootstrap_config', {
+    rendezvousServers: [id],
+    relayServers: [relay],
+    apiServer: 'https://api.example.com',
+    rsPubKey: 'hosted-public-key',
+  });
+  const context = () => (runtime as any).buildSessionContext() as SessionContext;
+
+  assert.equal(context().rendezvousServer, id);
+  assert.equal(context().relayServer, relay);
+  assert.equal(context().key, 'hosted-public-key');
+
+  runtime.setByName('option', 'api-server', 'https://custom.example.com');
+  assert.deepEqual(runtime.getRendezvousCandidatesForConnect('https://custom.example.com'), []);
+  assert.equal(context().relayServer, '');
+  assert.equal(context().key, '');
+  assert.equal(context().apiServer, 'https://custom.example.com');
+
+  runtime.setByName('option', 'api-server', '');
+  assert.equal(context().rendezvousServer, id);
+  assert.equal(context().relayServer, relay);
+  assert.equal(context().key, 'hosted-public-key');
+});
+
 test('COMPAT-008: getRendezvousCandidatesForConnect and buildConnectionCandidates preserve full path and query', () => {
   const customRendezvous = 'wss://remote.example.com:8443/custom-id?tenant=one';
   const customRelay = 'wss://relay.example.com:9443/custom-relay?tenant=one';

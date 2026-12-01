@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:camellia_remote_app/common.dart';
 import 'package:camellia_remote_app/common/widgets/login.dart';
 import 'package:camellia_remote_app/common/widgets/server_settings_dialog.dart';
+import 'package:camellia_remote_app/common/widgets/settings_components.dart';
 import 'package:camellia_remote_app/common/widgets/setting_widgets.dart';
 import 'package:camellia_remote_app/consts.dart';
 import 'package:camellia_remote_app/models/platform_model.dart';
@@ -284,12 +285,6 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
                     label: compact ? null : translate('Dark'),
                     tooltip: translate('Dark'),
                   ),
-                  GlassSegmentItem(
-                    value: CamelliaThemePreference.midnight,
-                    icon: Icons.nights_stay_rounded,
-                    label: compact ? null : translate('OLED Midnight'),
-                    tooltip: translate('OLED Midnight'),
-                  ),
                 ],
                 onChanged: (next) async {
                   await MyTheme.changeThemePreference(next);
@@ -320,7 +315,7 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
                         const SizedBox(height: 2),
                         Text(
                           translate(
-                            'Switch between Light, Dark, OLED Midnight, or System appearance.',
+                            'Switch between Light, Dark, or System appearance.',
                           ),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: tokens.muted,
@@ -411,326 +406,347 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
       currentLang = defaultOptionLang;
     }
 
-    final listContent = ListView(
-      padding: EdgeInsets.all(widget.embedded ? 16 : 20),
+    final appearance = _sectionCard(
+      icon: CamelliaIcons.settings,
+      title: 'Appearance and language',
       children: [
-        _sectionCard(
-          icon: CamelliaIcons.settings,
-          title: 'General',
-          subtitle: 'Appearance and display language',
-          children: [
-            _buildThemeRow(context),
-            _buildThemeStyleRow(context),
-            if (_langsLoaded && _langs.isNotEmpty)
-              _dropdownTile(
-                icon: Icons.language_rounded,
-                title: 'Language',
-                value: currentLang,
-                items: _langs
-                    .map(
-                      (e) =>
-                          DropdownMenuItem(value: e.key, child: Text(e.label)),
-                    )
-                    .toList(),
-                onChanged: isOptionFixed(kCommConfKeyLang)
-                    ? null
-                    : (v) async {
-                        if (v == null) return;
-                        await bind.mainSetLocalOption(
-                          key: kCommConfKeyLang,
-                          value: v,
-                        );
-                        reloadCurrentWindow();
-                      },
-              )
-            else if (_langsLoaded && _langsError != null)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.language_rounded, color: glass.statusAlert),
-                title: Text(translate('Language')),
-                subtitle: Text(
-                  '${translate("Failed to load language list")}: $_langsError',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: glass.statusAlert,
+        _buildThemeRow(context),
+        _buildThemeStyleRow(context),
+        if (_langsLoaded && _langs.isNotEmpty)
+          _dropdownTile(
+            icon: Icons.language_rounded,
+            title: 'Language',
+            value: currentLang,
+            items: _langs
+                .map(
+                  (e) => DropdownMenuItem(value: e.key, child: Text(e.label)),
+                )
+                .toList(),
+            onChanged: isOptionFixed(kCommConfKeyLang)
+                ? null
+                : (v) async {
+                    if (v == null) return;
+                    await bind.mainSetLocalOption(
+                      key: kCommConfKeyLang,
+                      value: v,
+                    );
+                    reloadCurrentWindow();
+                  },
+          )
+        else if (_langsLoaded && _langsError != null)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.language_rounded, color: glass.statusAlert),
+            title: Text(translate('Language')),
+            subtitle: Text(
+              '${translate("Failed to load language list")}: $_langsError',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: glass.statusAlert,
+              ),
+            ),
+            trailing: GlassIconButton(
+              icon: CamelliaIcons.refresh,
+              size: 34,
+              iconSize: 17,
+              tooltip: translate('Retry'),
+              onPressed: _loadLanguages,
+            ),
+          ),
+      ],
+    );
+    final account = _sectionCard(
+      icon: Icons.person_outline_rounded,
+      title: 'Account',
+      subtitle: 'Sync address book and trusted sessions',
+      children: [
+        Obx(() {
+          final user = gFFI.userModel;
+          if (user.accountState.value == UserAccountState.disabled) {
+            return ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.person_off_outlined),
+              title: Text(translate('Account disabled')),
+            );
+          }
+          final isLogin = user.isLogin;
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.account_circle_outlined,
+                  size: 22,
+                  color: tokens.muted,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isLogin
+                            ? gFFI.userModel.displayNameOrUserName
+                            : translate('Not logged in'),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        isLogin
+                            ? translate('Signed in to Camellia account')
+                            : translate(
+                                'Sign in to sync devices and address book',
+                              ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: tokens.muted,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                trailing: GlassIconButton(
-                  icon: CamelliaIcons.refresh,
-                  size: 34,
-                  iconSize: 17,
-                  tooltip: translate('Retry'),
-                  onPressed: _loadLanguages,
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        _sectionCard(
-          icon: Icons.person_outline_rounded,
-          title: 'Account',
-          subtitle: 'Sync address book and trusted sessions',
-          children: [
-            Obx(() {
-              final user = gFFI.userModel;
-              if (user.accountState.value == UserAccountState.disabled) {
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.person_off_outlined),
-                  title: Text(translate('Account disabled')),
-                );
-              }
-              final isLogin = user.isLogin;
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.account_circle_outlined,
-                      size: 22,
-                      color: tokens.muted,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            isLogin
-                                ? gFFI.userModel.displayNameOrUserName
-                                : translate('Not logged in'),
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            isLogin
-                                ? translate('Signed in to Camellia account')
-                                : translate(
-                                    'Sign in to sync devices and address book',
-                                  ),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: tokens.muted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    GlassButton(
-                      variant: isLogin
-                          ? GlassButtonVariant.secondary
-                          : GlassButtonVariant.primary,
-                      minHeight: 36,
-                      onPressed: () async {
-                        if (isLogin) {
-                          logOutConfirmDialog();
-                        } else {
-                          await loginDialog();
-                        }
-                        if (mounted) {
-                          setState(() {});
-                        }
-                      },
-                      child: Text(
-                        isLogin ? translate('Logout') : translate('Login'),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ],
-        ),
-        const SizedBox(height: 14),
-        _sectionCard(
-          icon: CamelliaIcons.tunnel,
-          title: 'Network',
-          subtitle: 'Relay routing and browser transport status',
-          children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.dns_outlined, color: tokens.muted),
-              title: Text(
-                translate('ID/Relay Server'),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-              subtitle: Text(
-                translate('Configure server endpoints and key'),
-                style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted),
-              ),
-              trailing: GlassButton(
-                variant: GlassButtonVariant.secondary,
-                minHeight: 34,
-                onPressed: _openServerSettings,
-                child: Text(translate('Configure')),
-              ),
-              onTap: _openServerSettings,
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.web_asset_outlined, color: tokens.muted),
-              title: Text(
-                translate('Protocol'),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-              subtitle: Text(
-                translate(
-                  'Web client transport is WS/WSS only (browser limitation).',
-                ),
-                style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted),
-              ),
-              trailing: const GlassBadge(label: 'WS / WSS', compact: true),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(CamelliaIcons.lock, color: tokens.muted),
-              title: Text(
-                translate('Direct IP access unavailable'),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-              subtitle: Text(
-                translate(
-                  'Use a device ID with the authenticated ID/Relay route. Direct endpoints stay disabled until they support peer identity verification and end-to-end session encryption.',
-                ),
-                style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        _sectionCard(
-          icon: Icons.web_rounded,
-          title: 'Browser Session Controls',
-          subtitle: 'Session ergonomics and input behavior',
-          children: [
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              value: _fullscreenOnConnect,
-              onChanged: (v) async {
-                try {
-                  await bind.setLocalFlutterOption(
-                    k: kWebPrefFullscreenOnConnect,
-                    v: v ? 'Y' : 'N',
-                  );
-                  if (mounted) {
-                    setState(() {
-                      _fullscreenOnConnect =
-                          bind.getLocalFlutterOption(
-                            k: kWebPrefFullscreenOnConnect,
-                          ) ==
-                          'Y';
-                    });
-                  }
-                } catch (_) {
-                  if (mounted) showToast(translate('Failed'));
-                }
-              },
-              secondary: Icon(Icons.fullscreen_rounded, color: tokens.muted),
-              title: Text(
-                translate('Open video sessions in fullscreen'),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-              subtitle: Text(
-                translate(
-                  'Fullscreen depends on browser support. Press Esc to exit.',
-                ),
-                style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        _sectionCard(
-          icon: CamelliaIcons.display,
-          title: 'Display',
-          subtitle: 'Default scaling and scrolling',
-          children: [
-            _dropdownTile(
-              icon: Icons.fit_screen_rounded,
-              title: 'Default View Style',
-              value: viewStyle,
-              items: [
-                DropdownMenuItem(
-                  value: kRemoteViewStyleOriginal,
-                  child: Text(translate('Scale original')),
-                ),
-                DropdownMenuItem(
-                  value: kRemoteViewStyleAdaptive,
-                  child: Text(translate('Scale adaptive')),
-                ),
-              ],
-              onChanged: isOptionFixed(kOptionViewStyle)
-                  ? null
-                  : (v) => _setUserDefaultOption(kOptionViewStyle, v ?? ''),
-            ),
-            _dropdownTile(
-              icon: Icons.swap_vert_outlined,
-              title: 'Default Scroll Style',
-              value: scrollStyle,
-              items: [
-                DropdownMenuItem(
-                  value: kRemoteScrollStyleAuto,
-                  child: Text(translate('ScrollAuto')),
-                ),
-                DropdownMenuItem(
-                  value: kRemoteScrollStyleBar,
-                  child: Text(translate('Scrollbar')),
-                ),
-              ],
-              onChanged: isOptionFixed(kOptionScrollStyle)
-                  ? null
-                  : (v) => _setUserDefaultOption(kOptionScrollStyle, v ?? ''),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        _sectionCard(
-          icon: Icons.checklist_rounded,
-          title: 'Other Default Options',
-          subtitle: 'Session ergonomics and input behavior',
-          children: [
-            ...otherDefaultSettings().map((item) {
-              final key = item.$2;
-              final value = bind.mainGetUserDefaultOption(key: key) == 'Y';
-              return SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                value: value,
-                onChanged: isOptionFixed(key)
-                    ? null
-                    : (v) => _setUserDefaultBool(key, v),
-                title: Text(
-                  _otherLabel(item.$1),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w400,
+                const SizedBox(width: 12),
+                GlassButton(
+                  variant: isLogin
+                      ? GlassButtonVariant.secondary
+                      : GlassButtonVariant.primary,
+                  minHeight: 36,
+                  onPressed: () async {
+                    if (isLogin) {
+                      logOutConfirmDialog();
+                    } else {
+                      await loginDialog();
+                    }
+                    if (mounted) {
+                      setState(() {});
+                    }
+                  },
+                  child: Text(
+                    isLogin ? translate('Logout') : translate('Login'),
                   ),
                 ),
-              );
-            }),
-          ],
-        ),
-        const SizedBox(height: 14),
-        _sectionCard(
-          icon: Icons.info_outline_rounded,
-          title: 'About',
-          subtitle: 'Version, privacy, and licenses',
-          children: [
-            ListTile(
-              title: Text(translate('About')),
-              trailing: const Icon(Icons.arrow_forward_rounded),
-              onTap: () => showClientAbout(context),
+              ],
             ),
-          ],
+          );
+        }),
+      ],
+    );
+    final network = _sectionCard(
+      icon: CamelliaIcons.tunnel,
+      title: 'Network',
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.dns_outlined, color: tokens.muted),
+          title: Text(
+            translate('ID/Relay Server'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+          subtitle: const ServerConnectionStatus(),
+          trailing: GlassButton(
+            variant: GlassButtonVariant.secondary,
+            minHeight: 34,
+            onPressed: bind.isDisableSettings() ? null : _openServerSettings,
+            child: Text(translate('Configure')),
+          ),
+          onTap: _openServerSettings,
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.web_asset_outlined, color: tokens.muted),
+          title: Text(
+            translate('Protocol'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+          subtitle: Text(
+            translate(
+              'Web client transport is WS/WSS only (browser limitation).',
+            ),
+            style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted),
+          ),
+          trailing: const GlassBadge(label: 'WS / WSS', compact: true),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(CamelliaIcons.lock, color: tokens.muted),
+          title: Text(
+            translate('Direct IP access unavailable'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+          subtitle: Text(
+            translate(
+              'Use a device ID with the authenticated ID/Relay route. Direct endpoints stay disabled until they support peer identity verification and end-to-end session encryption.',
+            ),
+            style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted),
+          ),
         ),
       ],
+    );
+    final session = _sectionCard(
+      icon: Icons.web_rounded,
+      title: 'Session experience',
+      subtitle: 'Session ergonomics and input behavior',
+      children: [
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          value: _fullscreenOnConnect,
+          onChanged: (v) async {
+            try {
+              await bind.setLocalFlutterOption(
+                k: kWebPrefFullscreenOnConnect,
+                v: v ? 'Y' : 'N',
+              );
+              if (mounted) {
+                setState(() {
+                  _fullscreenOnConnect =
+                      bind.getLocalFlutterOption(
+                        k: kWebPrefFullscreenOnConnect,
+                      ) ==
+                      'Y';
+                });
+              }
+            } catch (_) {
+              if (mounted) showToast(translate('Failed'));
+            }
+          },
+          secondary: Icon(Icons.fullscreen_rounded, color: tokens.muted),
+          title: Text(
+            translate('Open video sessions in fullscreen'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+          subtitle: Text(
+            translate(
+              'Fullscreen depends on browser support. Press Esc to exit.',
+            ),
+            style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted),
+          ),
+        ),
+      ],
+    );
+    final display = _sectionCard(
+      icon: CamelliaIcons.display,
+      title: 'Display',
+      subtitle: 'Default scaling and scrolling',
+      children: [
+        _dropdownTile(
+          icon: Icons.fit_screen_rounded,
+          title: 'Default View Style',
+          value: viewStyle,
+          items: [
+            DropdownMenuItem(
+              value: kRemoteViewStyleOriginal,
+              child: Text(translate('Scale original')),
+            ),
+            DropdownMenuItem(
+              value: kRemoteViewStyleAdaptive,
+              child: Text(translate('Scale adaptive')),
+            ),
+          ],
+          onChanged: isOptionFixed(kOptionViewStyle)
+              ? null
+              : (v) => _setUserDefaultOption(kOptionViewStyle, v ?? ''),
+        ),
+        _dropdownTile(
+          icon: Icons.swap_vert_outlined,
+          title: 'Default Scroll Style',
+          value: scrollStyle,
+          items: [
+            DropdownMenuItem(
+              value: kRemoteScrollStyleAuto,
+              child: Text(translate('ScrollAuto')),
+            ),
+            DropdownMenuItem(
+              value: kRemoteScrollStyleBar,
+              child: Text(translate('Scrollbar')),
+            ),
+          ],
+          onChanged: isOptionFixed(kOptionScrollStyle)
+              ? null
+              : (v) => _setUserDefaultOption(kOptionScrollStyle, v ?? ''),
+        ),
+      ],
+    );
+    final options = _sectionCard(
+      icon: Icons.checklist_rounded,
+      title: 'Other Default Options',
+      subtitle: 'Session ergonomics and input behavior',
+      children: [
+        ...otherDefaultSettings().map((item) {
+          final key = item.$2;
+          final value = bind.mainGetUserDefaultOption(key: key) == 'Y';
+          return SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            value: value,
+            onChanged: isOptionFixed(key)
+                ? null
+                : (v) => _setUserDefaultBool(key, v),
+            title: Text(
+              _otherLabel(item.$1),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+    final about = _sectionCard(
+      icon: Icons.info_outline_rounded,
+      title: 'About',
+      subtitle: 'Version, privacy, and licenses',
+      children: [
+        ListTile(
+          title: Text(translate('About')),
+          trailing: const Icon(Icons.arrow_forward_rounded),
+          onTap: () => showClientAbout(context),
+        ),
+      ],
+    );
+    final primary = [network, account, appearance];
+    final secondary = [
+      session,
+      display,
+      SettingsDisclosure(
+        storageKey: 'web-settings-advanced',
+        children: [options],
+      ),
+      about,
+    ];
+
+    Widget column(List<Widget> sections) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final section in sections)
+          Padding(padding: const EdgeInsets.only(bottom: 14), child: section),
+      ],
+    );
+
+    final listContent = LayoutBuilder(
+      builder: (context, constraints) => ListView(
+        key: const PageStorageKey('web-client-settings'),
+        padding: EdgeInsets.all(widget.embedded ? 16 : 20),
+        children: [
+          if (constraints.maxWidth >= 920)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: column(primary)),
+                const SizedBox(width: 20),
+                Expanded(child: column(secondary)),
+              ],
+            )
+          else
+            column([...primary, ...secondary]),
+        ],
+      ),
     );
 
     if (widget.embedded) {

@@ -420,6 +420,9 @@ class FakeRemoteBridge extends RemoteBridge {
   Future<String> mainGetApiServer() async => options['api-server'] ?? '';
 
   @override
+  String mainGetUserDefaultOption({required String key}) => '';
+
+  @override
   bool mainIsOptionFixed({required String key}) => false;
 
   @override

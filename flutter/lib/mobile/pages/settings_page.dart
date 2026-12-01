@@ -51,14 +51,8 @@ SettingsThemeData _camelliaSettingsTheme(
   Brightness brightness,
 ) {
   final dark = brightness == Brightness.dark;
-  final midnight =
-      dark && MyTheme.getThemePreference() == CamelliaThemePreference.midnight;
   final style = MyTheme.getThemeStyle();
-  final tokens = AppDesignTokens.resolve(
-    style,
-    brightness,
-    oledMidnight: midnight,
-  );
+  final tokens = AppDesignTokens.resolve(style, brightness);
   final glass = CamelliaGlassTokens.of(context);
   final accent = Theme.of(context).colorScheme.primary;
   final text = Theme.of(context).colorScheme.onSurface;
@@ -853,7 +847,25 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
         darkTheme: _camelliaSettingsTheme(context, Brightness.dark),
         contentPadding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
         sections: [
-          customClientSection,
+          if (!disabledSettings && !_hideNetwork && !_hideServer)
+            SettingsSection(
+              title: Text(translate('Network')),
+              tiles: [
+                SettingsTile(
+                  title: Text(translate('ID/Relay Server')),
+                  description: const ServerConnectionStatus(),
+                  leading: const Icon(Icons.dns_rounded),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onPressed: (context) {
+                    showServerSettings(gFFI.dialogManager, (callback) async {
+                      _isUsingPublicServer = await bind
+                          .mainIsUsingPublicServer();
+                      if (mounted) setState(callback);
+                    });
+                  },
+                ),
+              ],
+            ),
           if (!bind.isDisableAccount())
             SettingsSection(
               title: Text(translate('Account')),
@@ -905,7 +917,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
               ],
             ),
           SettingsSection(
-            title: Text(translate('General')),
+            title: Text(translate('Appearance and language')),
             tiles: [
               SettingsTile(
                 title: Text(translate('Theme')),
@@ -915,9 +927,6 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                     final label = switch (pref) {
                       CamelliaThemePreference.light => translate('Light'),
                       CamelliaThemePreference.dark => translate('Dark'),
-                      CamelliaThemePreference.midnight => translate(
-                        'OLED Midnight',
-                      ),
                       CamelliaThemePreference.system => translate(
                         'Follow System',
                       ),
@@ -931,8 +940,6 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                     final icon = switch (pref) {
                       CamelliaThemePreference.light => Icons.light_mode_rounded,
                       CamelliaThemePreference.dark => Icons.dark_mode_rounded,
-                      CamelliaThemePreference.midnight =>
-                        Icons.nights_stay_rounded,
                       CamelliaThemePreference.system =>
                         Icons.brightness_auto_rounded,
                     };
@@ -980,262 +987,54 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                   );
                 },
               ),
-              if (!bind.isDisableAccount())
-                SettingsTile.switchTile(
-                  leading: const Icon(Icons.edit_note_rounded),
-                  title: Text(translate('note-at-conn-end-tip')),
-                  initialValue: _allowAskForNoteAtEndOfConnection,
-                  onToggle: (v) async {
-                    if (v && !gFFI.userModel.isLogin) {
-                      final res = await loginDialog();
-                      if (res != true) return;
-                    }
-                    await mainSetLocalBoolOption(
-                      kOptionAllowAskForNoteAtEndOfConnection,
-                      v,
-                    );
-                    final newValue = mainGetLocalBoolOptionSync(
-                      kOptionAllowAskForNoteAtEndOfConnection,
-                    );
-                    setState(() {
-                      _allowAskForNoteAtEndOfConnection = newValue;
-                    });
-                  },
-                ),
-              if (!incomingOnly)
-                SettingsTile.switchTile(
-                  leading: const Icon(Icons.bedtime_off_rounded),
-                  title: Text(
-                    translate('keep-awake-during-outgoing-sessions-label'),
-                  ),
-                  initialValue: _preventSleepWhileConnected,
-                  onToggle: (v) async {
-                    await mainSetLocalBoolOption(
-                      kOptionKeepAwakeDuringOutgoingSessions,
-                      v,
-                    );
-                    setState(() {
-                      _preventSleepWhileConnected = v;
-                    });
-                  },
-                ),
             ],
           ),
-          SettingsSection(
-            title: Text(translate("Network")),
-            tiles: [
-              if (!disabledSettings && !_hideNetwork && !_hideServer)
-                SettingsTile(
-                  title: Text(translate('ID/Relay Server')),
-                  leading: const Icon(Icons.dns_rounded),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onPressed: (context) {
-                    showServerSettings(gFFI.dialogManager, (callback) async {
-                      _isUsingPublicServer = await bind
-                          .mainIsUsingPublicServer();
-                      if (mounted) setState(callback);
-                    });
-                  },
-                ),
-              if (!_hideNetwork && !_hideProxy)
-                SettingsTile(
-                  title: Text(translate('Socks5/Http(s) Proxy')),
-                  leading: const Icon(CamelliaIcons.tunnel),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onPressed: (context) {
-                    changeSocks5Proxy();
-                  },
-                ),
-              if (isAndroid && !bind.isOutgoingOnly())
-                SettingsTile(
-                  title: Text(translate('Deploy')),
-                  leading: const Icon(CamelliaIcons.shield),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onPressed: (context) {
-                    showDeployDialog();
-                  },
-                ),
-              if (!disabledSettings && !_hideNetwork && !_hideWebSocket)
-                SettingsTile.switchTile(
-                  leading: const Icon(Icons.swap_calls_rounded),
-                  title: Text(translate('Use WebSocket')),
-                  initialValue: _allowWebSocket,
-                  onToggle: isOptionFixed(kOptionAllowWebSocket)
-                      ? null
-                      : (v) async {
-                          await mainSetBoolOption(kOptionAllowWebSocket, v);
-                          final newValue = await mainGetBoolOption(
-                            kOptionAllowWebSocket,
-                          );
-                          setState(() {
-                            _allowWebSocket = newValue;
-                          });
-                        },
-                ),
-              if (isAndroid && !outgoingOnly && !_isUsingPublicServer)
-                SettingsTile.switchTile(
-                  leading: const Icon(Icons.portable_wifi_off_rounded),
-                  title: Text(translate('Disable UDP')),
-                  initialValue: _disableUdp,
-                  onToggle: isOptionFixed(kOptionDisableUdp)
-                      ? null
-                      : (v) async {
-                          await bind.mainSetOption(
-                            key: kOptionDisableUdp,
-                            value: v ? 'Y' : 'N',
-                          );
-                          final newValue =
-                              bind.mainGetOptionSync(key: kOptionDisableUdp) ==
-                              'Y';
-                          setState(() {
-                            _disableUdp = newValue;
-                          });
-                        },
-                ),
-              if (!incomingOnly)
-                SettingsTile.switchTile(
-                  leading: const Icon(Icons.bolt_rounded),
-                  title: Text(translate('Enable UDP hole punching')),
-                  initialValue: _enableUdpPunch,
-                  onToggle: (v) async {
-                    await mainSetLocalBoolOption(kOptionEnableUdpPunch, v);
-                    final newValue = mainGetLocalBoolOptionSync(
-                      kOptionEnableUdpPunch,
-                    );
-                    setState(() {
-                      _enableUdpPunch = newValue;
-                    });
-                  },
-                ),
-              if (!incomingOnly)
-                SettingsTile.switchTile(
-                  leading: const Icon(Icons.public_rounded),
-                  title: Text(translate('Enable IPv6 P2P connection')),
-                  initialValue: _enableIpv6Punch,
-                  onToggle: (v) async {
-                    await mainSetLocalBoolOption(kOptionEnableIpv6Punch, v);
-                    final newValue = mainGetLocalBoolOptionSync(
-                      kOptionEnableIpv6Punch,
-                    );
-                    setState(() {
-                      _enableIpv6Punch = newValue;
-                    });
-                  },
-                ),
-            ],
-          ),
-          if (!bind.isIncomingOnly()) defaultDisplaySection(),
-          if (isAndroid)
+          if (!incomingOnly || !bind.isDisableAccount())
             SettingsSection(
-              title: Text(translate('Hardware Codec')),
+              title: Text(translate('Session experience')),
               tiles: [
-                SettingsTile.switchTile(
-                  leading: const Icon(Icons.memory_rounded),
-                  title: Text(translate('Enable hardware codec')),
-                  initialValue: _enableHardwareCodec,
-                  onToggle: isOptionFixed(kOptionEnableHwcodec)
-                      ? null
-                      : (v) async {
-                          await mainSetBoolOption(kOptionEnableHwcodec, v);
-                          final newValue = await mainGetBoolOption(
-                            kOptionEnableHwcodec,
-                          );
-                          setState(() {
-                            _enableHardwareCodec = newValue;
-                          });
-                        },
-                ),
-              ],
-            ),
-          if (isAndroid)
-            SettingsSection(
-              title: Text(translate("Recording")),
-              tiles: [
-                if (!outgoingOnly)
+                if (!bind.isDisableAccount())
                   SettingsTile.switchTile(
-                    leading: const Icon(CamelliaIcons.record),
-                    title: Text(
-                      translate('Automatically record incoming sessions'),
-                    ),
-                    initialValue: _autoRecordIncomingSession,
-                    onToggle: isOptionFixed(kOptionAllowAutoRecordIncoming)
-                        ? null
-                        : (v) async {
-                            await bind.mainSetOption(
-                              key: kOptionAllowAutoRecordIncoming,
-                              value: bool2option(
-                                kOptionAllowAutoRecordIncoming,
-                                v,
-                              ),
-                            );
-                            final newValue = option2bool(
-                              kOptionAllowAutoRecordIncoming,
-                              await bind.mainGetOption(
-                                key: kOptionAllowAutoRecordIncoming,
-                              ),
-                            );
-                            setState(() {
-                              _autoRecordIncomingSession = newValue;
-                            });
-                          },
-                  ),
-                if (!outgoingOnly)
-                  SettingsTile.switchTile(
-                    leading: const Icon(CamelliaIcons.upload),
-                    title: Text(
-                      translate('Upload incoming session recordings to server'),
-                    ),
-                    initialValue: _uploadRecordingsToServer,
-                    onToggle: isOptionFixed(kOptionUploadRecordingsToServer)
-                        ? null
-                        : (v) async {
-                            await mainSetBoolOption(
-                              kOptionUploadRecordingsToServer,
-                              v,
-                            );
-                            final newValue = await mainGetBoolOption(
-                              kOptionUploadRecordingsToServer,
-                            );
-                            setState(() {
-                              _uploadRecordingsToServer = newValue;
-                            });
-                          },
+                    leading: const Icon(Icons.edit_note_rounded),
+                    title: Text(translate('note-at-conn-end-tip')),
+                    initialValue: _allowAskForNoteAtEndOfConnection,
+                    onToggle: (v) async {
+                      if (v && !gFFI.userModel.isLogin) {
+                        final res = await loginDialog();
+                        if (res != true) return;
+                      }
+                      await mainSetLocalBoolOption(
+                        kOptionAllowAskForNoteAtEndOfConnection,
+                        v,
+                      );
+                      final newValue = mainGetLocalBoolOptionSync(
+                        kOptionAllowAskForNoteAtEndOfConnection,
+                      );
+                      setState(() {
+                        _allowAskForNoteAtEndOfConnection = newValue;
+                      });
+                    },
                   ),
                 if (!incomingOnly)
                   SettingsTile.switchTile(
-                    leading: const Icon(CamelliaIcons.record),
+                    leading: const Icon(Icons.bedtime_off_rounded),
                     title: Text(
-                      translate('Automatically record outgoing sessions'),
+                      translate('keep-awake-during-outgoing-sessions-label'),
                     ),
-                    initialValue: _autoRecordOutgoingSession,
-                    onToggle: isOptionFixed(kOptionAllowAutoRecordOutgoing)
-                        ? null
-                        : (v) async {
-                            await bind.mainSetLocalOption(
-                              key: kOptionAllowAutoRecordOutgoing,
-                              value: bool2option(
-                                kOptionAllowAutoRecordOutgoing,
-                                v,
-                              ),
-                            );
-                            final newValue = option2bool(
-                              kOptionAllowAutoRecordOutgoing,
-                              bind.mainGetLocalOption(
-                                key: kOptionAllowAutoRecordOutgoing,
-                              ),
-                            );
-                            setState(() {
-                              _autoRecordOutgoingSession = newValue;
-                            });
-                          },
+                    initialValue: _preventSleepWhileConnected,
+                    onToggle: (v) async {
+                      await mainSetLocalBoolOption(
+                        kOptionKeepAwakeDuringOutgoingSessions,
+                        v,
+                      );
+                      setState(() {
+                        _preventSleepWhileConnected = v;
+                      });
+                    },
                   ),
-                SettingsTile(
-                  leading: const Icon(Icons.folder_outlined),
-                  title: Text(translate("Directory")),
-                  description: Text(bind.mainVideoSaveDirectory(root: false)),
-                ),
               ],
             ),
+          if (!bind.isIncomingOnly()) defaultDisplaySection(),
           if (isAndroid &&
               !disabledSettings &&
               !outgoingOnly &&
@@ -1246,7 +1045,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
               !outgoingOnly &&
               !hideSecuritySettings)
             SettingsSection(
-              title: Text(translate("Share screen")),
+              title: Text(translate("Device and access")),
               tiles: shareScreenTiles,
             ),
           if (isAndroid &&
@@ -1257,6 +1056,235 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
               title: Text(translate("Enhancements")),
               tiles: enhancementsTiles,
             ),
+          if (isAndroid || !incomingOnly || (!_hideNetwork && !_hideProxy))
+            SettingsDisclosure(
+              storageKey: 'mobile-settings-advanced',
+              children: [
+                SettingsSection(
+                  title: Text(translate("Network")),
+                  tiles: [
+                    if (!_hideNetwork && !_hideProxy)
+                      SettingsTile(
+                        title: Text(translate('Socks5/Http(s) Proxy')),
+                        leading: const Icon(CamelliaIcons.tunnel),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onPressed: (context) {
+                          changeSocks5Proxy();
+                        },
+                      ),
+                    if (isAndroid && !bind.isOutgoingOnly())
+                      SettingsTile(
+                        title: Text(translate('Deploy')),
+                        leading: const Icon(CamelliaIcons.shield),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onPressed: (context) {
+                          showDeployDialog();
+                        },
+                      ),
+                    if (!disabledSettings && !_hideNetwork && !_hideWebSocket)
+                      SettingsTile.switchTile(
+                        leading: const Icon(Icons.swap_calls_rounded),
+                        title: Text(translate('Use WebSocket')),
+                        initialValue: _allowWebSocket,
+                        onToggle: isOptionFixed(kOptionAllowWebSocket)
+                            ? null
+                            : (v) async {
+                                await mainSetBoolOption(
+                                  kOptionAllowWebSocket,
+                                  v,
+                                );
+                                final newValue = await mainGetBoolOption(
+                                  kOptionAllowWebSocket,
+                                );
+                                setState(() {
+                                  _allowWebSocket = newValue;
+                                });
+                              },
+                      ),
+                    if (isAndroid && !outgoingOnly && !_isUsingPublicServer)
+                      SettingsTile.switchTile(
+                        leading: const Icon(Icons.portable_wifi_off_rounded),
+                        title: Text(translate('Disable UDP')),
+                        initialValue: _disableUdp,
+                        onToggle: isOptionFixed(kOptionDisableUdp)
+                            ? null
+                            : (v) async {
+                                await bind.mainSetOption(
+                                  key: kOptionDisableUdp,
+                                  value: v ? 'Y' : 'N',
+                                );
+                                final newValue =
+                                    bind.mainGetOptionSync(
+                                      key: kOptionDisableUdp,
+                                    ) ==
+                                    'Y';
+                                setState(() {
+                                  _disableUdp = newValue;
+                                });
+                              },
+                      ),
+                    if (!incomingOnly)
+                      SettingsTile.switchTile(
+                        leading: const Icon(Icons.bolt_rounded),
+                        title: Text(translate('Enable UDP hole punching')),
+                        initialValue: _enableUdpPunch,
+                        onToggle: (v) async {
+                          await mainSetLocalBoolOption(
+                            kOptionEnableUdpPunch,
+                            v,
+                          );
+                          final newValue = mainGetLocalBoolOptionSync(
+                            kOptionEnableUdpPunch,
+                          );
+                          setState(() {
+                            _enableUdpPunch = newValue;
+                          });
+                        },
+                      ),
+                    if (!incomingOnly)
+                      SettingsTile.switchTile(
+                        leading: const Icon(Icons.public_rounded),
+                        title: Text(translate('Enable IPv6 P2P connection')),
+                        initialValue: _enableIpv6Punch,
+                        onToggle: (v) async {
+                          await mainSetLocalBoolOption(
+                            kOptionEnableIpv6Punch,
+                            v,
+                          );
+                          final newValue = mainGetLocalBoolOptionSync(
+                            kOptionEnableIpv6Punch,
+                          );
+                          setState(() {
+                            _enableIpv6Punch = newValue;
+                          });
+                        },
+                      ),
+                  ],
+                ),
+                if (isAndroid)
+                  SettingsSection(
+                    title: Text(translate('Hardware Codec')),
+                    tiles: [
+                      SettingsTile.switchTile(
+                        leading: const Icon(Icons.memory_rounded),
+                        title: Text(translate('Enable hardware codec')),
+                        initialValue: _enableHardwareCodec,
+                        onToggle: isOptionFixed(kOptionEnableHwcodec)
+                            ? null
+                            : (v) async {
+                                await mainSetBoolOption(
+                                  kOptionEnableHwcodec,
+                                  v,
+                                );
+                                final newValue = await mainGetBoolOption(
+                                  kOptionEnableHwcodec,
+                                );
+                                setState(() {
+                                  _enableHardwareCodec = newValue;
+                                });
+                              },
+                      ),
+                    ],
+                  ),
+                if (isAndroid)
+                  SettingsSection(
+                    title: Text(translate("Recording")),
+                    tiles: [
+                      if (!outgoingOnly)
+                        SettingsTile.switchTile(
+                          leading: const Icon(CamelliaIcons.record),
+                          title: Text(
+                            translate('Automatically record incoming sessions'),
+                          ),
+                          initialValue: _autoRecordIncomingSession,
+                          onToggle:
+                              isOptionFixed(kOptionAllowAutoRecordIncoming)
+                              ? null
+                              : (v) async {
+                                  await bind.mainSetOption(
+                                    key: kOptionAllowAutoRecordIncoming,
+                                    value: bool2option(
+                                      kOptionAllowAutoRecordIncoming,
+                                      v,
+                                    ),
+                                  );
+                                  final newValue = option2bool(
+                                    kOptionAllowAutoRecordIncoming,
+                                    await bind.mainGetOption(
+                                      key: kOptionAllowAutoRecordIncoming,
+                                    ),
+                                  );
+                                  setState(() {
+                                    _autoRecordIncomingSession = newValue;
+                                  });
+                                },
+                        ),
+                      if (!outgoingOnly)
+                        SettingsTile.switchTile(
+                          leading: const Icon(CamelliaIcons.upload),
+                          title: Text(
+                            translate(
+                              'Upload incoming session recordings to server',
+                            ),
+                          ),
+                          initialValue: _uploadRecordingsToServer,
+                          onToggle:
+                              isOptionFixed(kOptionUploadRecordingsToServer)
+                              ? null
+                              : (v) async {
+                                  await mainSetBoolOption(
+                                    kOptionUploadRecordingsToServer,
+                                    v,
+                                  );
+                                  final newValue = await mainGetBoolOption(
+                                    kOptionUploadRecordingsToServer,
+                                  );
+                                  setState(() {
+                                    _uploadRecordingsToServer = newValue;
+                                  });
+                                },
+                        ),
+                      if (!incomingOnly)
+                        SettingsTile.switchTile(
+                          leading: const Icon(CamelliaIcons.record),
+                          title: Text(
+                            translate('Automatically record outgoing sessions'),
+                          ),
+                          initialValue: _autoRecordOutgoingSession,
+                          onToggle:
+                              isOptionFixed(kOptionAllowAutoRecordOutgoing)
+                              ? null
+                              : (v) async {
+                                  await bind.mainSetLocalOption(
+                                    key: kOptionAllowAutoRecordOutgoing,
+                                    value: bool2option(
+                                      kOptionAllowAutoRecordOutgoing,
+                                      v,
+                                    ),
+                                  );
+                                  final newValue = option2bool(
+                                    kOptionAllowAutoRecordOutgoing,
+                                    bind.mainGetLocalOption(
+                                      key: kOptionAllowAutoRecordOutgoing,
+                                    ),
+                                  );
+                                  setState(() {
+                                    _autoRecordOutgoingSession = newValue;
+                                  });
+                                },
+                        ),
+                      SettingsTile(
+                        leading: const Icon(Icons.folder_outlined),
+                        title: Text(translate("Directory")),
+                        description: Text(
+                          bind.mainVideoSaveDirectory(root: false),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          customClientSection,
           SettingsSection(
             title: Text(translate("About")),
             tiles: [
@@ -1566,11 +1594,6 @@ void showThemeSettings(
               translate('Dark'),
               Icons.dark_mode_rounded,
             ),
-            (
-              CamelliaThemePreference.midnight,
-              translate('OLED Midnight'),
-              Icons.nights_stay_rounded,
-            ),
           ];
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -1672,12 +1695,6 @@ void showThemeSettings(
             getRadio(
               Text(translate('Dark')),
               CamelliaThemePreference.dark,
-              themePref,
-              isOptFixed ? null : setTheme,
-            ),
-            getRadio(
-              Text(translate('OLED Midnight')),
-              CamelliaThemePreference.midnight,
               themePref,
               isOptFixed ? null : setTheme,
             ),

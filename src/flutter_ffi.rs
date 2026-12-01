@@ -1089,17 +1089,16 @@ pub fn main_set_options(json: String) {
             &crate::get_builtin_option(config::keys::OPTION_ENABLE_PERM_CHANGE_IN_ACCEPT_WINDOW),
         );
         if !allow_perm_change_in_accept_window && crate::ui_cm_interface::has_active_clients() {
+            let current = config::Config::get_options();
             for key in [
                 config::keys::OPTION_ENABLE_CLIPBOARD,
                 config::keys::OPTION_ENABLE_FILE_TRANSFER,
                 config::keys::OPTION_ENABLE_AUDIO,
             ] {
-                if let Some(value) = map.remove(key) {
-                    log::info!(
-                        "blocked main_set_options item by policy, key={}, value={}",
-                        key,
-                        value
-                    );
+                if let Some(value) = current.get(key) {
+                    map.insert(key.to_owned(), value.clone());
+                } else {
+                    map.remove(key);
                 }
             }
         }

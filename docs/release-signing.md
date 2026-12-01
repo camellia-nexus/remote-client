@@ -2,7 +2,7 @@
 
 The current workflow publishes SHA-256 checksums, source/CI metadata, native signing status, and GitHub/Sigstore build attestations. Platform-native certificates remain optional; complete credential groups are validated before use.
 
-The automated release matrix is Linux x64, Windows x64, macOS universal, Android ARM64 and Web. iOS commands below describe available preparation/build scripts; the current release workflow does not invoke or publish them. Neither `versions.json` nor organization `release-evidence.json` is currently generated. See [releasing.md](releasing.md) for the actual publication flow.
+The automated release matrix is Linux x64, Windows x64, macOS universal and Android ARM64. iOS commands below describe available preparation/build scripts; the current release workflow does not invoke or publish them. Neither `versions.json` nor organization `release-evidence.json` is currently generated. See [releasing.md](releasing.md) for the actual publication flow.
 
 Credential selection is deterministic: a complete verified public-trust group
 has the highest distribution trust, followed by a complete private-trust or

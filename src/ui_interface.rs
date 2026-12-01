@@ -206,6 +206,7 @@ pub fn is_option_fixed(key: &str) -> bool {
             .unwrap()
             .contains_key(key)
         || config::OVERWRITE_SETTINGS.read().unwrap().contains_key(key)
+        || Config::is_managed_option(key)
 }
 
 #[inline]
@@ -493,11 +494,21 @@ pub fn set_options(m: HashMap<String, String>) {
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
-        *OPTIONS.lock().unwrap() = m.clone();
-        ipc::set_options(m).ok();
+        match ipc::set_options(m) {
+            Ok(()) => *OPTIONS.lock().unwrap() = Config::get_options(),
+            Err(err) => log::error!("Failed to apply settings: {err}"),
+        }
     }
     #[cfg(any(target_os = "android", target_os = "ios"))]
-    Config::set_options(m);
+    {
+        if let Err(err) = Config::try_set_options(m) {
+            log::error!("Failed to apply settings: {err}");
+            return;
+        }
+        #[cfg(target_os = "android")]
+        crate::rendezvous_mediator::RendezvousMediator::restart();
+        crate::common::test_rendezvous_server();
+    }
 }
 
 #[inline]

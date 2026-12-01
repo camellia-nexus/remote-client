@@ -5,7 +5,7 @@
   "source_commit": "cb2c7e57fc4dc5c00c59eee0603f465bc50805c5",
   "upstream_repository": "https://github.com/rustdesk/rustdesk",
   "protocol_repository": "../remote-protocol.git",
-  "protocol_source_commit": "5c8da3a419ccedd2db4763f3b088937d9c87aa43",
+  "protocol_source_commit": "264c5a5a253e496b0de2366fdd8a5b11c818524e",
   "history_policy": "fresh-root-snapshot",
   "license": "AGPL-3.0-only"
 }

@@ -125,7 +125,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 250));
 
         // Verify Settings sidebar tabs and General section rendered
-        expect(find.text('General'), findsWidgets);
+        expect(find.text('Common settings'), findsWidgets);
         expect(find.text('Network'), findsWidgets);
         expect(tester.takeException(), isNull);
 

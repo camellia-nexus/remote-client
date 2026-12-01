@@ -52,36 +52,31 @@ class _TabInfo {
   const _TabInfo(this.key, this.label, this.unselected, this.selected);
 }
 
-enum SettingsTabKey {
-  general,
-  safety,
-  network,
-  display,
-  plugin,
-  account,
-  printer,
-  about,
-}
+enum SettingsTabKey { general, display, safety, about }
 
 class DesktopSettingPage extends StatefulWidget {
   final SettingsTabKey initialTabkey;
+  static bool get showSecurity =>
+      !isWeb &&
+      !bind.isOutgoingOnly() &&
+      !bind.isDisableSettings() &&
+      bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) != 'Y';
+
+  static bool get showNetwork =>
+      !bind.isDisableSettings() &&
+      bind.mainGetBuildinOption(key: kOptionHideNetworkSetting) != 'Y';
+
+  static bool get showPlugins =>
+      !isWeb && !bind.isIncomingOnly() && bind.pluginFeatureIsEnabled();
+
+  static bool get showPrinter =>
+      isWindows &&
+      bind.mainGetBuildinOption(key: kOptionHideRemotePrinterSetting) != 'Y';
+
   static final List<SettingsTabKey> tabKeys = [
     SettingsTabKey.general,
-    if (!isWeb &&
-        !bind.isOutgoingOnly() &&
-        !bind.isDisableSettings() &&
-        bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) != 'Y')
-      SettingsTabKey.safety,
-    if (!bind.isDisableSettings() &&
-        bind.mainGetBuildinOption(key: kOptionHideNetworkSetting) != 'Y')
-      SettingsTabKey.network,
     if (!bind.isIncomingOnly()) SettingsTabKey.display,
-    if (!isWeb && !bind.isIncomingOnly() && bind.pluginFeatureIsEnabled())
-      SettingsTabKey.plugin,
-    if (!bind.isDisableAccount()) SettingsTabKey.account,
-    if (isWindows &&
-        bind.mainGetBuildinOption(key: kOptionHideRemotePrinterSetting) != 'Y')
-      SettingsTabKey.printer,
+    if (showSecurity || showPlugins || showPrinter) SettingsTabKey.safety,
     SettingsTabKey.about,
   ];
 
@@ -250,111 +245,45 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     super.dispose();
   }
 
-  List<_TabInfo> _settingTabs() {
-    final List<_TabInfo> settingTabs = <_TabInfo>[];
-    for (final tab in DesktopSettingPage.tabKeys) {
+  List<_TabInfo> _settingTabs() => [
+    for (final tab in DesktopSettingPage.tabKeys)
       switch (tab) {
-        case SettingsTabKey.general:
-          settingTabs.add(
-            const _TabInfo(
-              SettingsTabKey.general,
-              'General',
-              Icons.tune_rounded,
-              Icons.tune_rounded,
-            ),
-          );
-        case SettingsTabKey.safety:
-          settingTabs.add(
-            const _TabInfo(
-              SettingsTabKey.safety,
-              'Security',
-              Icons.shield_outlined,
-              Icons.shield_rounded,
-            ),
-          );
-        case SettingsTabKey.network:
-          settingTabs.add(
-            const _TabInfo(
-              SettingsTabKey.network,
-              'Network',
-              Icons.hub_outlined,
-              Icons.hub_rounded,
-            ),
-          );
-        case SettingsTabKey.display:
-          settingTabs.add(
-            const _TabInfo(
-              SettingsTabKey.display,
-              'Display',
-              Icons.desktop_windows_outlined,
-              Icons.desktop_windows_rounded,
-            ),
-          );
-        case SettingsTabKey.plugin:
-          settingTabs.add(
-            const _TabInfo(
-              SettingsTabKey.plugin,
-              'Plugin',
-              Icons.extension_outlined,
-              Icons.extension_rounded,
-            ),
-          );
-        case SettingsTabKey.account:
-          settingTabs.add(
-            const _TabInfo(
-              SettingsTabKey.account,
-              'Account',
-              Icons.person_outline_rounded,
-              Icons.person_rounded,
-            ),
-          );
-        case SettingsTabKey.printer:
-          settingTabs.add(
-            const _TabInfo(
-              SettingsTabKey.printer,
-              'Printer',
-              Icons.print_outlined,
-              Icons.print_rounded,
-            ),
-          );
-        case SettingsTabKey.about:
-          settingTabs.add(
-            const _TabInfo(
-              SettingsTabKey.about,
-              'About',
-              Icons.info_outline_rounded,
-              Icons.info_rounded,
-            ),
-          );
-      }
-    }
-    return settingTabs;
-  }
+        SettingsTabKey.general => const _TabInfo(
+          SettingsTabKey.general,
+          'Common settings',
+          Icons.tune_rounded,
+          Icons.tune_rounded,
+        ),
+        SettingsTabKey.display => const _TabInfo(
+          SettingsTabKey.display,
+          'Session experience',
+          Icons.desktop_windows_outlined,
+          Icons.desktop_windows_rounded,
+        ),
+        SettingsTabKey.safety => const _TabInfo(
+          SettingsTabKey.safety,
+          'Device and access',
+          Icons.shield_outlined,
+          Icons.shield_rounded,
+        ),
+        SettingsTabKey.about => const _TabInfo(
+          SettingsTabKey.about,
+          'About',
+          Icons.info_outline_rounded,
+          Icons.info_rounded,
+        ),
+      },
+  ];
 
-  List<Widget> _children() {
-    final children = List<Widget>.empty(growable: true);
-    for (final tab in DesktopSettingPage.tabKeys) {
+  List<Widget> _children() => [
+    for (final tab in DesktopSettingPage.tabKeys)
       switch (tab) {
-        case SettingsTabKey.general:
-          children.add(const _General());
-        case SettingsTabKey.safety:
-          children.add(const _Safety());
-        case SettingsTabKey.network:
-          children.add(const _Network());
-        case SettingsTabKey.display:
-          children.add(const _Display());
-        case SettingsTabKey.plugin:
-          children.add(const _Plugin());
-        case SettingsTabKey.account:
-          children.add(const _Account());
-        case SettingsTabKey.printer:
-          children.add(const _Printer());
-        case SettingsTabKey.about:
-          children.add(const _About());
-      }
-    }
-    return children;
-  }
+        SettingsTabKey.general => const _General(),
+        SettingsTabKey.display => const _Display(),
+        SettingsTabKey.safety => const _Safety(),
+        SettingsTabKey.about => const _About(),
+      },
+  ];
 
   Future<bool> _shouldUseBlock() async =>
       await canBeBlocked() && stateGlobal.videoConnCount > 0;
@@ -389,7 +318,6 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
       builder: (context, constraints) {
         final useHorizontalTabs = constraints.maxWidth < 860;
         final compact = constraints.maxWidth < 720;
-        final glass = CamelliaGlassTokens.of(context);
         final pageArea = Expanded(
           child: LayoutBuilder(
             builder: (context, contentConstraints) {
@@ -428,17 +356,9 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _horizontalTabStrip(context, tabs: _settingTabs()),
-                    Divider(
-                      height: 1,
-                      thickness: 0.85,
-                      color: glass.specularBottom,
-                    ),
+                    const SizedBox(height: 6),
                     _contentHeader(context, compact: compact),
-                    Divider(
-                      height: 1,
-                      thickness: 0.85,
-                      color: glass.specularBottom,
-                    ),
+                    const SizedBox(height: 6),
                     pageArea,
                   ],
                 ),
@@ -449,51 +369,44 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
 
         return _buildBlock(
           children: <Widget>[
-            GlassSurface(
-              layer: CamelliaGlassLayer.sidebar,
-              borderRadius: BorderRadius.zero,
-              showShadow: false,
-              strokeWidth: 0,
-              child: SizedBox(
-                width: _kTabWidth,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 16, 16, 8),
-                      child: Text(
-                        translate('Settings'),
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w400,
-                              letterSpacing: 0.3,
-                            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 0, 8),
+              child: GlassSurface(
+                layer: CamelliaGlassLayer.sidebar,
+                showShadow: false,
+                child: SizedBox(
+                  width: _kTabWidth,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 16, 16, 8),
+                        child: Text(
+                          translate('Settings'),
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w400,
+                                letterSpacing: 0.3,
+                              ),
+                        ),
                       ),
-                    ),
-                    Flexible(
-                      child: _listView(tabs: _settingTabs(), compact: false),
-                    ),
-                  ],
+                      Flexible(
+                        child: _listView(tabs: _settingTabs(), compact: false),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-            VerticalDivider(
-              width: 1,
-              thickness: 0.85,
-              color: glass.specularBottom,
-            ),
+            const SizedBox(width: 8),
             Expanded(
               child: Column(
                 children: [
                   _contentHeader(context, compact: false),
-                  Divider(
-                    height: 1,
-                    thickness: 0.85,
-                    color: glass.specularBottom,
-                  ),
+                  const SizedBox(height: 6),
                   pageArea,
                 ],
               ),
@@ -667,13 +580,9 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   }
 
   String _tabDescription(SettingsTabKey key) => switch (key) {
-    SettingsTabKey.general => 'Appearance, language, and app behavior',
+    SettingsTabKey.general => 'Network, account, and appearance',
     SettingsTabKey.safety => 'Authentication and incoming access',
-    SettingsTabKey.network => 'Servers, proxy, and transport',
     SettingsTabKey.display => 'Image quality and remote screen behavior',
-    SettingsTabKey.plugin => 'Extensions and integrations',
-    SettingsTabKey.account => 'Profile and cloud services',
-    SettingsTabKey.printer => 'Remote printing preferences',
     SettingsTabKey.about => 'Version, privacy, and licenses',
   };
 
@@ -793,16 +702,24 @@ class _GeneralState extends State<_General> {
   @override
   Widget build(BuildContext context) {
     return ListView(
+      key: const PageStorageKey('common-settings'),
       padding: const EdgeInsets.only(bottom: _kListViewBottomMargin),
       children: [
-        if (!isWeb) service(),
+        if (DesktopSettingPage.showNetwork) const _Network(),
+        if (!bind.isDisableAccount()) const _Account(),
         theme(),
         languageSection(),
-        if (!isWeb) hwcodec(),
-        if (!isWeb) audio(context),
-        if (!isWeb) record(context),
-        if (!isWeb) const WaylandCard(),
-        other(),
+        SettingsDisclosure(
+          storageKey: 'desktop-common-advanced',
+          children: [
+            if (!isWeb) service(),
+            if (!isWeb) hwcodec(),
+            if (!isWeb) audio(context),
+            if (!isWeb) record(context),
+            if (!isWeb) const WaylandCard(),
+            other(),
+          ],
+        ),
       ],
     );
   }
@@ -828,7 +745,6 @@ class _GeneralState extends State<_General> {
         final current = switch (MyTheme.getThemePreference()) {
           CamelliaThemePreference.light => 'light',
           CamelliaThemePreference.dark => 'dark',
-          CamelliaThemePreference.midnight => 'midnight',
           CamelliaThemePreference.system => 'system',
         };
         final currentStyle = MyTheme.getThemeStyle().name;
@@ -874,14 +790,6 @@ class _GeneralState extends State<_General> {
                               icon: Icons.dark_mode_rounded,
                               label: compact ? null : translate('Dark'),
                               tooltip: translate('Dark'),
-                            ),
-                            GlassSegmentItem(
-                              value: 'midnight',
-                              icon: Icons.nights_stay_rounded,
-                              label: compact
-                                  ? null
-                                  : translate('OLED Midnight'),
-                              tooltip: translate('OLED Midnight'),
                             ),
                             GlassSegmentItem(
                               value: 'system',
@@ -1486,24 +1394,35 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: _kListViewBottomMargin),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _lock(locked, 'Unlock Security Settings', () {
-            locked = false;
-            setState(() {});
-          }),
-          preventMouseKeyBuilder(
-            block: locked,
-            child: Column(
+          if (DesktopSettingPage.showSecurity) ...[
+            _lock(locked, 'Unlock Security Settings', () {
+              locked = false;
+              setState(() {});
+            }),
+            preventMouseKeyBuilder(
+              block: locked,
+              child: Column(
+                children: [
+                  permissions(context),
+                  password(context),
+                  tfaSection(),
+                  // COMPAT-001 contract: _Card(title: 'ID', children: [changeId()])
+                  if (!isChangeIdDisabled()) changeId(),
+                  more(context),
+                ],
+              ),
+            ),
+          ],
+          if (DesktopSettingPage.showPlugins || DesktopSettingPage.showPrinter)
+            SettingsDisclosure(
+              storageKey: 'desktop-device-advanced',
               children: [
-                permissions(context),
-                password(context),
-                tfaSection(),
-                // COMPAT-001 contract: _Card(title: 'ID', children: [changeId()])
-                if (!isChangeIdDisabled()) changeId(),
-                more(context),
+                if (DesktopSettingPage.showPlugins) const _Plugin(),
+                if (DesktopSettingPage.showPrinter) const _Printer(),
               ],
             ),
-          ),
         ],
       ),
     );
@@ -2224,8 +2143,8 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return ListView(
-      padding: const EdgeInsets.only(bottom: _kListViewBottomMargin),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _lock(locked, 'Unlock Network Settings', () {
           locked = false;
@@ -2254,23 +2173,18 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
 
     final outgoingOnly = bind.isOutgoingOnly();
 
+    final serverTile = SettingsTile(
+      leading: const Icon(Icons.dns_outlined),
+      title: Text(translate('ID/Relay Server')),
+      description: const ServerConnectionStatus(),
+      enabled: !locked,
+      trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+      onPressed: (_) => showServerSettings(gFFI.dialogManager, (fn) {
+        if (mounted) setState(fn);
+      }),
+    );
+
     final tiles = <AbstractSettingsTile>[];
-    if (!hideServer) {
-      tiles.add(
-        SettingsTile(
-          leading: const Icon(Icons.dns_outlined),
-          title: Text(translate('ID/Relay Server')),
-          description: Text(
-            translate('Configure custom rendezvous, relay, and API endpoints'),
-          ),
-          enabled: !locked,
-          trailing: const Icon(Icons.chevron_right_rounded, size: 20),
-          onPressed: (_) => showServerSettings(gFFI.dialogManager, (fn) {
-            if (mounted) setState(fn);
-          }),
-        ),
-      );
-    }
     if (!hideProxy) {
       tiles.add(
         SettingsTile(
@@ -2310,51 +2224,44 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
       );
     }
 
-    final sectionWidget = SettingsGroup(
+    return SettingsGroup(
       title: translate('Network'),
-      subtitle: translate(
-        'Configure rendezvous, relay, proxy, and transport protocols',
-      ),
-      tiles: tiles,
-    );
-
-    if (!isWeb) {
-      return Column(
-        children: [
-          sectionWidget,
-          futureBuilder(
-            future: bind.mainIsUsingPublicServer(),
-            hasData: (isUsingPublicServer) {
-              if (isUsingPublicServer || outgoingOnly) {
-                return const Offstage();
-              } else {
-                return SettingsGroup(
-                  tiles: [
-                    SettingsTile.switchTile(
-                      leading: const Icon(Icons.lan_outlined),
-                      title: Text(translate('Disable UDP')),
-                      description: Text(translate('disable-udp-tip')),
-                      enabled: !locked && !isOptionFixed(kOptionDisableUdp),
-                      initialValue:
-                          bind.mainGetOptionSync(key: kOptionDisableUdp) == 'Y',
-                      onToggle: (value) async {
-                        await bind.mainSetOption(
-                          key: kOptionDisableUdp,
-                          value: value ? 'Y' : 'N',
-                        );
-                        if (mounted) setState(() {});
-                      },
-                    ),
-                  ],
-                );
-              }
-            },
+      tiles: [
+        if (!hideServer) serverTile,
+        if (tiles.isNotEmpty || !outgoingOnly)
+          CustomSettingsTile(
+            child: SettingsDisclosure(
+              storageKey: 'desktop-network-advanced',
+              children: [
+                ...tiles,
+                if (!outgoingOnly)
+                  futureBuilder(
+                    future: bind.mainIsUsingPublicServer(),
+                    hasData: (isUsingPublicServer) {
+                      if (isUsingPublicServer) return const SizedBox.shrink();
+                      return SettingsTile.switchTile(
+                        leading: const Icon(Icons.lan_outlined),
+                        title: Text(translate('Disable UDP')),
+                        description: Text(translate('disable-udp-tip')),
+                        enabled: !locked && !isOptionFixed(kOptionDisableUdp),
+                        initialValue:
+                            bind.mainGetOptionSync(key: kOptionDisableUdp) ==
+                            'Y',
+                        onToggle: (value) async {
+                          await bind.mainSetOption(
+                            key: kOptionDisableUdp,
+                            value: value ? 'Y' : 'N',
+                          );
+                          if (mounted) setState(() {});
+                        },
+                      );
+                    },
+                  ),
+              ],
+            ),
           ),
-        ],
-      );
-    }
-
-    return sectionWidget;
+      ],
+    );
   }
 }
 
@@ -2632,8 +2539,8 @@ class _AccountState extends State<_Account> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return ListView(
-      padding: const EdgeInsets.only(bottom: _kListViewBottomMargin),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Obx(() {
           final isSignedIn = gFFI.userModel.userName.value.isNotEmpty;
@@ -2771,16 +2678,21 @@ class _Plugin extends StatefulWidget {
 
 class _PluginState extends State<_Plugin> {
   @override
-  Widget build(BuildContext context) {
+  void initState() {
+    super.initState();
     bind.pluginListReload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ChangeNotifierProvider.value(
       value: pluginManager,
       child: Consumer<PluginManager>(
         builder: (context, model, child) {
           if (model.plugins.isEmpty) {
-            return ListView(
-              padding: const EdgeInsets.only(bottom: _kListViewBottomMargin),
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SettingsGroup(
                   title: translate('Plugin'),
@@ -2825,8 +2737,8 @@ class _PluginState extends State<_Plugin> {
               ],
             );
           }
-          return ListView(
-            padding: const EdgeInsets.only(bottom: _kListViewBottomMargin),
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: model.plugins.map((entry) => pluginCard(entry)).toList(),
           );
         },
@@ -2860,8 +2772,8 @@ class _PrinterState extends State<_Printer> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.only(bottom: _kListViewBottomMargin),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [outgoing(context), incoming(context)],
     );
   }

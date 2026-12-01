@@ -1,6 +1,15 @@
 lazy_static::lazy_static! {
 pub static ref T: std::collections::HashMap<&'static str, &'static str> =
     [
+        ("Common settings", "常用设置"),
+        ("Session experience", "会话体验"),
+        ("Device and access", "设备与访问"),
+        ("Advanced settings", "高级设置"),
+        ("Appearance and language", "外观与语言"),
+        ("Restore default service", "恢复默认服务"),
+        ("Some settings are managed by your organization", "部分设置由你的组织管理"),
+        ("Switch between Light, Dark, or System appearance.", "切换浅色、深色或跟随系统外观。"),
+        ("Network, account, and appearance", "网络、账号与外观"),
         ("Status", "状态"),
         ("Your Desktop", "你的桌面"),
         ("desk_tip", "你的桌面可以通过下面的 ID 和密码访问。"),

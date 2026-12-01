@@ -1236,6 +1236,7 @@ pub fn get_api_server(api: String, custom: String) -> String {
         res.pop();
     }
     if res.starts_with("https")
+        && res != Config::release_server_default("api-server")
         && res.ends_with(":21114")
         && get_builtin_option(keys::OPTION_ALLOW_HTTPS_21114) != "Y"
     {
@@ -1253,6 +1254,10 @@ fn get_api_server_(api: String, custom: String) -> String {
     }
     if !api.is_empty() {
         return api.to_owned();
+    }
+    let preset = Config::release_server_default("api-server");
+    if custom.is_empty() && !preset.is_empty() {
+        return preset.to_owned();
     }
     let api = config::API_SERVER.read().unwrap().clone();
     if !api.is_empty() {
@@ -1925,7 +1930,10 @@ pub async fn get_key(sync: bool) -> String {
         options.remove("key").unwrap_or_default()
     };
     if key.is_empty() {
-        key = config::RS_PUB_KEY.read().unwrap().clone();
+        key = Config::release_server_default("key").to_owned();
+        if key.is_empty() {
+            key = config::RS_PUB_KEY.read().unwrap().clone();
+        }
     }
     key
 }

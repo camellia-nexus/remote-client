@@ -15,7 +15,7 @@ import '../../ui/glass_components.dart';
 import 'dragable_divider.dart';
 
 /// Theme-aware active brand accent guaranteeing WCAG AA+ contrast across
-/// Light, Dark, and OLED Midnight across all three Camellia theme styles.
+/// Light, Dark, and System across all three Camellia theme styles.
 Color _shellActiveAccent(BuildContext context) {
   return Theme.of(context).colorScheme.primary;
 }
@@ -343,7 +343,6 @@ class CamelliaDesktopShellState extends State<CamelliaDesktopShell> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AppVisual.tokens(context);
     final glass = CamelliaGlassTokens.of(context);
 
     final shellBody = LayoutBuilder(
@@ -385,55 +384,64 @@ class CamelliaDesktopShellState extends State<CamelliaDesktopShell> {
                       ),
                       curve: CamelliaMotion.springSnappy,
                       width: effectiveWidth,
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: glass.sidebarTint,
-                        border: Border(
-                          top: BorderSide(color: glass.specularTop, width: 0.6),
+                      padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 0, 8),
+                      child: Container(
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          color: glass.sidebarTint,
+                          borderRadius: glass.themeStyle.shape(
+                            null,
+                            surface: true,
+                          ),
+                          border: Border.all(
+                            color: glass.specularBottom,
+                            width: 0.75,
+                          ),
                         ),
-                      ),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(
-                          sigmaX: glass.sidebarBlur,
-                          sigmaY: glass.sidebarBlur,
-                        ),
-                        child: LayoutBuilder(
-                          builder: (context, sidebarConstraints) {
-                            final renderCollapsed =
-                                collapsed || sidebarConstraints.maxWidth < 156;
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _buildSidebarHeader(context, renderCollapsed),
-                                _buildCommandPaletteTrigger(
-                                  context,
-                                  renderCollapsed,
-                                ),
-                                const SizedBox(height: 8),
-                                // Destination list
-                                Expanded(
-                                  child: ListView(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 2,
-                                    ),
-                                    children: visibleDestinations.map((dest) {
-                                      return _DesktopNavItem(
-                                        key: ValueKey(
-                                          'desktop-nav-${dest.name}',
-                                        ),
-                                        destination: dest,
-                                        isSelected: dest == activeDestination,
-                                        isCollapsed: renderCollapsed,
-                                        onTap: () => setDestination(dest),
-                                      );
-                                    }).toList(),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(
+                            sigmaX: glass.sidebarBlur,
+                            sigmaY: glass.sidebarBlur,
+                          ),
+                          child: LayoutBuilder(
+                            builder: (context, sidebarConstraints) {
+                              final renderCollapsed =
+                                  collapsed ||
+                                  sidebarConstraints.maxWidth < 156;
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _buildSidebarHeader(context, renderCollapsed),
+                                  _buildCommandPaletteTrigger(
+                                    context,
+                                    renderCollapsed,
                                   ),
-                                ),
-                                // Bottom status pill / footer
-                                _buildSidebarFooter(context, renderCollapsed),
-                              ],
-                            );
-                          },
+                                  const SizedBox(height: 8),
+                                  // Destination list
+                                  Expanded(
+                                    child: ListView(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 2,
+                                      ),
+                                      children: visibleDestinations.map((dest) {
+                                        return _DesktopNavItem(
+                                          key: ValueKey(
+                                            'desktop-nav-${dest.name}',
+                                          ),
+                                          destination: dest,
+                                          isSelected: dest == activeDestination,
+                                          isCollapsed: renderCollapsed,
+                                          onTap: () => setDestination(dest),
+                                        );
+                                      }).toList(),
+                                    ),
+                                  ),
+                                  // Bottom status pill / footer
+                                  _buildSidebarFooter(context, renderCollapsed),
+                                ],
+                              );
+                            },
+                          ),
                         ),
                       ),
                     ),
@@ -445,7 +453,8 @@ class CamelliaDesktopShellState extends State<CamelliaDesktopShell> {
                       axis: Axis.vertical,
                       thickness: 0.85,
                       padding: const EdgeInsets.symmetric(horizontal: 3.575),
-                      color: tokens.border,
+                      color: Colors.transparent,
+                      lineInset: 18,
                       activeColor: _shellActiveAccent(
                         context,
                       ).withValues(alpha: 0.82),
@@ -465,11 +474,9 @@ class CamelliaDesktopShellState extends State<CamelliaDesktopShell> {
                       },
                     )
                   else
-                    VerticalDivider(
-                      key: const ValueKey('desktop-nav-divider'),
+                    const SizedBox(
+                      key: ValueKey('desktop-nav-divider'),
                       width: 1,
-                      thickness: 0.85,
-                      color: tokens.border,
                     ),
                 ],
               ),
@@ -755,10 +762,14 @@ class _CommandPaletteTriggerPillState
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final glass = widget.glass;
-    final radius = BorderRadius.circular(glass.themeStyle.controlRadius);
-    final reduceMotion = CamelliaMotion.reduceMotion(context);
+    final radius = glass.themeStyle.shape(null);
 
-    final bg = _hovered
+    final bg = _pressed
+        ? Color.alphaBlend(
+            scheme.primary.withValues(alpha: 0.18),
+            glass.floatingTint,
+          )
+        : _hovered
         ? Color.alphaBlend(glass.hoverOverlay, glass.floatingTint)
         : glass.floatingTint.withValues(alpha: 0.72);
 
@@ -787,81 +798,73 @@ class _CommandPaletteTriggerPillState
           HapticFeedback.selectionClick();
           widget.onTap();
         },
-        child: AnimatedScale(
-          scale: reduceMotion ? 1.0 : (_pressed ? 0.97 : 1.0),
-          duration: CamelliaMotion.resolve(context, CamelliaMotion.feedback),
-          curve: CamelliaMotion.springSnappy,
-          child: AnimatedContainer(
-            duration: CamelliaMotion.resolve(context, CamelliaMotion.hover),
-            curve: CamelliaMotion.standard,
-            decoration: BoxDecoration(
-              color: bg,
+        child: AnimatedContainer(
+          duration: CamelliaMotion.resolve(context, CamelliaMotion.hover),
+          curve: CamelliaMotion.standard,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: radius,
+            boxShadow:
+                (_focused &&
+                    FocusManager.instance.highlightMode ==
+                        FocusHighlightMode.traditional)
+                ? [
+                    BoxShadow(
+                      color: glass.focusGlow.withValues(alpha: 0.30),
+                      blurRadius: 8,
+                      spreadRadius: 0.5,
+                    ),
+                  ]
+                : const [],
+          ),
+          child: CustomPaint(
+            foregroundPainter: SpecularEdgePainter(
               borderRadius: radius,
-              boxShadow:
-                  (_focused &&
-                      FocusManager.instance.highlightMode ==
-                          FocusHighlightMode.traditional)
-                  ? [
-                      BoxShadow(
-                        color: glass.focusGlow.withValues(alpha: 0.30),
-                        blurRadius: 8,
-                        spreadRadius: 0.5,
-                      ),
-                    ]
-                  : const [],
+              topColor: glass.specularTop,
+              bottomColor: glass.specularBottom,
+              strokeWidth: 0.85,
             ),
-            child: CustomPaint(
-              foregroundPainter: SpecularEdgePainter(
-                borderRadius: radius,
-                topColor: glass.specularTop,
-                bottomColor: glass.specularBottom,
-                strokeWidth: 0.85,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 7,
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      CamelliaIcons.search,
-                      size: 16,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        translate('Search'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              child: Row(
+                children: [
+                  Icon(
+                    CamelliaIcons.search,
+                    size: 16,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      translate('Search'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainer.withValues(alpha: 0.85),
-                        borderRadius: BorderRadius.circular(5),
-                        border: Border.all(
-                          color: glass.specularBottom,
-                          width: 0.6,
-                        ),
-                      ),
-                      child: Text(
-                        widget.shortcutLabel,
-                        style: CamelliaTypography.tabular(
-                          theme.textTheme.labelSmall?.copyWith(fontSize: 10),
-                        ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainer.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(
+                        color: glass.specularBottom,
+                        width: 0.6,
                       ),
                     ),
-                  ],
-                ),
+                    child: Text(
+                      widget.shortcutLabel,
+                      style: CamelliaTypography.tabular(
+                        theme.textTheme.labelSmall?.copyWith(fontSize: 10),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -908,11 +911,12 @@ class _DesktopNavItemState extends State<_DesktopNavItem> {
     final accent = _shellActiveAccent(context);
     final isSelected = widget.isSelected;
     final isCollapsed = widget.isCollapsed;
-    final reduceMotion = CamelliaMotion.reduceMotion(context);
-    final radius = BorderRadius.circular(glass.themeStyle.controlRadius);
+    final radius = glass.themeStyle.shape(null);
 
     final Color backgroundColor;
-    if (isSelected) {
+    if (_pressed) {
+      backgroundColor = scheme.primary.withValues(alpha: dark ? 0.28 : 0.20);
+    } else if (isSelected) {
       backgroundColor = scheme.primary.withValues(alpha: dark ? 0.20 : 0.12);
     } else if (_hovered) {
       backgroundColor = glass.hoverOverlay;
@@ -978,15 +982,7 @@ class _DesktopNavItemState extends State<_DesktopNavItem> {
                 onTapUp: (_) => setState(() => _pressed = false),
                 onTapCancel: () => setState(() => _pressed = false),
                 onTap: _handleActivate,
-                child: AnimatedScale(
-                  scale: reduceMotion ? 1.0 : (_pressed ? 0.97 : 1.0),
-                  duration: CamelliaMotion.resolve(
-                    context,
-                    CamelliaMotion.feedback,
-                  ),
-                  curve: CamelliaMotion.springSnappy,
-                  child: child,
-                ),
+                child: child,
               ),
             ),
           ),
@@ -1404,13 +1400,6 @@ class _CamelliaCommandPaletteDialogState
         icon: Icons.dark_mode_rounded,
         onExecute: () =>
             MyTheme.changeThemePreference(CamelliaThemePreference.dark),
-      ),
-      _CommandEntry(
-        title: '${translate('Theme')}: ${translate('OLED Midnight')}',
-        subtitle: translate('Switch appearance'),
-        icon: Icons.contrast_rounded,
-        onExecute: () =>
-            MyTheme.changeThemePreference(CamelliaThemePreference.midnight),
       ),
       _CommandEntry(
         title: '${translate('Theme')}: ${translate('Follow System')}',

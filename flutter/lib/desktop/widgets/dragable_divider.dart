@@ -16,12 +16,14 @@ class DraggableDivider extends StatefulWidget {
   final PointerEnterEventListener? onEnter;
   final PointerExitEventListener? onExit;
   final EdgeInsets padding;
+  final double lineInset;
   final HitTestBehavior hitTestBehavior;
 
   const DraggableDivider({
     super.key,
     this.axis = Axis.horizontal,
     this.thickness = 0.85,
+    this.lineInset = 0,
     this.color,
     this.activeColor,
     this.onPointerMove,
@@ -114,6 +116,9 @@ class _DraggableDividerState extends State<DraggableDivider> {
             child: AnimatedContainer(
               duration: CamelliaMotion.resolve(context, CamelliaMotion.hover),
               curve: CamelliaMotion.standard,
+              margin: widget.axis == Axis.horizontal
+                  ? EdgeInsets.symmetric(horizontal: widget.lineInset)
+                  : EdgeInsets.symmetric(vertical: widget.lineInset),
               width: widget.axis == Axis.horizontal
                   ? double.infinity
                   : lineThickness,

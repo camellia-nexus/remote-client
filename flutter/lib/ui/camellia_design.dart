@@ -54,12 +54,12 @@ enum CamelliaThemeStyle {
   double get controlRadius => switch (this) {
     CamelliaThemeStyle.luminousSpace => 16,
     CamelliaThemeStyle.editorialPaper => 12,
-    CamelliaThemeStyle.precisionConsole => 20,
+    CamelliaThemeStyle.precisionConsole => 12,
   };
   double get surfaceRadius => switch (this) {
     CamelliaThemeStyle.luminousSpace => 26,
     CamelliaThemeStyle.editorialPaper => 20,
-    CamelliaThemeStyle.precisionConsole => 24,
+    CamelliaThemeStyle.precisionConsole => 18,
   };
   bool get layered => this == CamelliaThemeStyle.luminousSpace;
   BorderRadius shape(BorderRadius? requested, {bool surface = false}) {
@@ -564,47 +564,51 @@ abstract final class CamelliaTheme {
           : light,
     );
     final canvas = paper
-        ? tone(0xFFF5F0E6, 0xFF25221D, 0xFF100F0C)
+        ? tone(0xFFF7F1E7, 0xFF251F1C, 0xFF100F0C)
         : console
-        ? tone(0xFFEAF0F2, 0xFF151C22, 0xFF05090C)
-        : tone(0xFFF3F7FC, 0xFF101923, 0xFF050B12);
+        ? tone(0xFFEDF4F2, 0xFF111C1E, 0xFF05090C)
+        : tone(0xFFF3F3FB, 0xFF171826, 0xFF050B12);
     final surface = paper
-        ? tone(0xFFFFFCF5, 0xFF302C25, 0xFF191710)
+        ? tone(0xFFFFFBF3, 0xFF312825, 0xFF191710)
         : console
-        ? tone(0xFFF6FAFB, 0xFF1D272E, 0xFF0D141A)
-        : tone(0xFFFFFFFF, 0xFF1B2938, 0xFF0D1723);
+        ? tone(0xFFF8FCFA, 0xFF1A292B, 0xFF0D141A)
+        : tone(0xFFFFFFFF, 0xFF222339, 0xFF0D1723);
     final inset = paper
-        ? tone(0xFFECE5D8, 0xFF242019, 0xFF100F0C)
+        ? tone(0xFFEFE4D7, 0xFF281F1C, 0xFF100F0C)
         : console
-        ? tone(0xFFE1E9EC, 0xFF121B22, 0xFF080F14)
-        : tone(0xFFECF2FA, 0xFF142130, 0xFF09111C);
+        ? tone(0xFFE1EDE9, 0xFF121F21, 0xFF080F14)
+        : tone(0xFFEBEBF7, 0xFF1B1C31, 0xFF09111C);
     final raised = paper
-        ? tone(0xFFFFFEF9, 0xFF39342B, 0xFF252118)
+        ? tone(0xFFFFFEF9, 0xFF3C302C, 0xFF252118)
         : console
-        ? tone(0xFFFFFFFF, 0xFF26343D, 0xFF16232D)
-        : tone(0xFFFBFDFF, 0xFF26374A, 0xFF172638);
+        ? tone(0xFFFFFFFF, 0xFF253638, 0xFF16232D)
+        : tone(0xFFFCFBFF, 0xFF2E304B, 0xFF172638);
     final border = paper
-        ? tone(0xFFCEC5B3, 0xFF5A5144, 0xFF443B2F)
+        ? tone(0xFFD7C4B6, 0xFF594941, 0xFF443B2F)
         : console
-        ? tone(0xFFABBDC5, 0xFF435762, 0xFF304650)
-        : tone(0xFFD4DFEF, 0xFF3A4C63, 0xFF293D53);
+        ? tone(0xFFB4CDC5, 0xFF375459, 0xFF304650)
+        : tone(0xFFDCDCF0, 0xFF444666, 0xFF293D53);
     final text = paper
         ? (dark ? const Color(0xFFF5EEE0) : const Color(0xFF302B23))
-        : (dark ? const Color(0xFFEAF1F8) : const Color(0xFF1D2A39));
+        : console
+        ? (dark ? const Color(0xFFE3F0ED) : const Color(0xFF1C3438))
+        : (dark ? const Color(0xFFEEEEFB) : const Color(0xFF25263B));
     final muted = paper
         ? (dark ? const Color(0xFFC2B7A4) : const Color(0xFF665E50))
-        : (dark ? const Color(0xFFA9BBCB) : const Color(0xFF526373));
-    final primary = paper
-        ? (dark ? const Color(0xFFA4C39A) : const Color(0xFF3E624A))
         : console
-        ? (dark ? const Color(0xFF63D9D2) : const Color(0xFF006B73))
-        : (dark ? const Color(0xFF94BAFF) : const Color(0xFF275ECE));
+        ? (dark ? const Color(0xFFA9C4C2) : const Color(0xFF4A6569))
+        : (dark ? const Color(0xFFB5B6D1) : const Color(0xFF565875));
+    final primary = paper
+        ? (dark ? const Color(0xFFE7AFBB) : const Color(0xFF7A4B59))
+        : console
+        ? (dark ? const Color(0xFF82D2C9) : const Color(0xFF146670))
+        : (dark ? const Color(0xFFBCB9FF) : const Color(0xFF5351B2));
     final accentInk = primary;
     final secondary = paper
         ? (dark ? const Color(0xFFD7AD8C) : const Color(0xFF945231))
         : console
         ? (dark ? const Color(0xFFE9C47C) : const Color(0xFF795316))
-        : (dark ? const Color(0xFF9ACFD8) : const Color(0xFF296B80));
+        : (dark ? const Color(0xFFAEC2EF) : const Color(0xFF465C92));
     final primaryContainer = Color.alphaBlend(
       primary.withValues(alpha: dark ? 0.15 : 0.09),
       surface,
@@ -1230,43 +1234,28 @@ class _ThemeBackdropPainter extends CustomPainter {
     switch (style) {
       case CamelliaThemeStyle.luminousSpace:
         glow(
-          const Color(0xFF7E9FFF),
-          const Alignment(-0.9, -0.9),
-          1.35,
-          midnight ? 0.10 : 0.26,
+          const Color(0xFF9185EC),
+          const Alignment(-0.86, -0.96),
+          1.28,
+          midnight ? 0.10 : 0.24,
         );
         glow(
-          const Color(0xFF5CCCCD),
-          const Alignment(0.85, -0.45),
-          0.95,
-          midnight ? 0.07 : 0.20,
-        );
-        glow(
-          const Color(0xFFA893EA),
-          const Alignment(0.58, 1.1),
-          1.2,
-          midnight ? 0.05 : 0.15,
+          const Color(0xFF9DADE1),
+          const Alignment(0.93, 0.17),
+          1.0,
+          midnight ? 0.07 : 0.16,
         );
       case CamelliaThemeStyle.editorialPaper:
-        final warm = dark ? const Color(0xFFBF8764) : const Color(0xFFCC9765);
-        glow(warm, const Alignment(0.9, -0.95), 1.1, midnight ? 0.05 : 0.17);
-        for (final step in [0.0, 0.12, 0.24]) {
-          final sweep = Path()
-            ..moveTo(size.width * (0.4 + step), 0)
-            ..quadraticBezierTo(
-              size.width * (0.79 + step),
-              size.height * 0.21,
-              size.width,
-              size.height * (0.12 + step),
-            );
-          canvas.drawPath(
-            sweep,
-            Paint()
-              ..color = warm.withValues(alpha: midnight ? 0.08 : 0.20)
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.25
-              ..strokeCap = StrokeCap.round,
-          );
+        final warm = dark ? const Color(0xFFC08F78) : const Color(0xFFBD8866);
+        glow(warm, const Alignment(0.6, -1), 1.2, midnight ? 0.05 : 0.14);
+        final ink = Paint()
+          ..color = warm.withValues(alpha: dark ? 0.23 : 0.28)
+          ..strokeWidth = 1;
+        final ruleEnd = size.width * 0.92;
+        for (final position in [0.12, 0.16, 0.20]) {
+          final y = size.height * position;
+          final start = ruleEnd - size.width * (0.32 - position);
+          canvas.drawLine(Offset(start, y), Offset(ruleEnd, y), ink);
         }
       case CamelliaThemeStyle.precisionConsole:
         final mint = dark ? const Color(0xFF68DACC) : const Color(0xFF2B8881);

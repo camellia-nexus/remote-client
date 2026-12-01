@@ -68,6 +68,12 @@ class _FakeRemoteBridge extends Fake implements RemoteBridge {
   Future<String> mainGetOptions() async => jsonEncode(options);
 
   @override
+  Future<void> mainSetOptions({required String json}) async {
+    if (shouldThrowSetOption) throw Exception('IPC persistence failure');
+    options.addAll((jsonDecode(json) as Map<String, dynamic>).cast<String, String>());
+  }
+
+  @override
   Future<String> mainGetLangs() async {
     if (shouldThrowLangs) {
       throw Exception('Network timeout fetching language catalog');

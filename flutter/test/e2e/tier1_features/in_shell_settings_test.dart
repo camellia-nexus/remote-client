@@ -49,19 +49,17 @@ void main() {
         await tester.pump(const Duration(milliseconds: 150));
 
         // Verify primary tabs are visible in settings sidebar
-        expect(find.text('General'), findsWidgets);
-        expect(find.text('Network'), findsWidgets);
+        expect(find.text('Common settings'), findsWidgets);
+        expect(find.text('Network'), findsOneWidget);
         expect(find.text('About'), findsWidgets);
 
-        // Click on Network tab to navigate
-        final networkTab = find.text('Network');
-        expect(networkTab, findsWidgets);
-        await tester.tap(networkTab.first);
+        expect(find.text('ID/Relay Server'), findsOneWidget);
+
+        final sessionTab = find.text('Session experience');
+        await tester.tap(sessionTab.first);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
-
-        // Verify Network settings section content is displayed
-        expect(find.text('ID/Relay Server'), findsWidgets);
+        expect(find.text('ID/Relay Server'), findsNothing);
 
         // Click on About tab
         final aboutTab = find.text('About');

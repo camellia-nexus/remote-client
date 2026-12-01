@@ -119,6 +119,7 @@ export type ManagedFileHandle = {
   expiresAt: number;
 };
 
+const SERVER_OPTION_KEYS = ['custom-rendezvous-server', 'relay-server', 'api-server', 'key'];
 const FALLBACK_DEFAULT_ID_PORT = 21116;
 
 export { SessionPolicyGuard } from './policy.ts';
@@ -1394,7 +1395,7 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
     }
   }
 
-  private setOptionValue(key: string, value: unknown): void {
+  private setOptionValue(key: string, value: unknown, probe = true): void {
     const normalized = String(value ?? '');
     this.store.set(`option:${key}`, normalized);
     const options = this.store.getJson<Record<string, string>>('options', {});
@@ -1404,11 +1405,7 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
       delete options[key];
     }
     this.store.setJson('options', options);
-    if (
-      key === 'custom-rendezvous-server' ||
-      key === 'relay-server' ||
-      key === 'api-server'
-    ) {
+    if (probe && SERVER_OPTION_KEYS.includes(key)) {
       this.scheduleConnectStatusProbe();
     }
   }
@@ -1451,14 +1448,16 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
 
   private replaceOptionsFromObject(parsed: Record<string, unknown>): void {
     const current = this.store.getJson<Record<string, string>>('options', {});
-    for (const key of Object.keys(current)) {
-      if (!(key in parsed)) {
-        this.setOptionValue(key, '');
+    let serverSettingsChanged = false;
+    for (const key of new Set([...Object.keys(current), ...Object.keys(parsed)])) {
+      const next = String(parsed[key] ?? '');
+      const previous = this.store.get(`option:${key}`, '');
+      if (next !== previous) {
+        this.setOptionValue(key, next, false);
+        serverSettingsChanged ||= SERVER_OPTION_KEYS.includes(key);
       }
     }
-    for (const [key, value] of Object.entries(parsed)) {
-      this.setOptionValue(key, value ?? '');
-    }
+    if (serverSettingsChanged) this.scheduleConnectStatusProbe();
   }
 
   private getScopedOption(prefix: string, key: string): string {
@@ -1509,9 +1508,8 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
         delete merged[key];
       }
     }
-    const coreKeys = ['custom-rendezvous-server', 'relay-server', 'api-server', 'key'];
-    for (const key of coreKeys) {
-      const value = this.getOption(key);
+    for (const key of SERVER_OPTION_KEYS) {
+      const value = this.store.get(`option:${key}`, '');
       if (value) {
         merged[key] = value;
       } else {
@@ -3468,9 +3466,7 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
 
   private parseServerList(input?: string[] | string): string[] {
     if (Array.isArray(input)) {
-      return this.normalizeServerList(
-        input.flatMap((item) => String(item ?? '').split(/[,\s;]+/))
-      );
+      return this.normalizeServerList(input);
     }
     if (typeof input !== 'string') {
       return [];
@@ -3556,43 +3552,25 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
       }
       return this.normalizeApiServer(adjusted);
     }
-    return this.resolveApiServerFromConfig();
+    return this.hasCustomServerSettings() ? '' : this.resolveApiServerFromConfig();
   }
 
   private resolveRendezvousServer(): string {
-    const custom = this.getOption('custom-rendezvous-server');
-    const apiServer = this.resolveApiServer();
-    const customList = this.parseServerList(custom);
-    for (const candidate of customList) {
-      const normalized = this.normalizeRendezvousServer(candidate, apiServer);
-      if (normalized) {
-        return normalized;
-      }
+    return this.getRendezvousCandidatesForConnect(this.resolveApiServer())[0] ?? '';
+  }
+
+  private getRelayCandidatesForConnect(rendezvousServers: string[], apiServer: string): string[] {
+    if (this.hasCustomServerSettings()) {
+      return this.parseServerList(this.store.get('option:relay-server', ''));
     }
-    for (const candidate of this.getConfiguredRendezvousServers()) {
-      const normalized = this.normalizeRendezvousServer(candidate, apiServer);
-      if (normalized) {
-        return normalized;
-      }
-    }
-    return '';
+    return this.getConfiguredRelayServers(rendezvousServers, apiServer);
   }
 
   private resolveRelayServer(rendezvousServer: string): string {
-    const relay = this.getOption('relay-server');
     const apiServer = this.resolveApiServer();
-    if (relay) {
-      const relayList = this.parseServerList(relay);
-      for (const candidate of relayList) {
-        const normalized = this.normalizeRelayServer(
-          candidate,
-          apiServer,
-          rendezvousServer
-        );
-        if (normalized) {
-          return normalized;
-        }
-      }
+    for (const candidate of this.getRelayCandidatesForConnect([rendezvousServer], apiServer)) {
+      const normalized = this.normalizeRelayServer(candidate, apiServer, rendezvousServer);
+      if (normalized) return normalized;
     }
     return this.deriveRelayServer(rendezvousServer, apiServer);
   }
@@ -4831,8 +4809,7 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
       ];
     }
 
-    const relayInputRaw = this.getOption('relay-server');
-    const relayInputList = this.parseServerList(relayInputRaw);
+    const relayInputList = this.getRelayCandidatesForConnect(rendezvousCandidates, apiServer);
     const rendezvousStart = this.getRoundRobinStart(
       'rendezvous_rr_cursor',
       rendezvousCandidates.length
@@ -4919,7 +4896,7 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
     for (const item of customList) {
       pushUnique(this.normalizeRendezvousServer(item, apiServer));
     }
-    if (out.length > 0) {
+    if (out.length > 0 || this.hasCustomServerSettings()) {
       return out;
     }
     for (const item of configuredList) {
@@ -5264,7 +5241,7 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
     const rendezvousServer = this.resolveRendezvousServer();
     const relayServer = this.resolveRelayServer(rendezvousServer);
     const apiServer = this.resolveApiServer();
-    const key = this.getOption('key') || this.getEnv('RS_PUB_KEY', 'rs_pub_key');
+    const key = this.getOption('key');
     const token = this.getOption('access_token') || '';
     const version =
       this.config.version?.trim() ||
@@ -5318,11 +5295,16 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
     return this.offsetPort(this.getDefaultIdPort(), 2);
   }
 
+  private hasCustomServerSettings(): boolean {
+    return SERVER_OPTION_KEYS.some(key => this.store.get(`option:${key}`, '').length > 0);
+  }
+
   private getOption(key: string): string {
     const stored = this.store.get(`option:${key}`, '');
     if (stored) {
       return stored;
     }
+    if (SERVER_OPTION_KEYS.includes(key) && this.hasCustomServerSettings()) return '';
     return this.optionDefaults.get(key) ?? '';
   }
 

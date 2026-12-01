@@ -146,7 +146,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 250));
 
-        expect(find.text('General'), findsWidgets);
+        expect(find.text('Common settings'), findsWidgets);
 
         // 3. Navigate back to Devices
         await tester.tap(find.byKey(const ValueKey('desktop-nav-devices')));
@@ -263,7 +263,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 250));
 
         expect(controller.destination, equals(DesktopNavDestination.settings));
-        expect(find.text('General'), findsWidgets);
+        expect(find.text('Common settings'), findsWidgets);
 
         // 3. Return to Connect
         await tester.tap(find.byKey(const ValueKey('desktop-nav-connect')));

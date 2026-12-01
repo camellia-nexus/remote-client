@@ -39,7 +39,9 @@ class SettingsThemeData {
     return SettingsThemeData(
       settingsListBackground: Colors.transparent,
       settingsSectionBackground: glass.floatingTint,
-      dividerColor: glass.specularBottom.withValues(alpha: isDark ? 0.55 : 0.72),
+      dividerColor: glass.specularBottom.withValues(
+        alpha: isDark ? 0.55 : 0.72,
+      ),
       tileHighlightColor: accent.withValues(alpha: isDark ? 0.14 : 0.08),
       titleTextColor: scheme.onSurface,
       leadingIconsColor: accent,
@@ -178,10 +180,7 @@ class SettingsSection extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (trailing != null) ...[
-                  const SizedBox(width: 12),
-                  trailing!,
-                ],
+                if (trailing != null) ...[const SizedBox(width: 12), trailing!],
               ],
             ),
           ),
@@ -202,7 +201,8 @@ class SettingsSection extends StatelessWidget {
                       Divider(
                         height: 1,
                         thickness: 0.85,
-                        indent: (tiles[index] is SettingsTile &&
+                        indent:
+                            (tiles[index] is SettingsTile &&
                                 (tiles[index] as SettingsTile).leading != null)
                             ? 62
                             : 14,
@@ -259,6 +259,29 @@ class SettingsGroup extends StatelessWidget {
       ),
     );
   }
+}
+
+class SettingsDisclosure extends StatelessWidget {
+  const SettingsDisclosure({
+    required this.children,
+    required this.storageKey,
+    super.key,
+  });
+
+  final List<Widget> children;
+  final String storageKey;
+
+  @override
+  Widget build(BuildContext context) => ExpansionTile(
+    key: PageStorageKey(storageKey),
+    tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+    expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+    shape: const Border(),
+    collapsedShape: const Border(),
+    leading: const Icon(Icons.tune_rounded),
+    title: Text(translate('Advanced settings')),
+    children: children,
+  );
 }
 
 class CustomSettingsSection extends StatelessWidget {
@@ -326,7 +349,9 @@ class SettingsTile extends AbstractSettingsTile {
   @override
   Widget build(BuildContext context) {
     final settingsTheme = _SettingsTheme.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final glass = CamelliaGlassTokens.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final interactive = enabled && (onPressed != null || onToggle != null);
     final titleColor = enabled
         ? settingsTheme.settingsTileTextColor
@@ -348,9 +373,7 @@ class SettingsTile extends AbstractSettingsTile {
             constraints: const BoxConstraints(minHeight: 54),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(child: titleWidget),
-              ],
+              children: [Expanded(child: titleWidget)],
             ),
           )
         : Column(
@@ -385,11 +408,7 @@ class SettingsTile extends AbstractSettingsTile {
           ? switchControl
           : Row(
               mainAxisSize: MainAxisSize.min,
-              children: [
-                trailing!,
-                const SizedBox(width: 8),
-                switchControl,
-              ],
+              children: [trailing!, const SizedBox(width: 8), switchControl],
             );
     } else {
       resolvedTrailing = _SettingsTileTrailing(
@@ -432,9 +451,14 @@ class SettingsTile extends AbstractSettingsTile {
                 onPressed?.call(context);
               }
             },
+      shape: RoundedRectangleBorder(borderRadius: glass.themeStyle.shape(null)),
       hoverColor: settingsTheme.tileHighlightColor,
-      focusColor: settingsTheme.tileHighlightColor,
-      splashColor: settingsTheme.tileHighlightColor,
+      focusColor: theme.colorScheme.primary.withValues(
+        alpha: isDark ? 0.24 : 0.14,
+      ),
+      splashColor: theme.colorScheme.primary.withValues(
+        alpha: isDark ? 0.32 : 0.20,
+      ),
     );
 
     return Semantics(

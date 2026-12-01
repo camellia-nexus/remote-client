@@ -227,15 +227,25 @@ class ColorThemeExtension extends ThemeExtension<ColorThemeExtension> {
     Brightness brightness, {
     bool oledMidnight = false,
   }) {
-    final theme = CamelliaTheme.build(brightness: brightness, desktopDensity: true,
-      oledMidnight: oledMidnight, themeStyle: style);
+    final theme = CamelliaTheme.build(
+      brightness: brightness,
+      desktopDensity: true,
+      oledMidnight: oledMidnight,
+      themeStyle: style,
+    );
     final scheme = theme.colorScheme;
     return ColorThemeExtension(
-      border: scheme.outline, border2: scheme.onSurfaceVariant, border3: scheme.outlineVariant,
-      highlight: scheme.surfaceContainer, drag_indicator: scheme.onSurfaceVariant,
-      shadow: Colors.black, errorBannerBg: scheme.errorContainer,
-      me: scheme.primary, toastBg: scheme.surfaceContainerHighest,
-      toastText: scheme.onSurface, divider: scheme.outline,
+      border: scheme.outline,
+      border2: scheme.onSurfaceVariant,
+      border3: scheme.outlineVariant,
+      highlight: scheme.surfaceContainer,
+      drag_indicator: scheme.onSurfaceVariant,
+      shadow: Colors.black,
+      errorBannerBg: scheme.errorContainer,
+      me: scheme.primary,
+      toastBg: scheme.surfaceContainerHighest,
+      toastText: scheme.onSurface,
+      divider: scheme.outline,
     );
   }
 
@@ -406,20 +416,34 @@ class AppDesignTokens extends ThemeExtension<AppDesignTokens> {
     Brightness brightness, {
     bool oledMidnight = false,
   }) {
-    final theme = CamelliaTheme.build(brightness: brightness, desktopDensity: true,
-      oledMidnight: oledMidnight, themeStyle: style);
+    final theme = CamelliaTheme.build(
+      brightness: brightness,
+      desktopDensity: true,
+      oledMidnight: oledMidnight,
+      themeStyle: style,
+    );
     final scheme = theme.colorScheme;
     final glass = theme.extension<CamelliaGlassTokens>()!;
     return AppDesignTokens(
-      page: theme.scaffoldBackgroundColor, surface: scheme.surface,
-      surfaceContainer: scheme.surfaceContainer, surfaceElevated: scheme.surfaceContainerHighest,
-      border: scheme.outline, muted: scheme.onSurfaceVariant,
-      accentContainer: scheme.primaryContainer, secondary: scheme.secondary,
-      success: glass.statusOnline, warning: glass.statusHighLatency,
-      danger: scheme.error, info: glass.statusConnecting, focusRing: scheme.primary,
-      radiusSmall: style.controlRadius, radiusMedium: style.surfaceRadius,
-      controlHeight: 44, touchTarget: 48,
-      shadow: glass.ambientShadow, shadowStrong: glass.elevatedShadow,
+      page: theme.scaffoldBackgroundColor,
+      surface: scheme.surface,
+      surfaceContainer: scheme.surfaceContainer,
+      surfaceElevated: scheme.surfaceContainerHighest,
+      border: scheme.outline,
+      muted: scheme.onSurfaceVariant,
+      accentContainer: scheme.primaryContainer,
+      secondary: scheme.secondary,
+      success: glass.statusOnline,
+      warning: glass.statusHighLatency,
+      danger: scheme.error,
+      info: glass.statusConnecting,
+      focusRing: scheme.primary,
+      radiusSmall: style.controlRadius,
+      radiusMedium: style.surfaceRadius,
+      controlHeight: 44,
+      touchTarget: 48,
+      shadow: glass.ambientShadow,
+      shadowStrong: glass.elevatedShadow,
     );
   }
 
@@ -499,7 +523,7 @@ class AppDesignTokens extends ThemeExtension<AppDesignTokens> {
   }
 }
 
-enum CamelliaThemePreference { system, light, dark, midnight }
+enum CamelliaThemePreference { system, light, dark }
 
 class MyTheme {
   MyTheme._();
@@ -701,7 +725,6 @@ class MyTheme {
     final persisted = switch (pref) {
       CamelliaThemePreference.light => 'light',
       CamelliaThemePreference.dark => 'dark',
-      CamelliaThemePreference.midnight => 'midnight',
       CamelliaThemePreference.system => defaultOptionTheme,
     };
     if (desktopType == DesktopType.main || isAndroid || isIOS || isWeb) {
@@ -762,9 +785,7 @@ class MyTheme {
     if (!_themeHydrated) {
       hydrateFromStorage();
     }
-    return themeNotifier.value == CamelliaThemePreference.midnight
-        ? midnightTheme
-        : darkTheme;
+    return darkTheme;
   }
 
   static CamelliaThemePreference getThemePreference() {
@@ -786,8 +807,7 @@ class MyTheme {
   static ThemeMode _themeModeForPreference(CamelliaThemePreference pref) {
     return switch (pref) {
       CamelliaThemePreference.light => ThemeMode.light,
-      CamelliaThemePreference.dark ||
-      CamelliaThemePreference.midnight => ThemeMode.dark,
+      CamelliaThemePreference.dark => ThemeMode.dark,
       CamelliaThemePreference.system => ThemeMode.system,
     };
   }
@@ -815,7 +835,6 @@ class MyTheme {
     final persisted = switch (preference) {
       CamelliaThemePreference.light => 'light',
       CamelliaThemePreference.dark => 'dark',
-      CamelliaThemePreference.midnight => 'midnight',
       CamelliaThemePreference.system => defaultOptionTheme,
     };
     if (desktopType == DesktopType.main || isAndroid || isIOS || isWeb) {
@@ -867,10 +886,9 @@ class MyTheme {
       case 'light':
         return CamelliaThemePreference.light;
       case 'dark':
-        return CamelliaThemePreference.dark;
       case 'midnight':
       case 'oled':
-        return CamelliaThemePreference.midnight;
+        return CamelliaThemePreference.dark;
       default:
         return CamelliaThemePreference.system;
     }
@@ -1198,9 +1216,7 @@ class AppSurface extends StatelessWidget {
       decoration: BoxDecoration(
         color: gradient == null
             ? color ??
-                  (elevated
-                      ? glass.floatingTint
-                      : AppVisual.surface(context))
+                  (elevated ? glass.floatingTint : AppVisual.surface(context))
             : null,
         gradient: gradient,
         borderRadius: radius,
@@ -1436,12 +1452,10 @@ class _AnimatedDialogBackdropState extends State<_AnimatedDialogBackdrop>
       parent: _controller,
       curve: Curves.easeOutCubic,
     );
-    _scaleAnimation = Tween<double>(begin: 0.96, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: Curves.easeOutCubic,
-      ),
-    );
+    _scaleAnimation = Tween<double>(
+      begin: 0.96,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
     _controller.forward();
   }
 
@@ -1458,10 +1472,7 @@ class _AnimatedDialogBackdropState extends State<_AnimatedDialogBackdrop>
     }
     return FadeTransition(
       opacity: _fadeAnimation,
-      child: ScaleTransition(
-        scale: _scaleAnimation,
-        child: widget.child,
-      ),
+      child: ScaleTransition(scale: _scaleAnimation, child: widget.child),
     );
   }
 }
@@ -1556,8 +1567,7 @@ class OverlayDialogManager {
       builder: (context) {
         bool innerClicked = false;
         final isLight = Theme.of(context).brightness == Brightness.light;
-        final maskColor =
-            Colors.black.withValues(alpha: isLight ? 0.32 : 0.48);
+        final maskColor = Colors.black.withValues(alpha: isLight ? 0.32 : 0.48);
         return Listener(
           onPointerUp: (_) {
             if (!innerClicked && clickMaskDismiss) {
@@ -1609,25 +1619,29 @@ class OverlayDialogManager {
       tag = _tagCount.toString();
       _tagCount++;
     }
-    show((setState, close, context) {
-      cancel() {
-        dismissAll();
-        if (onCancel != null) {
-          onCancel();
+    show(
+      (setState, close, context) {
+        cancel() {
+          dismissAll();
+          if (onCancel != null) {
+            onCancel();
+          }
         }
-      }
 
-      return CustomAlertDialog(
-        contentBoxConstraints: const BoxConstraints(maxWidth: 360),
-        content: _HandshakeLoadingCard(
-          rawText: text,
-          translatedText: translate(text),
-          showCancel: showCancel,
-          onCancel: cancel,
-        ),
-        onCancel: showCancel ? cancel : null,
-      );
-    }, tag: tag, clickMaskDismiss: clickMaskDismiss);
+        return CustomAlertDialog(
+          contentBoxConstraints: const BoxConstraints(maxWidth: 360),
+          content: _HandshakeLoadingCard(
+            rawText: text,
+            translatedText: translate(text),
+            showCancel: showCancel,
+            onCancel: cancel,
+          ),
+          onCancel: showCancel ? cancel : null,
+        );
+      },
+      tag: tag,
+      clickMaskDismiss: clickMaskDismiss,
+    );
     return tag;
   }
 
@@ -1813,10 +1827,7 @@ class _ModernToastPillState extends State<_ModernToastPill>
     _slideAnimation = Tween<Offset>(
       begin: const Offset(0.0, 0.3),
       end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
-    ));
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
 
     _controller.forward();
     _dismissTimer = Timer(widget.timeout, () {
@@ -1879,14 +1890,15 @@ class ModernToastPill extends StatelessWidget {
     final tokens = AppVisual.tokens(context);
     final toneColor = AppVisual.tone(context, tone);
     final toneContainer = AppVisual.toneContainer(context, tone);
-    final resolvedIcon = icon ??
+    final resolvedIcon =
+        icon ??
         (tone == AppTone.success
             ? Icons.check_circle_outline_rounded
             : tone == AppTone.danger
-                ? Icons.error_outline_rounded
-                : tone == AppTone.warning
-                    ? Icons.warning_amber_rounded
-                    : Icons.info_outline_rounded);
+            ? Icons.error_outline_rounded
+            : tone == AppTone.warning
+            ? Icons.warning_amber_rounded
+            : Icons.info_outline_rounded);
 
     return Material(
       color: Colors.transparent,
@@ -1923,9 +1935,7 @@ class ModernToastPill extends StatelessWidget {
                       : tokens.surfaceElevated.withValues(alpha: 0.92),
                   borderRadius: BorderRadius.circular(22),
                   border: Border.all(
-                    color: tokens.border.withValues(
-                      alpha: isDark ? 0.5 : 0.7,
-                    ),
+                    color: tokens.border.withValues(alpha: isDark ? 0.5 : 0.7),
                     width: 1,
                   ),
                 ),
@@ -1956,14 +1966,11 @@ class ModernToastPill extends StatelessWidget {
                         textAlign: TextAlign.start,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodyMedium
-                            ?.copyWith(
-                              fontWeight: FontWeight.w400,
-                              color: Theme.of(context).colorScheme.onSurface,
-                              decoration: TextDecoration.none,
-                            ),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w400,
+                          color: Theme.of(context).colorScheme.onSurface,
+                          decoration: TextDecoration.none,
+                        ),
                       ),
                     ),
                   ],
@@ -2088,10 +2095,7 @@ class _HandshakeLoadingCardState extends State<_HandshakeLoadingCard>
         label: 'File Transfer',
         icon: Icons.folder_copy_rounded,
       ),
-      WindowType.Terminal => (
-        label: 'Terminal',
-        icon: Icons.terminal_rounded,
-      ),
+      WindowType.Terminal => (label: 'Terminal', icon: Icons.terminal_rounded),
       WindowType.PortForward => (
         label: 'Port Forward',
         icon: Icons.hub_rounded,
@@ -2469,7 +2473,8 @@ class _CustomAlertDialogState extends State<CustomAlertDialog> {
               borderRadius: radius,
               title: title,
               titlePadding:
-                  widget.titlePadding ?? const EdgeInsets.fromLTRB(24, 22, 24, 12),
+                  widget.titlePadding ??
+                  const EdgeInsets.fromLTRB(24, 22, 24, 12),
               contentPadding: EdgeInsets.fromLTRB(
                 24,
                 title != null ? 8 : 22,
@@ -2499,10 +2504,11 @@ Widget createDialogContent(String text) {
       final theme = Theme.of(context);
       final linkColor = theme.colorScheme.primary;
       final bodyStyle =
-          (theme.textTheme.bodyMedium ?? const TextStyle(fontSize: 14)).copyWith(
-        height: 1.4,
-        leadingDistribution: TextLeadingDistribution.even,
-      );
+          (theme.textTheme.bodyMedium ?? const TextStyle(fontSize: 14))
+              .copyWith(
+                height: 1.4,
+                leadingDistribution: TextLeadingDistribution.even,
+              );
 
       if (!hasLink) {
         return SelectableText(
@@ -2708,7 +2714,8 @@ void msgBox(
   if (link.isNotEmpty) {
     buttons.insert(0, dialogButton('JumpLink', onPressed: jumplink));
   }
-  final closeFailedSession = type == 'error' &&
+  final closeFailedSession =
+      type == 'error' &&
       title == 'Connection Error' &&
       hasOk &&
       hasCancel == false;
@@ -2796,13 +2803,7 @@ Widget msgboxIcon(String type) {
             width: 1,
           ),
         ),
-        child: Center(
-          child: Icon(
-            iconData,
-            size: 22,
-            color: toneColor,
-          ),
-        ),
+        child: Center(child: Icon(iconData, size: 22, color: toneColor)),
       );
     },
   );
@@ -2938,7 +2939,9 @@ String formatUserFriendlyError(String text) {
   }
   if (text.contains('Remote terminal not supported') ||
       text.contains('Remote terminal is not supported')) {
-    return translate('Remote terminal is not supported by the remote side. Please upgrade to version 1.4.1 or higher.');
+    return translate(
+      'Remote terminal is not supported by the remote side. Please upgrade to version 1.4.1 or higher.',
+    );
   }
   if (text.contains('Reset by the peer')) {
     return translate('Reset by the peer');
@@ -3036,9 +3039,9 @@ void msgBoxCommon(
         builder: (context) => Text(
           translate(title),
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w400,
-                letterSpacing: -0.2,
-              ),
+            fontWeight: FontWeight.w400,
+            letterSpacing: -0.2,
+          ),
         ),
       ),
       content: content,
@@ -3180,9 +3183,9 @@ class AccessibilityListener extends StatelessWidget {
 Future<bool> ensureLocalNetworkPermission() async {
   if (!isAndroid) return true;
   try {
-    final granted = await const MethodChannel('mChannel').invokeMethod<bool>(
-      'request_local_network_permission',
-    );
+    final granted = await const MethodChannel(
+      'mChannel',
+    ).invokeMethod<bool>('request_local_network_permission');
     if (granted == true) return true;
   } on PlatformException catch (error) {
     debugPrint('Local network permission request failed: ${error.code}');
@@ -3220,7 +3223,10 @@ class AndroidPermissionManager {
 
   /// We use XXPermissions to request permissions,
   /// for supported types, see https://github.com/getActivity/XXPermissions/blob/e46caea32a64ad7819df62d448fb1c825481cd28/library/src/main/java/com/hjq/permissions/Permission.java
-  static Future<bool> request(String type, {Duration timeout = const Duration(seconds: 15)}) {
+  static Future<bool> request(
+    String type, {
+    Duration timeout = const Duration(seconds: 15),
+  }) {
     if (!debugForceMobilePlatform && (isDesktop || isWeb)) {
       return Future.value(true);
     }
@@ -4866,6 +4872,13 @@ class ServerConfig {
     this.key = key?.trim() ?? '';
   }
 
+  Map<String, String> toOptions() => {
+    'custom-rendezvous-server': idServer,
+    'relay-server': relayServer,
+    'api-server': apiServer,
+    'key': key,
+  };
+
   /// decode from shared string (from user shared or rustdesk-server generated)
   /// also see [encode]
   /// throw when decoding failure
@@ -5689,19 +5702,29 @@ Future<bool> setServerConfig(
   }
   final oldApiServer = await bind.mainGetApiServer();
   if (isCancelled?.call() == true) return false;
-  onApplying?.call();
 
-  // should set one by one
   try {
-    await bind.mainSetOption(
-      key: 'custom-rendezvous-server',
-      value: config.idServer,
-    );
-    await bind.mainSetOption(key: 'relay-server', value: config.relayServer);
-    await bind.mainSetOption(key: 'api-server', value: config.apiServer);
-    await bind.mainSetOption(key: 'key', value: config.key);
+    final changes = config.toOptions();
+    final current =
+        jsonDecode(await bind.mainGetOptions()) as Map<String, dynamic>;
+    if (isCancelled?.call() == true) return false;
+    for (final entry in changes.entries) {
+      if (isOptionFixed(entry.key) &&
+          (current[entry.key] ?? '') != entry.value) {
+        return false;
+      }
+    }
+    onApplying?.call();
+    await bind.mainSetOptions(json: jsonEncode({...current, ...changes}));
+    final saved =
+        jsonDecode(await bind.mainGetOptions()) as Map<String, dynamic>;
+    if (changes.entries.any(
+      (entry) => (saved[entry.key] ?? '') != entry.value,
+    )) {
+      return false;
+    }
   } catch (e) {
-    debugPrint('Failed to set server config: $e');
+    debugPrint('Failed to set server configuration');
     return false;
   }
   final newApiServer = await bind.mainGetApiServer();
@@ -5884,11 +5907,7 @@ Widget _buildPresetPasswordWarning() {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              Icons.warning_amber_rounded,
-              color: warningColor,
-              size: 20,
-            ),
+            Icon(Icons.warning_amber_rounded, color: warningColor, size: 20),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -5905,8 +5924,9 @@ Widget _buildPresetPasswordWarning() {
                   Text(
                     translate("preset_password_warning"),
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color:
-                          theme.colorScheme.onSurface.withValues(alpha: 0.82),
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.82,
+                      ),
                       height: 1.35,
                     ),
                   ),

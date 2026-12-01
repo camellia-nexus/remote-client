@@ -23,10 +23,9 @@ class ReleaseAssetTests(unittest.TestCase):
             directory = self.source / f"client-packages-{platform}"
             directory.mkdir(parents=True)
             (directory / f"{platform}.zip").write_bytes(b"package")
-            if platform != "web":
-                (directory / f"native-signing-{platform}.json").write_text(
-                    json.dumps({"platform": platform, "mode": "unsigned"})
-                )
+            (directory / f"native-signing-{platform}.json").write_text(
+                json.dumps({"platform": platform, "mode": "unsigned"})
+            )
 
     def test_complete_release_includes_all_files_in_checksums(self):
         destination = self.root / "release"

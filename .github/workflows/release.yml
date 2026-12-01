@@ -26,7 +26,6 @@ env:
   FLUTTER_CHANNEL: stable
   FLUTTER_VERSION: "3.44.9"
   COCOAPODS_VERSION: "1.17.0"
-  NODE_VERSION: "24.22.1"
   DEPENDENCY_MODE: locked
 
 jobs:
@@ -201,9 +200,14 @@ jobs:
           vcpkgDirectory: ${{ runner.temp }}/vcpkg
 
       - name: Compile and package Linux client
+        env:
+          CAMELLIA_CLIENT_ID_SERVER: ${{ secrets.CAMELLIA_CLIENT_ID_SERVER }}
+          CAMELLIA_CLIENT_RELAY_SERVER: ${{ secrets.CAMELLIA_CLIENT_RELAY_SERVER }}
+          CAMELLIA_CLIENT_API_SERVER: ${{ secrets.CAMELLIA_CLIENT_API_SERVER }}
+          CAMELLIA_CLIENT_RS_PUB_KEY: ${{ secrets.CAMELLIA_CLIENT_RS_PUB_KEY }}
         run: |
           "$VCPKG_ROOT/vcpkg" install --triplet x64-linux --x-install-root="$VCPKG_ROOT/installed"
-          cargo build --locked --release --target x86_64-unknown-linux-gnu --lib --features flutter,hwcodec,unix-file-copy-paste
+          python3 .github/scripts/build-with-client-service.py cargo build --locked --release --target x86_64-unknown-linux-gnu --lib --features flutter,hwcodec,unix-file-copy-paste
           mkdir -p target/release
           cp target/x86_64-unknown-linux-gnu/release/libcamellia_remote.so target/release/libcamellia_remote.so
           (cd flutter && flutter build linux --release)
@@ -298,6 +302,10 @@ jobs:
       - name: Build Windows client
         shell: bash
         env:
+          CAMELLIA_CLIENT_ID_SERVER: ${{ secrets.CAMELLIA_CLIENT_ID_SERVER }}
+          CAMELLIA_CLIENT_RELAY_SERVER: ${{ secrets.CAMELLIA_CLIENT_RELAY_SERVER }}
+          CAMELLIA_CLIENT_API_SERVER: ${{ secrets.CAMELLIA_CLIENT_API_SERVER }}
+          CAMELLIA_CLIENT_RS_PUB_KEY: ${{ secrets.CAMELLIA_CLIENT_RS_PUB_KEY }}
           VCPKG_DEFAULT_TRIPLET: x64-windows-static
         run: |
           set -o pipefail
@@ -311,7 +319,7 @@ jobs:
           python .github/scripts/verify_windows_crt.py archive --path "$VCPKG_ROOT/installed/x64-windows-static/lib/opus.lib" --linkage static --configuration release
           python .github/scripts/verify_windows_crt.py archive --path "$VCPKG_ROOT/installed/x64-windows-static/debug/lib/opus.lib" --linkage static --configuration debug
           export SODIUM_LIB_DIR="$VCPKG_ROOT/installed/x64-windows-static/lib"
-          cargo build --locked --release --lib --features flutter,hwcodec,vram 2>&1 | tee "$RUNNER_TEMP/cargo-link-x64.log"
+          python .github/scripts/build-with-client-service.py cargo build --locked --release --lib --features flutter,hwcodec,vram 2>&1 | tee "$RUNNER_TEMP/cargo-link-x64.log"
           python .github/scripts/verify_windows_crt.py link-log --path "$RUNNER_TEMP/cargo-link-x64.log"
           (cd flutter && flutter build windows --release)
           python .github/scripts/verify_windows_crt.py image --path flutter/build/windows/x64/runner/Release/camellia_remote.dll
@@ -473,6 +481,11 @@ jobs:
 
       - name: Build macOS universal client
         shell: bash
+        env:
+          CAMELLIA_CLIENT_ID_SERVER: ${{ secrets.CAMELLIA_CLIENT_ID_SERVER }}
+          CAMELLIA_CLIENT_RELAY_SERVER: ${{ secrets.CAMELLIA_CLIENT_RELAY_SERVER }}
+          CAMELLIA_CLIENT_API_SERVER: ${{ secrets.CAMELLIA_CLIENT_API_SERVER }}
+          CAMELLIA_CLIENT_RS_PUB_KEY: ${{ secrets.CAMELLIA_CLIENT_RS_PUB_KEY }}
         run: |
           bash .github/scripts/sync-version.sh \
             "${{ needs.metadata.outputs.version }}" \
@@ -481,9 +494,9 @@ jobs:
           bash .github/scripts/prepare-dependencies.sh "${{ env.DEPENDENCY_MODE }}"
           bash .github/scripts/verify-apple-pod-locks.sh macos
           "$VCPKG_ROOT/vcpkg" install --triplet arm64-osx --x-install-root="$VCPKG_ROOT/installed"
-          cargo build --locked --release --target aarch64-apple-darwin --lib --features flutter,hwcodec,screencapturekit,unix-file-copy-paste
+          python3 .github/scripts/build-with-client-service.py cargo build --locked --release --target aarch64-apple-darwin --lib --features flutter,hwcodec,screencapturekit,unix-file-copy-paste
           "$VCPKG_ROOT/vcpkg" install --triplet x64-osx --x-install-root="$VCPKG_ROOT/installed"
-          cargo build --locked --release --target x86_64-apple-darwin --lib --features flutter,hwcodec,screencapturekit,unix-file-copy-paste
+          python3 .github/scripts/build-with-client-service.py cargo build --locked --release --target x86_64-apple-darwin --lib --features flutter,hwcodec,screencapturekit,unix-file-copy-paste
           mkdir -p target/release
           lipo -create \
             target/aarch64-apple-darwin/release/libcamellia_remote.dylib \
@@ -516,55 +529,6 @@ jobs:
             artifacts/*.dmg
             artifacts/*.zip
             artifacts/native-signing-macos.json
-          if-no-files-found: error
-          retention-days: 1
-
-  build_web:
-    name: Build Web client packages
-    needs: [metadata]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          token: ${{ secrets.CAMELLIA_SOURCE_READ_TOKEN || github.token }}
-          submodules: recursive
-
-      - name: Install Flutter
-        uses: ./.github/actions/setup-flutter
-        with:
-          channel: ${{ env.FLUTTER_CHANNEL }}
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: false
-
-      - name: Install Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          package-manager-cache: false
-
-      - name: Build Web client
-        shell: bash
-        env:
-          APP_VERSION: ${{ needs.metadata.outputs.app_version }}
-          RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
-          SOURCE_DATE_EPOCH: ${{ needs.metadata.outputs.source_date_epoch }}
-        run: |
-          chmod +x flutter/web/tools/build_web.sh
-          ./flutter/web/tools/build_web.sh --mode release
-          mkdir -p artifacts
-          tar -C flutter/build -czf "artifacts/camellia-remote-${RELEASE_VERSION}-web.tar.gz" web
-          (cd flutter/build && zip -qry "$GITHUB_WORKSPACE/artifacts/camellia-remote-${RELEASE_VERSION}-web.zip" web)
-
-      - name: Upload Web release packages
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: client-packages-web
-          path: |
-            artifacts/*.tar.gz
-            artifacts/*.zip
           if-no-files-found: error
           retention-days: 1
 
@@ -650,6 +614,10 @@ jobs:
       - name: Build Android client
         shell: bash
         env:
+          CAMELLIA_CLIENT_ID_SERVER: ${{ secrets.CAMELLIA_CLIENT_ID_SERVER }}
+          CAMELLIA_CLIENT_RELAY_SERVER: ${{ secrets.CAMELLIA_CLIENT_RELAY_SERVER }}
+          CAMELLIA_CLIENT_API_SERVER: ${{ secrets.CAMELLIA_CLIENT_API_SERVER }}
+          CAMELLIA_CLIENT_RS_PUB_KEY: ${{ secrets.CAMELLIA_CLIENT_RS_PUB_KEY }}
           ANDROID_KEY_STORE_PASSWORD: ${{ secrets.ANDROID_KEY_STORE_PASSWORD || '' }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || '' }}
           CAMELLIA_FORMAL_RELEASE: "true"
@@ -680,7 +648,7 @@ jobs:
           export PKG_CONFIG_ALLOW_CROSS=1
           export CAMELLIA_REMOTE_DOCS_HOME_URL="${{ env.CAMELLIA_REMOTE_DOCS_HOME_URL }}"
           export CAMELLIA_REMOTE_LINUX_DISPLAY_DOCS_URL="${{ env.CAMELLIA_REMOTE_LINUX_DISPLAY_DOCS_URL }}"
-          cargo build --locked --release --target aarch64-linux-android --lib --no-default-features --features flutter,hwcodec,use_dasp
+          python3 .github/scripts/build-with-client-service.py cargo build --locked --release --target aarch64-linux-android --lib --no-default-features --features flutter,hwcodec,use_dasp
           mkdir -p flutter/android/app/src/main/jniLibs/arm64-v8a
           cp target/aarch64-linux-android/release/libcamellia_remote.so flutter/android/app/src/main/jniLibs/arm64-v8a/libcamellia_remote.so
           cxx_candidates=("$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so)
@@ -729,7 +697,7 @@ jobs:
       group: release-publish-${{ needs.metadata.outputs.tag }}
       cancel-in-progress: false
     name: Publish GitHub Release
-    needs: [metadata, build_linux, build_windows, build_macos, build_android, build_web]
+    needs: [metadata, build_linux, build_windows, build_macos, build_android]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
