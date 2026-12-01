@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -57,6 +59,27 @@ class ReleaseMetadataTests(unittest.TestCase):
             self.assertEqual(metadata.app_version, "1.2.3+45")
             self.assertEqual(metadata.build_number, "45")
             self.assertEqual(metadata.tag, "v1.2.3")
+
+    def test_release_version_sync_preserves_windows_line_endings(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_metadata(root, manifest="1.0.1", locked="1.0.1", flutter="1.0.1+1000001")
+            paths = [root / "Cargo.toml", root / "Cargo.lock", root / "flutter/pubspec.yaml"]
+            for path in paths:
+                path.write_bytes(path.read_text(encoding="utf-8").replace("\n", "\r\n").encode())
+            scripts = root / ".github/scripts"
+            scripts.mkdir(parents=True)
+            shutil.copyfile(SCRIPT_PATH, scripts / SCRIPT_PATH.name)
+
+            subprocess.run(
+                ["bash", str(SCRIPT_PATH.with_name("sync-version.sh")), "2.0.0", "2000000", "1700000000"],
+                cwd=root,
+                check=True,
+            )
+
+            self.assertEqual(METADATA.load_metadata(root).app_version, "2.0.0+2000000")
+            for path in paths:
+                self.assertNotIn(b"\n", path.read_bytes().replace(b"\r\n", b""))
 
     def test_rejects_mismatched_or_ambiguous_versions(self) -> None:
         cases = (

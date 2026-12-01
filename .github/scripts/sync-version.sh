@@ -58,10 +58,10 @@ fi
 CARGO_VERSION="${cargo_version}" perl -0pi -e 's/^version = "[^"]+"/version = "$ENV{CARGO_VERSION}"/m' Cargo.toml
 
 if [[ -f Cargo.lock ]]; then
-  CARGO_VERSION="${cargo_version}" perl -0pi -e 's/(\[\[package\]\]\nname = "camellia-remote"\nversion = ")[^"]+(")/$1$ENV{CARGO_VERSION}$2/' Cargo.lock
+  CARGO_VERSION="${cargo_version}" perl -0pi -e 's/(^\[\[package\]\]\r?\nname = "camellia-remote"\r?\nversion = ")[^"]+(")/$1$ENV{CARGO_VERSION}$2/m' Cargo.lock
 fi
 
-APP_VERSION="${app_version}" perl -0pi -e 's/^version:.*/version: $ENV{APP_VERSION}/m' flutter/pubspec.yaml
+APP_VERSION="${app_version}" perl -0pi -e 's/^version:[^\r\n]*/version: $ENV{APP_VERSION}/m' flutter/pubspec.yaml
 
 mkdir -p src
 if [[ ! -f src/version.rs ]] || ! grep -q 'option_env!("CAMELLIA_BUILD_DATE")' src/version.rs; then
