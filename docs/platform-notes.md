@@ -2,47 +2,28 @@
 
 ## Linux display requirements
 
-Desktop capture and input support depend on the active desktop session. X11 is the broadest supported path in this baseline. Wayland behavior depends on the compositor, PipeWire portal, and permissions supplied by the distribution. A login-screen or headless session may require an operator-managed X server and display-manager configuration.
+Run Camellia Remote in a logged-in graphical desktop session. X11 generally offers the broadest capture and input support. On Wayland, accept any screen-sharing prompt and select the display or window you want to share. Available capture and input features depend on the desktop and its permissions.
 
-Do not weaken device permissions globally. Add the current user only to narrowly required groups, verify the distribution's package ownership, and restart the session after a permission change. If capture, input, audio, or hardware acceleration fails, collect sanitized logs and open a reproducible issue with the distribution, desktop environment, session type, and GPU stack.
+If the screen is blank or remote input fails, check which session type you are using and confirm that the host's desktop is available. For an unattended or headless host, ask the system administrator to configure a supported graphical session.
 
 ## macOS permissions
 
-The supported macOS product baseline is 10.15 or later. The x86_64 slice is
-built for 10.15; the Apple Silicon slice is built for its architecture minimum,
-macOS 11.0. CocoaPods and the Flutter Xcode project retain the product baseline,
-while Rust and native C/C++ tooling clamp the arm64 slice to 11.0. The universal
-package therefore supports 10.15 on Intel and 11.0 on Apple Silicon.
+The universal package supports macOS 10.15 or later on Intel and 11.0 or later on Apple Silicon.
 
-Apple CI and release builds use the `macos-15` hosted image and its installed
-Xcode. An exact Xcode version and SDK discovery gate are not currently pinned.
-CI builds the iOS Rust library and an unsigned iOS archive, and checks tracked
-source mutation. Validate the chosen compiler/SDK against the locked plugins
-when the hosted runner changes. Apple plugin resolution uses exactly CocoaPods 1.17.0 and committed
-iOS and macOS locks. Project-level Swift Package Manager integration is
-explicitly disabled while the current plugin graph contains CocoaPods-only
-implementations and mutable package branches. Both Xcode projects inherit
-plugin linkage from CocoaPods, and policy checks reject stale package-manager
-markers, hard-coded plugin frameworks, or lock/tool version drift. GPU
-validation and the iOS LLDB configuration remain committed.
-The iOS executable links the Rust static library through a stable,
-application-owned C ABI anchor; Flutter Rust Bridge's optional generated C
-header is not part of that link contract.
-
-Screen Recording and Accessibility consent is granted by macOS to the exact signed application identity. After replacing or re-signing an application, remove stale consent entries if necessary, reopen Camellia Remote, and grant only the permissions required for the enabled features. Public distribution also requires an appropriate Developer ID signature and notarization; private/internal signing remains valid for controlled environments whose trust policy accepts it.
+On the Mac being controlled, open **System Settings → Privacy & Security** (or **System Preferences → Security & Privacy** on older macOS). Allow Camellia Remote to record the screen to share the display and grant Accessibility permission to accept remote input. Reopen Camellia Remote when macOS asks. If permissions stop working after replacing the app, remove the old permission entry and add the current app again.
 
 ## Windows privileges and services
 
-Install and service operations may require elevation. Normal interactive use should remain at the caller's standard token. Verify the package digest and signer before approving an elevation prompt. Controlled deployments may use a private Authenticode chain; a public release should use a publicly trusted code-signing identity.
+Use your normal account to connect. Installing the Client or changing its background service can prompt for administrator approval. Check that the prompt is for the Camellia Remote package you downloaded before approving it.
 
-For release acceptance, open the signed package with a standard user, then verify service installation, cancellation of an elevation prompt, tray exit and application uninstall. Reopen after a service restart and confirm the displayed status matches the host service.
+If the Client shows that the service is stopped, open the service controls in Settings. On a managed computer, ask your administrator to start the service.
 
 ## Mobile background behavior
 
-The supported iOS/iPadOS baseline is 13.0 or later. Android and iOS may suspend networking, capture, or notification delivery according to operating-system policy. Enable background capabilities only when needed and review the permission explanation shown by the platform. Store releases require their own privacy declarations and platform acceptance testing.
+iOS and iPadOS support starts at version 13. Android and iOS can suspend networking, capture, or notifications in the background. If you lose a session after locking the device or switching apps, reopen Camellia Remote to reconnect.
 
 ## Support information
 
-Record the version and platform from About, along with the failure time and the affected connection path. On desktop, client logs are per account or service. The default macOS directory is `~/Library/Logs/<app-name>` and the Linux directory is `~/.local/share/logs/<app-name>`. Windows stores logs in the `log` subdirectory of the Camellia Remote configuration directory for the relevant account. Share only the relevant interval and remove credentials, file names, clipboard contents, and personal identifiers.
+Record the version from **About**, the operating system, the time of the failure, and whether the connection was direct, relayed, or through Nearby Devices. On Linux, also include the desktop and session type.
 
-Use `camellia-remote --support-bundle /path/to/new-support.tar.gz` to collect system details and a bounded, redacted log tail. Review the archive locally before sharing it with support.
+Use `camellia-remote --support-bundle /path/to/new-support.tar.gz` on desktop to collect system details and a limited log excerpt. Review the archive before sharing it and remove private details.
