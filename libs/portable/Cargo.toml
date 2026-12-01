@@ -16,9 +16,9 @@ build = "build.rs"
 brotli = "3.4"
 dirs = "5.0"
 sha2 = "0.10"
-winapi = { version = "0.3", features = ["winbase"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+winapi = { version = "0.3", features = ["winbase", "winuser"] }
 windows = { version = "0.61", features = [
     "Wdk",
     "Wdk_System",
@@ -27,7 +27,6 @@ windows = { version = "0.61", features = [
     "Win32_System",
     "Win32_System_SystemInformation",
 ] }
-native-windows-gui = {version = "1.0", default-features = false, features = ["animation-timer", "image-decoder"]}
 
 [package.metadata.winres]
 LegalCopyright = "Copyright © 2026 Camellia. All rights reserved."

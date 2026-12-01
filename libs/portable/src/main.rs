@@ -9,8 +9,6 @@ use std::{
 use bin_reader::BinaryReader;
 
 pub mod bin_reader;
-#[cfg(windows)]
-mod ui;
 
 #[cfg(windows)]
 const APP_METADATA: &[u8] = include_bytes!("../app_metadata.toml");
@@ -81,13 +79,7 @@ fn clear_directory(dir: &Path) -> io::Result<()> {
     }
 }
 
-fn setup(
-    reader: BinaryReader<'_>,
-    dir: Option<PathBuf>,
-    clear: bool,
-    _args: &[String],
-    _ui: &mut bool,
-) -> io::Result<PathBuf> {
+fn setup(reader: BinaryReader<'_>, dir: Option<PathBuf>, clear: bool) -> io::Result<PathBuf> {
     let package_sha256 = parse_package_sha256(APP_METADATA)?;
     let dir = if let Some(dir) = dir {
         dir
@@ -99,11 +91,6 @@ fn setup(
     };
 
     if clear || !is_package_current(&dir, package_sha256)? {
-        #[cfg(windows)]
-        if _args.is_empty() {
-            *_ui = true;
-            ui::setup();
-        }
         clear_directory(&dir)?;
     }
     std::fs::create_dir_all(&dir)?;
@@ -133,7 +120,7 @@ fn use_null_stdio() -> bool {
     false
 }
 
-fn execute(path: PathBuf, args: Vec<String>, _ui: bool) -> io::Result<()> {
+fn execute(path: PathBuf, args: Vec<String>, _activate_window: bool) -> io::Result<()> {
     println!("executing {}", path.display());
     let exe = std::env::current_exe().unwrap_or_default();
     let exe_name = exe.file_name().unwrap_or_default();
@@ -143,7 +130,7 @@ fn execute(path: PathBuf, args: Vec<String>, _ui: bool) -> io::Result<()> {
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(winapi::um::winbase::CREATE_NO_WINDOW);
-        if _ui {
+        if _activate_window {
             cmd.env(SET_FOREGROUND_WINDOW_ENV_KEY, "1");
         }
     }
@@ -161,7 +148,7 @@ fn execute(path: PathBuf, args: Vec<String>, _ui: bool) -> io::Result<()> {
     let child = cmd.spawn()?;
 
     #[cfg(windows)]
-    if _ui {
+    if _activate_window {
         unsafe {
             winapi::um::winuser::AllowSetForegroundWindow(child.id());
         }
@@ -181,28 +168,26 @@ fn run() -> io::Result<()> {
             args.push(arg);
         }
     }
-    let click_setup = args.is_empty() && arg_exe.to_lowercase().ends_with("install.exe");
+    let activate_window = args.is_empty();
+    let click_setup = activate_window && arg_exe.to_lowercase().ends_with("install.exe");
     #[cfg(windows)]
-    let quick_support = args.is_empty() && win::is_quick_support_exe(&arg_exe);
+    let quick_support = activate_window && win::is_quick_support_exe(&arg_exe);
     #[cfg(not(windows))]
     let quick_support = false;
 
-    let mut ui = false;
     let package_sha256 = parse_package_sha256(APP_METADATA)?;
     let reader = BinaryReader::embedded(package_sha256)?;
     let exe = setup(
         reader,
         None,
         click_setup || args.contains(&"--silent-install".to_owned()),
-        &args,
-        &mut ui,
     )?;
     if click_setup {
         args = vec!["--install".to_owned()];
     } else if quick_support {
         args = vec!["--quick_support".to_owned()];
     }
-    execute(exe, args, ui)
+    execute(exe, args, activate_window)
 }
 
 fn main() {
