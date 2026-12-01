@@ -333,8 +333,29 @@ void main() {
   });
 
   group('INIT-002: FFI Session Startup & Native Add Validation', () {
+    test('reconnecting clears the previous route and quality measurements', () {
+      final ffi = FFI(null);
+      final model = ffi.ffiModel;
+      model.setConnectionType('123456', true, true, kLanVideoPlaintextStream);
+      model.sessionAuthorized.value = true;
+      model.hasSessionImage.value = true;
+      final quality = ffi.qualityMonitorModel;
+      quality.updateQualityStatus({'delay': '0', 'speed': '2.5kB/s'});
+      expect(model.transport.value?.streamType, kLanVideoPlaintextStream);
+      expect(quality.data.delay, '0');
+
+      model.resetSessionStatus('123456');
+
+      expect(model.transport.value, isNull);
+      expect(model.sessionAuthorized.value, isFalse);
+      expect(model.hasSessionImage.value, isFalse);
+      expect(quality.data.delay, isNull);
+      expect(quality.data.speed, isNull);
+    });
+
     test('FFI.start aborts and returns error if sessionAddSync fails', () {
-      fakeBridge.sessionAddSyncResult = 'Failed to add session with id 123456, same session id is found';
+      fakeBridge.sessionAddSyncResult =
+          'Failed to add session with id 123456, same session id is found';
 
       final ffi = FFI(null);
       final result = ffi.start('123456');

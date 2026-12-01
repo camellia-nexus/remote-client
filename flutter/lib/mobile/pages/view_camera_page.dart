@@ -102,7 +102,11 @@ class _ViewCameraPageState extends State<ViewCameraPage>
       skipMobileReset: true,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted ||
+          gFFI.closed ||
+          gFFI.dialogManager.activeDialogCount != 0) {
+        return;
+      }
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: []);
       if (gFFI.ffiModel.pi.isSet.isFalse ||
           gFFI.ffiModel.waitForFirstImage.isTrue) {
@@ -1010,7 +1014,6 @@ void showOptions(
   OverlayDialogManager dialogManager,
 ) async {
   final pi = gFFI.ffiModel.pi;
-  final connectionSummary = gFFI.ffiModel.getConnectionImageText();
   final hasMultipleCameras =
       pi.displays.length > 1 && pi.currentDisplay != kAllDisplayValue;
 
@@ -1167,11 +1170,10 @@ void showOptions(
       }
 
       final cameraWidgets = <Widget>[
-        if (connectionSummary != null)
-          Padding(
-            padding: EdgeInsets.only(bottom: hasMultipleCameras ? 10 : 0),
-            child: connectionSummary,
-          ),
+        Padding(
+          padding: EdgeInsets.only(bottom: hasMultipleCameras ? 10 : 0),
+          child: gFFI.ffiModel.mobileConnectionSummary(),
+        ),
         if (hasMultipleCameras)
           Wrap(
             spacing: 8,

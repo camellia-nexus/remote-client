@@ -9,23 +9,22 @@ import 'package:camellia_remote_app/common/widgets/autocomplete.dart';
 import 'package:camellia_remote_app/common/widgets/brand_shell.dart';
 import 'package:camellia_remote_app/common/widgets/login.dart';
 import 'package:camellia_remote_app/common/widgets/peer_tab_page.dart';
+import 'package:camellia_remote_app/consts.dart';
 import 'package:camellia_remote_app/models/peer_model.dart';
 import 'package:camellia_remote_app/models/state_model.dart';
 import 'package:camellia_remote_app/ui/camellia_design.dart';
 import 'package:camellia_remote_app/ui/glass_components.dart';
 import 'package:camellia_remote_app/web/settings_page.dart';
-import 'package:camellia_remote_app/web/web_client_settings_page.dart';
-import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
-import 'package:web/web.dart' as web;
 
 import '../common.dart';
 import '../models/model.dart';
 import '../models/platform_model.dart';
+import '../models/user_model.dart';
 
 enum _WebConnectMode { desktop, fileTransfer, terminal, camera }
 
@@ -50,6 +49,7 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
   bool _isFieldFocused = false;
   bool _copiedMyId = false;
   bool _fullscreenPreferred = false;
+  bool _openingSession = false;
   bool _clipboardChecked = false;
   Timer? _statusTimer;
   Timer? _copyResetTimer;
@@ -71,7 +71,7 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final lastRemoteId = await bind.mainGetLastRemoteId();
         if (!mounted) return;
-        if (lastRemoteId != _idController.id) {
+        if (_idController.text.isEmpty && lastRemoteId.isNotEmpty) {
           setState(() {
             _idController.id = lastRemoteId;
           });
@@ -98,11 +98,11 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
   }
 
   Future<void> _setFullscreenPreferred(bool enable) async {
-    setState(() => _fullscreenPreferred = enable);
     await bind.setLocalFlutterOption(
       k: kWebPrefFullscreenOnConnect,
       v: enable ? 'Y' : 'N',
     );
+    if (mounted) setState(_hydrateWebSessionPreferences);
   }
 
   void _onIdControllerChanged() {
@@ -289,19 +289,6 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
     };
   }
 
-  void _applyFullscreenMode(bool enable) {
-    if (!kIsWeb) return;
-    try {
-      if (enable) {
-        web.document.documentElement?.requestFullscreen();
-      } else {
-        if (web.document.fullscreenElement != null) {
-          web.document.exitFullscreen();
-        }
-      }
-    } catch (_) {}
-  }
-
   Future<void> _openBrowserCapabilitiesSheet() {
     return showGlassBottomSheet<void>(
       context: context,
@@ -318,23 +305,19 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
               children: [
                 _BrowserCapabilityRow(
                   icon: Icons.fullscreen_rounded,
-                  title: translate('Fullscreen Mode'),
+                  title: translate('Open video sessions in fullscreen'),
                   subtitle: translate(
-                    'Maximizes remote canvas and reduces browser chrome. Press Esc to exit.',
+                    'Fullscreen depends on browser support. Press Esc to exit.',
                   ),
                   trailing: Switch.adaptive(
                     value: _fullscreenPreferred,
                     onChanged: (v) async {
-                      await _setFullscreenPreferred(v);
-                      if (sheetCtx.mounted) {
-                        setSheetState(() {});
+                      try {
+                        await _setFullscreenPreferred(v);
+                      } catch (_) {
+                        if (sheetCtx.mounted) showToast(translate('Failed'));
                       }
-                      _applyFullscreenMode(v);
-                      showToast(
-                        v
-                            ? translate('Fullscreen enabled for sessions')
-                            : translate('Windowed session mode'),
-                      );
+                      if (sheetCtx.mounted) setSheetState(() {});
                     },
                   ),
                 ),
@@ -351,10 +334,12 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
                     onPressed: () async {
                       try {
                         await Clipboard.getData(Clipboard.kTextPlain);
-                        setSheetState(() => _clipboardChecked = true);
+                        if (!sheetCtx.mounted || !mounted) return;
                         setState(() => _clipboardChecked = true);
+                        setSheetState(() {});
                         showToast(translate('Clipboard permission ready'));
                       } catch (_) {
+                        if (!sheetCtx.mounted) return;
                         showToast(
                           translate(
                             'Please grant clipboard permission in browser site settings',
@@ -561,10 +546,14 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
 
     return Obx(() {
       final user = gFFI.userModel;
-      final signedIn = user.userName.value.isNotEmpty;
+      if (user.accountState.value == UserAccountState.disabled) {
+        return const SizedBox.shrink();
+      }
+      final signedIn = user.isLogin;
       final label = signedIn ? user.displayNameOrUserName : translate('Login');
 
-      return GestureDetector(
+      return InkWell(
+        borderRadius: BorderRadius.circular(CamelliaRadius.pill),
         onTap: () async {
           HapticFeedback.selectionClick();
           if (signedIn) {
@@ -759,23 +748,29 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
     }
   }
 
-  void _submitConnect() {
+  Future<void> _submitConnect() async {
+    if (_openingSession) return;
     final id = _idController.id.trim();
     if (id.isEmpty) {
       _shakeController.shake();
+      _idFocusNode.requestFocus();
       showToast(translate('Please enter a Remote ID'));
       return;
     }
-    if (_fullscreenPreferred) {
-      _applyFullscreenMode(true);
+    setState(() => _openingSession = true);
+    try {
+      await connect(
+        context,
+        id,
+        isFileTransfer: _mode == _WebConnectMode.fileTransfer,
+        isViewCamera: _mode == _WebConnectMode.camera,
+        isTerminal: _mode == _WebConnectMode.terminal,
+      );
+    } catch (error) {
+      if (mounted) showToast(formatUserFriendlyError(error.toString()));
+    } finally {
+      if (mounted) setState(() => _openingSession = false);
     }
-    connect(
-      context,
-      id,
-      isFileTransfer: _mode == _WebConnectMode.fileTransfer,
-      isViewCamera: _mode == _WebConnectMode.camera,
-      isTerminal: _mode == _WebConnectMode.terminal,
-    );
   }
 
   void _handleUnilink(BuildContext context) {
@@ -966,7 +961,8 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
               variant: GlassButtonVariant.primary,
               expand: true,
               icon: Icon(ctaIcon, size: 18),
-              onPressed: _submitConnect,
+              loading: _openingSession,
+              onPressed: _openingSession ? null : _submitConnect,
               child: Text(ctaLabel),
             ),
           ],
@@ -1203,7 +1199,8 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
               variant: GlassButtonVariant.primary,
               minHeight: 40,
               icon: Icon(ctaIcon, size: 17),
-              onPressed: _submitConnect,
+              loading: _openingSession,
+              onPressed: _openingSession ? null : _submitConnect,
               child: Text(ctaLabel),
             ),
           ],

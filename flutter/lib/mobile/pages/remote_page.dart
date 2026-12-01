@@ -113,7 +113,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       skipMobileReset: true,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted ||
+          gFFI.closed ||
+          gFFI.dialogManager.activeDialogCount != 0) {
+        return;
+      }
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: []);
       if (gFFI.ffiModel.pi.isSet.isFalse ||
           gFFI.ffiModel.waitForFirstImage.isTrue) {
@@ -1496,7 +1500,6 @@ void showOptions(
   OverlayDialogManager dialogManager,
 ) async {
   final pi = gFFI.ffiModel.pi;
-  final connectionSummary = gFFI.ffiModel.getConnectionImageText();
   final privacyModeState = PrivacyModeState.find(id);
   final canSwitchDisplay =
       pi.displays.length > 1 &&
@@ -1505,8 +1508,6 @@ void showOptions(
           allowDisplaySwitchInPrivacyMode(pi, privacyModeState.value));
 
   final viewStyleRadios = await toolbarViewStyle(context, id, gFFI);
-  if (!context.mounted) return;
-  if (!context.mounted) return;
   if (!context.mounted) return;
   final cursorToggles = await toolbarCursor(context, id, gFFI);
   if (!context.mounted) return;
@@ -1693,11 +1694,10 @@ void showOptions(
       }
 
       final displayHeaderWidgets = <Widget>[
-        if (connectionSummary != null)
-          Padding(
-            padding: EdgeInsets.only(bottom: canSwitchDisplay ? 10 : 0),
-            child: connectionSummary,
-          ),
+        Padding(
+          padding: EdgeInsets.only(bottom: canSwitchDisplay ? 10 : 0),
+          child: gFFI.ffiModel.mobileConnectionSummary(),
+        ),
         if (canSwitchDisplay)
           Wrap(
             spacing: 8,

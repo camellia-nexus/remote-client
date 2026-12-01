@@ -7,14 +7,12 @@ import 'package:camellia_remote_app/common/widgets/server_settings_dialog.dart';
 import 'package:camellia_remote_app/common/widgets/setting_widgets.dart';
 import 'package:camellia_remote_app/consts.dart';
 import 'package:camellia_remote_app/models/platform_model.dart';
+import 'package:camellia_remote_app/models/user_model.dart';
 import 'package:camellia_remote_app/ui/camellia_design.dart';
 import 'package:camellia_remote_app/ui/glass_components.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-
-const String kWebPrefFullscreenOnConnect = 'web_fullscreen_on_connect';
-const String kWebPrefPointerLock = 'web_pointer_lock';
 
 class WebClientSettingsPage extends StatefulWidget {
   const WebClientSettingsPage({super.key, this.embedded = false});
@@ -388,7 +386,6 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
     final tokens =
         theme.extension<AppDesignTokens>() ?? MyTheme.tokens(context);
     final glass = CamelliaGlassTokens.of(context);
-    final allowWebSocket = mainGetBoolOptionSync(kOptionAllowWebSocket);
 
     final viewStyleRaw = bind.mainGetUserDefaultOption(key: kOptionViewStyle);
     final viewStyle =
@@ -474,7 +471,15 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
           subtitle: 'Sync address book and trusted sessions',
           children: [
             Obx(() {
-              final isLogin = gFFI.userModel.userName.value.isNotEmpty;
+              final user = gFFI.userModel;
+              if (user.accountState.value == UserAccountState.disabled) {
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.person_off_outlined),
+                  title: Text(translate('Account disabled')),
+                );
+              }
+              final isLogin = user.isLogin;
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Row(
@@ -568,7 +573,7 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
               contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.web_asset_outlined, color: tokens.muted),
               title: Text(
-                translate('Use WebSocket'),
+                translate('Protocol'),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.w400,
                 ),
@@ -579,16 +584,7 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
                 ),
                 style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted),
               ),
-              trailing: GlassBadge(
-                label: allowWebSocket
-                    ? translate('Active')
-                    : translate('Required'),
-                tone: allowWebSocket
-                    ? GlassBadgeTone.online
-                    : GlassBadgeTone.warning,
-                showDot: true,
-                compact: true,
-              ),
+              trailing: const GlassBadge(label: 'WS / WSS', compact: true),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -618,22 +614,34 @@ class _WebClientSettingsPageState extends State<WebClientSettingsPage> {
               contentPadding: EdgeInsets.zero,
               value: _fullscreenOnConnect,
               onChanged: (v) async {
-                setState(() => _fullscreenOnConnect = v);
-                await bind.setLocalFlutterOption(
-                  k: kWebPrefFullscreenOnConnect,
-                  v: v ? 'Y' : 'N',
-                );
+                try {
+                  await bind.setLocalFlutterOption(
+                    k: kWebPrefFullscreenOnConnect,
+                    v: v ? 'Y' : 'N',
+                  );
+                  if (mounted) {
+                    setState(() {
+                      _fullscreenOnConnect =
+                          bind.getLocalFlutterOption(
+                            k: kWebPrefFullscreenOnConnect,
+                          ) ==
+                          'Y';
+                    });
+                  }
+                } catch (_) {
+                  if (mounted) showToast(translate('Failed'));
+                }
               },
               secondary: Icon(Icons.fullscreen_rounded, color: tokens.muted),
               title: Text(
-                translate('Fullscreen Mode'),
+                translate('Open video sessions in fullscreen'),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.w400,
                 ),
               ),
               subtitle: Text(
                 translate(
-                  'Maximizes remote canvas and reduces browser chrome. Press Esc to exit.',
+                  'Fullscreen depends on browser support. Press Esc to exit.',
                 ),
                 style: theme.textTheme.bodySmall?.copyWith(color: tokens.muted),
               ),

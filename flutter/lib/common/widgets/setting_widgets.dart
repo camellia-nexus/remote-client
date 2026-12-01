@@ -17,10 +17,27 @@ List<Widget> ServerConfigImportExportWidgets(
     try {
       final value = await Clipboard.getData(Clipboard.kTextPlain);
       if (isClosed?.call() == true) return;
-      await importConfig(controllers, errMsgs, value?.text);
+      final text = value?.text?.trim() ?? '';
+      if (text.isEmpty) {
+        showToast(translate('Clipboard is empty'));
+        return;
+      }
+      final draft = ServerConfig.decode(text);
+      controllers[0].text = draft.idServer;
+      if (!isIOS) controllers[1].text = draft.relayServer;
+      controllers[2].text = draft.apiServer;
+      controllers[3].text = draft.key;
+      for (final message in errMsgs) {
+        message.value = '';
+      }
+      showToast(
+        translate('Review the server configuration, then select OK to save.'),
+      );
     } catch (e) {
       debugPrint('Failed to import server config: $e');
-      if (isClosed?.call() != true) showToast(translate('Failed'));
+      if (isClosed?.call() != true) {
+        showToast(translate('Invalid server configuration'));
+      }
     }
   }
 
@@ -72,7 +89,7 @@ List<(String, String)> otherDefaultSettings() {
     ('Follow remote window focus', kOptionFollowRemoteWindow),
     if (isDesktop || isWebDesktop) ('Zoom cursor', kOptionZoomCursor),
     ('Show quality monitor', kOptionShowQualityMonitor),
-    ('Mute', kOptionDisableAudio),
+    if (!isWeb) ('Mute', kOptionDisableAudio),
     if (isDesktop) ('Enable file copy and paste', kOptionEnableFileCopyPaste),
     ('Disable clipboard', kOptionDisableClipboard),
     ('Lock after session end', kOptionLockAfterSessionEnd),

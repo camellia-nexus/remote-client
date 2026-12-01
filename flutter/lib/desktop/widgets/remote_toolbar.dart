@@ -791,9 +791,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
         toolbarItems.add(_buildDragGrip(isHorizontal));
         toolbarItems.add(
           _SessionStatusMenu(
-            id: widget.id,
             ffi: widget.ffi,
-            quality: widget.ffi.qualityMonitorModel,
             isHorizontal: isHorizontal && tier != RemoteCommandBarTier.core,
           ),
         );
@@ -858,14 +856,16 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
               inOverflow: inOverflow,
             ),
           );
-          adaptive(
-            RemoteCommandBarTier.collaboration,
-            (inOverflow) => _AudioMuteMenu(
-              id: widget.id,
-              ffi: widget.ffi,
-              inOverflow: inOverflow,
-            ),
-          );
+          if (!isWeb) {
+            adaptive(
+              RemoteCommandBarTier.collaboration,
+              (inOverflow) => _AudioMuteMenu(
+                id: widget.id,
+                ffi: widget.ffi,
+                inOverflow: inOverflow,
+              ),
+            );
+          }
         }
 
         adaptive(
@@ -1016,16 +1016,9 @@ int? _parseLatencyMs(String? raw) {
 }
 
 class _SessionStatusMenu extends StatefulWidget {
-  const _SessionStatusMenu({
-    required this.id,
-    required this.ffi,
-    required this.quality,
-    required this.isHorizontal,
-  });
+  const _SessionStatusMenu({required this.ffi, required this.isHorizontal});
 
-  final String id;
   final FFI ffi;
-  final QualityMonitorModel quality;
   final bool isHorizontal;
 
   @override
@@ -1035,17 +1028,12 @@ class _SessionStatusMenu extends StatefulWidget {
 class _SessionStatusMenuState extends State<_SessionStatusMenu> {
   final MenuController _menuController = MenuController();
 
-  SessionStatusSnapshot _snapshot(ConnectionType? connection) {
-    final valid = connection?.isValid() ?? false;
-    final data = widget.quality.data;
+  SessionStatusSnapshot _snapshot(SessionTransport? connection) {
+    final data = widget.ffi.qualityMonitorModel.data;
     return SessionStatusSnapshot(
-      secure: valid
-          ? connection!.secure.value == ConnectionType.strSecure
-          : null,
-      direct: valid
-          ? connection!.direct.value == ConnectionType.strDirect
-          : null,
-      streamType: valid ? connection!.stream_type.value : null,
+      secure: connection?.secure,
+      direct: connection?.direct,
+      streamType: connection?.streamType,
       speed: data.speed,
       fps: data.fps,
       delay: data.delay,
@@ -1062,17 +1050,30 @@ class _SessionStatusMenuState extends State<_SessionStatusMenu> {
     return '$w×$h';
   }
 
-  Widget _buildMenu(BuildContext context, ConnectionType? connection) {
+  Widget _buildMenu(BuildContext context) {
     final glass = CamelliaGlassTokens.of(context);
+    final model = widget.ffi.ffiModel;
+    final connection = model.transport.value;
+    final hasImage = model.hasSessionImage.value;
     final snapshot = _snapshot(connection);
+    final status = model.sessionStatusLabel;
     final delayMs = _parseLatencyMs(snapshot.delay);
-    final statusColor = snapshot.secure == null
+    final statusColor = connection == null
         ? glass.statusConnecting
-        : !snapshot.secure!
+        : !connection.secure
         ? glass.statusAlert
+        : snapshot.plaintextVideo
+        ? glass.statusHighLatency
+        : !hasImage
+        ? glass.statusConnecting
         : delayMs != null
         ? CamelliaIcons.signalColor(context, delayMs)
         : glass.statusOnline;
+    final statusIcon = connection == null
+        ? Icons.sync_rounded
+        : connection.secure && !snapshot.plaintextVideo
+        ? CamelliaIcons.shield
+        : Icons.gpp_maybe_rounded;
 
     final routeTag = snapshot.direct == null
         ? translate('Connecting')
@@ -1090,28 +1091,31 @@ class _SessionStatusMenuState extends State<_SessionStatusMenu> {
     }
     final telemetryLabel = parts.join(' · ');
 
-    final tooltipLabel = snapshot.secure == null
-        ? translate('Connecting')
-        : '${snapshot.secure! ? translate('Secure') : translate('Insecure')} · $telemetryLabel';
+    final tooltipLabel = [
+      status,
+      if (connection != null) ...[
+        getConnectionText(
+          connection.secure,
+          connection.direct,
+          connection.streamType,
+        ),
+        if (hasImage) telemetryLabel,
+      ],
+    ].join('\n');
 
-    final resolution = _resolutionText();
+    final resolution = hasImage ? _resolutionText() : '—';
 
     if (!widget.isHorizontal) {
       return _IconSubmenuButton(
         tooltip: tooltipLabel,
-        icon: Icon(
-          snapshot.secure == null
-              ? Icons.sync_rounded
-              : snapshot.secure!
-              ? CamelliaIcons.shield
-              : Icons.gpp_maybe_rounded,
-        ),
+        icon: Icon(statusIcon),
         color: statusColor,
         hoverColor: statusColor,
         menuStyle: _ToolbarTheme.statusMenuStyle(context),
         menuChildrenGetter: (_) => [
           _SessionStatusPanel(
             snapshot: snapshot,
+            status: status,
             resolution: resolution,
             latencyMs: delayMs,
           ),
@@ -1125,6 +1129,7 @@ class _SessionStatusMenuState extends State<_SessionStatusMenu> {
       menuChildren: [
         _SessionStatusPanel(
           snapshot: snapshot,
+          status: status,
           resolution: resolution,
           latencyMs: delayMs,
         ),
@@ -1136,11 +1141,7 @@ class _SessionStatusMenuState extends State<_SessionStatusMenu> {
           child: TelemetryPill(
             label: telemetryLabel,
             statusColor: statusColor,
-            icon: snapshot.secure == null
-                ? Icons.sync_rounded
-                : snapshot.secure!
-                ? CamelliaIcons.shield
-                : Icons.gpp_maybe_rounded,
+            icon: statusIcon,
             compact: true,
             onTap: () =>
                 controller.isOpen ? controller.close() : controller.open(),
@@ -1153,20 +1154,8 @@ class _SessionStatusMenuState extends State<_SessionStatusMenu> {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: widget.quality,
-      builder: (context, _) {
-        final tag = ConnectionTypeState.tag(widget.id);
-        if (!Get.isRegistered<ConnectionType>(tag: tag)) {
-          return _buildMenu(context, null);
-        }
-        final connection = ConnectionTypeState.find(widget.id);
-        return Obx(() {
-          connection.secure.value;
-          connection.direct.value;
-          connection.stream_type.value;
-          return _buildMenu(context, connection);
-        });
-      },
+      animation: widget.ffi.qualityMonitorModel,
+      builder: (context, _) => Obx(() => _buildMenu(context)),
     );
   }
 }
@@ -1177,7 +1166,7 @@ class _NetworkMicroBar extends StatelessWidget {
   final int? latencyMs;
 
   int get _activeBars {
-    if (latencyMs == null || latencyMs! <= 0) return 4;
+    if (latencyMs == null) return 0;
     if (latencyMs! < 45) return 4;
     if (latencyMs! < 100) return 3;
     if (latencyMs! < 180) return 2;
@@ -1213,16 +1202,20 @@ class _NetworkMicroBar extends StatelessWidget {
 class _SessionStatusPanel extends StatelessWidget {
   const _SessionStatusPanel({
     required this.snapshot,
+    required this.status,
     required this.resolution,
     required this.latencyMs,
   });
 
   final SessionStatusSnapshot snapshot;
+  final String status;
   final String resolution;
   final int? latencyMs;
 
   String _security() => snapshot.secure == null
-      ? translate('Connecting')
+      ? '—'
+      : snapshot.plaintextVideo
+      ? translate('Encrypted login and control')
       : snapshot.secure!
       ? translate('Secure')
       : translate('Insecure');
@@ -1271,6 +1264,8 @@ class _SessionStatusPanel extends StatelessWidget {
                   _NetworkMicroBar(latencyMs: latencyMs),
                 ],
               ),
+              const SizedBox(height: 4),
+              Text(status, style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 6,
@@ -1288,6 +1283,13 @@ class _SessionStatusPanel extends StatelessWidget {
                     label: translate('Route'),
                     value: _route(),
                   ),
+                  if (snapshot.plaintextVideo)
+                    _StatusMetric(
+                      width: metricWidth,
+                      icon: Icons.gpp_maybe_outlined,
+                      label: translate('Video Stream'),
+                      value: translate('LAN video plaintext'),
+                    ),
                   _StatusMetric(
                     width: metricWidth,
                     icon: Icons.aspect_ratio_rounded,
@@ -1333,7 +1335,9 @@ class _SessionStatusPanel extends StatelessWidget {
                     width: metricWidth,
                     icon: Icons.swap_horiz_rounded,
                     label: translate('Protocol'),
-                    value: snapshot.display(snapshot.streamType),
+                    value: snapshot.plaintextVideo
+                        ? 'TCP'
+                        : snapshot.display(snapshot.streamType),
                   ),
                   _StatusMetric(
                     width: metricWidth,
@@ -4141,17 +4145,13 @@ class _CollapsedStatusBadge extends StatelessWidget {
     return AnimatedBuilder(
       animation: ffi.qualityMonitorModel,
       builder: (context, _) {
-        final tag = ConnectionTypeState.tag(id);
-        final hasConn = Get.isRegistered<ConnectionType>(tag: tag);
-        final conn = hasConn ? ConnectionTypeState.find(id) : null;
         final privacyModeState = PrivacyModeState.find(id);
         return Obx(() {
           final isRecording = recordingModel.start;
           final isPrivacy = privacyModeState.isNotEmpty;
-          final valid = conn?.isValid() ?? false;
-          final secure = valid
-              ? conn!.secure.value == ConnectionType.strSecure
-              : null;
+          final connection = ffi.ffiModel.transport.value;
+          final hasImage = ffi.ffiModel.hasSessionImage.value;
+          final secure = connection?.secure;
           final delayMs = _parseLatencyMs(ffi.qualityMonitorModel.data.delay);
           final dotColor = isRecording
               ? glass.statusAlert
@@ -4159,6 +4159,10 @@ class _CollapsedStatusBadge extends StatelessWidget {
               ? glass.statusConnecting
               : !secure
               ? glass.statusAlert
+              : connection?.streamType == kLanVideoPlaintextStream
+              ? glass.statusHighLatency
+              : !hasImage
+              ? glass.statusConnecting
               : delayMs != null
               ? CamelliaIcons.signalColor(context, delayMs)
               : glass.statusOnline;

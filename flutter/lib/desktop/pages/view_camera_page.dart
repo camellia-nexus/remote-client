@@ -134,7 +134,11 @@ class _ViewCameraPageState extends State<ViewCameraPage>
       connToken: widget.connToken,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted ||
+          _ffi.closed ||
+          _ffi.dialogManager.activeDialogCount != 0) {
+        return;
+      }
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: []);
       if (_ffi.ffiModel.pi.isSet.isFalse ||
           _ffi.ffiModel.waitForFirstImage.isTrue) {

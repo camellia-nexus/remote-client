@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../consts.dart';
+
 const remoteCommandBarLayoutOption = 'remote-command-bar-layout-v1';
 const remoteCommandBarStateOption = 'remote-command-bar-state-v1';
 
@@ -155,6 +157,8 @@ class SessionStatusSnapshot {
   final String? targetBitrate;
   final String? codec;
   final String? chroma;
+
+  bool get plaintextVideo => streamType == kLanVideoPlaintextStream;
 
   String get delayValue => _withUnit(delay, 'ms');
 

@@ -69,7 +69,9 @@ void showServerSettingsWithValue(
   void Function(VoidCallback)? upSetState,
 ) async {
   var isInProgress = false;
+  var isApplying = false;
   var isClosed = false;
+  String? saveError;
   final idCtrl = TextEditingController(text: serverConfig.idServer);
   final relayCtrl = TextEditingController(text: serverConfig.relayServer);
   final apiCtrl = TextEditingController(text: serverConfig.apiServer);
@@ -85,13 +87,14 @@ void showServerSettingsWithValue(
   try {
     await dialogManager.show((setState, close, context) {
       void onCancel() {
-        if (isClosed) return;
+        if (isClosed || isApplying) return;
         isClosed = true;
         close();
       }
 
       void clearAll() {
         if (isClosed) return;
+        saveError = null;
         for (final c in controllers) {
           c.clear();
         }
@@ -104,6 +107,7 @@ void showServerSettingsWithValue(
       Future<bool> submit() async {
         setState(() {
           isInProgress = true;
+          saveError = null;
         });
         try {
           return await setServerConfig(
@@ -115,6 +119,8 @@ void showServerSettingsWithValue(
               apiServer: apiCtrl.text.trim(),
               key: keyCtrl.text.trim(),
             ),
+            isCancelled: () => isClosed,
+            onApplying: () => setState(() => isApplying = true),
           );
         } catch (e) {
           debugPrint('Failed to apply server settings: $e');
@@ -123,6 +129,7 @@ void showServerSettingsWithValue(
           if (!isClosed) {
             setState(() {
               isInProgress = false;
+              isApplying = false;
             });
           }
         }
@@ -138,7 +145,11 @@ void showServerSettingsWithValue(
           upSetState?.call(() {});
         } else {
           if (isClosed) return;
-          showToast(translate('Failed'));
+          if (errMsgs.every((message) => message.isEmpty)) {
+            setState(() {
+              saveError = translate('Failed to save server configuration');
+            });
+          }
         }
       }
 
@@ -149,15 +160,7 @@ void showServerSettingsWithValue(
           subtitle: translate(
             'Configure custom rendezvous, relay, and API endpoints',
           ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: ServerConfigImportExportWidgets(
-              controllers,
-              errMsgs,
-              isClosed: () => isClosed,
-            ),
-          ),
-          onClose: onCancel,
+          onClose: isApplying ? null : onCancel,
         ),
         content: ConstrainedBox(
           constraints: BoxConstraints(
@@ -179,24 +182,41 @@ void showServerSettingsWithValue(
                       child: const LinearProgressIndicator(minHeight: 2.5),
                     ),
                     const SizedBox(height: 12),
+                  ] else ...[
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Wrap(
+                        children: ServerConfigImportExportWidgets(
+                          controllers,
+                          errMsgs,
+                          isClosed: () => isClosed || isInProgress,
+                        ),
+                      ),
+                    ),
                   ],
                   serverSettingsTextFormField(
                     label: translate('ID Server'),
-                    hintText: 'id.example.com:21116',
+                    hintText: isWeb
+                        ? 'wss://id.example.com'
+                        : 'id.example.com:21116',
                     prefixIcon: Icons.hub_outlined,
                     controller: idCtrl,
                     errorMsg: idServerMsg.value,
-                    autofocus: true,
+                    autofocus: isDesktop || isWebDesktop,
+                    readOnly: isInProgress,
                     onSubmitted: (_) => onOk(),
                   ).workaroundFreezeLinuxMint(),
                   const SizedBox(height: 12),
-                  if (!isIOS && !isWeb) ...[
+                  if (!isIOS) ...[
                     serverSettingsTextFormField(
                       label: translate('Relay Server'),
-                      hintText: 'relay.example.com:21117',
+                      hintText: isWeb
+                          ? 'wss://relay.example.com'
+                          : 'relay.example.com:21117',
                       prefixIcon: Icons.swap_horiz_rounded,
                       controller: relayCtrl,
                       errorMsg: relayServerMsg.value,
+                      readOnly: isInProgress,
                       onSubmitted: (_) => onOk(),
                     ).workaroundFreezeLinuxMint(),
                     const SizedBox(height: 12),
@@ -207,6 +227,7 @@ void showServerSettingsWithValue(
                     prefixIcon: Icons.cloud_outlined,
                     controller: apiCtrl,
                     errorMsg: apiServerMsg.value,
+                    readOnly: isInProgress,
                     validator: (v) {
                       if (v != null && v.isNotEmpty) {
                         if (!(v.startsWith('http://') ||
@@ -225,8 +246,21 @@ void showServerSettingsWithValue(
                     prefixIcon: Icons.vpn_key_outlined,
                     controller: keyCtrl,
                     errorMsg: '',
+                    readOnly: isInProgress,
                     onSubmitted: (_) => onOk(),
                   ).workaroundFreezeLinuxMint(),
+                  if (saveError case final message?) ...[
+                    const SizedBox(height: 12),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        message,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -242,7 +276,7 @@ void showServerSettingsWithValue(
           GlassButton(
             variant: GlassButtonVariant.secondary,
             minHeight: 38,
-            onPressed: onCancel,
+            onPressed: isApplying ? null : onCancel,
             child: Text(translate('Cancel')),
           ),
           GlassButton(
@@ -280,6 +314,7 @@ Widget serverSettingsTextFormField({
   IconData? prefixIcon,
   String? Function(String?)? validator,
   bool autofocus = false,
+  bool readOnly = false,
   bool showLabelText = true,
   EdgeInsetsGeometry? contentPadding,
   ValueChanged<String>? onSubmitted,
@@ -292,6 +327,7 @@ Widget serverSettingsTextFormField({
     prefixIcon: prefixIcon,
     validator: validator,
     autofocus: autofocus,
+    readOnly: readOnly,
     showLabelText: showLabelText,
     contentPadding: contentPadding,
     onSubmitted: onSubmitted,
@@ -307,6 +343,7 @@ class _ServerLiteralGlassField extends StatefulWidget {
     this.prefixIcon,
     this.validator,
     this.autofocus = false,
+    this.readOnly = false,
     this.showLabelText = true,
     this.contentPadding,
     this.onSubmitted,
@@ -319,6 +356,7 @@ class _ServerLiteralGlassField extends StatefulWidget {
   final IconData? prefixIcon;
   final String? Function(String?)? validator;
   final bool autofocus;
+  final bool readOnly;
   final bool showLabelText;
   final EdgeInsetsGeometry? contentPadding;
   final ValueChanged<String>? onSubmitted;
@@ -479,6 +517,7 @@ class _ServerLiteralGlassFieldState extends State<_ServerLiteralGlassField> {
                         textAlignVertical: TextAlignVertical.center,
                         focusNode: _focusNode,
                         autofocus: widget.autofocus,
+                        readOnly: widget.readOnly,
                         keyboardType: TextInputType.visiblePassword,
                         textCapitalization: TextCapitalization.none,
                         autocorrect: false,
@@ -514,7 +553,7 @@ class _ServerLiteralGlassFieldState extends State<_ServerLiteralGlassField> {
                         ),
                       ),
                     ),
-                    if (_hasText)
+                    if (_hasText && !widget.readOnly)
                       Tooltip(
                         message: translate('Clear'),
                         child: InkWell(

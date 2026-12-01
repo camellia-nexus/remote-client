@@ -1099,7 +1099,7 @@ Future<List<TToggleMenu>> toolbarDisplayToggle(
     ),
   );
   // mute
-  if (isDefaultConn && perms['audio'] != false) {
+  if (!isWeb && isDefaultConn && perms['audio'] != false) {
     final option = 'disable-audio';
     final peerMuteState = PeerBoolOption.find(id, option);
     final value = bind.sessionGetToggleOptionSync(

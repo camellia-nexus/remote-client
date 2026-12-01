@@ -1511,6 +1511,8 @@ class OverlayDialogManager {
 
   int get activeDialogCount => _dialogs.length;
 
+  bool get hasOverlay => _overlayKeyState.state != null;
+
   Future<T?> show<T>(
     DialogBuilder builder, {
     bool clickMaskDismiss = false,
@@ -2364,7 +2366,7 @@ class _HandshakePhaseChip extends StatelessWidget {
   }
 }
 
-class CustomAlertDialog extends StatelessWidget {
+class CustomAlertDialog extends StatefulWidget {
   const CustomAlertDialog({
     super.key,
     this.title,
@@ -2376,6 +2378,7 @@ class CustomAlertDialog extends StatelessWidget {
     this.onCancel,
     this.borderRadius,
     this.elevation,
+    this.focusOnOpen = false,
   });
 
   final Widget? title;
@@ -2387,24 +2390,54 @@ class CustomAlertDialog extends StatelessWidget {
   final VoidCallback? onCancel;
   final double? borderRadius;
   final double? elevation;
+  final bool focusOnOpen;
+
+  @override
+  State<CustomAlertDialog> createState() => _CustomAlertDialogState();
+}
+
+class _CustomAlertDialogState extends State<CustomAlertDialog> {
+  final _focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.focusOnOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_focusNode.hasFocus) _focusNode.requestFocus();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     if (isAndroid) gFFI.invokeMethod("enable_soft_keyboard", true);
 
-    final radius = borderRadius ?? CamelliaRadius.sheet;
+    final radius = widget.borderRadius ?? CamelliaRadius.sheet;
+    final contentBoxConstraints = widget.contentBoxConstraints;
     final desiredContentMaxW = contentBoxConstraints.maxWidth.isFinite
         ? contentBoxConstraints.maxWidth
         : 500.0;
     final outerMaxWidth = desiredContentMaxW + 48.0;
+    final title = widget.title;
+    final actions = widget.actions;
+    final onCancel = widget.onCancel;
+    final onSubmit = widget.onSubmit;
 
     return Focus(
+      focusNode: _focusNode,
       autofocus: true,
       onKeyEvent: (node, event) {
         if (event is! KeyDownEvent) return KeyEventResult.ignored;
         if (event.logicalKey == LogicalKeyboardKey.escape) {
           if (onCancel != null) {
-            onCancel?.call();
+            onCancel();
           } else {
             Navigator.of(context).maybePop();
           }
@@ -2413,7 +2446,7 @@ class CustomAlertDialog extends StatelessWidget {
         if (onSubmit != null &&
             (event.logicalKey == LogicalKeyboardKey.enter ||
                 event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
-          onSubmit?.call();
+          onSubmit();
           return KeyEventResult.handled;
         }
         return KeyEventResult.ignored;
@@ -2436,18 +2469,18 @@ class CustomAlertDialog extends StatelessWidget {
               borderRadius: radius,
               title: title,
               titlePadding:
-                  titlePadding ?? const EdgeInsets.fromLTRB(24, 22, 24, 12),
+                  widget.titlePadding ?? const EdgeInsets.fromLTRB(24, 22, 24, 12),
               contentPadding: EdgeInsets.fromLTRB(
                 24,
                 title != null ? 8 : 22,
                 24,
-                (actions != null && actions!.isNotEmpty) ? 18 : 22,
+                (actions != null && actions.isNotEmpty) ? 18 : 22,
               ),
               actionsPadding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
               actions: actions,
               child: ConstrainedBox(
                 constraints: contentBoxConstraints,
-                child: content,
+                child: widget.content,
               ),
             ),
           ),
@@ -2675,8 +2708,13 @@ void msgBox(
   if (link.isNotEmpty) {
     buttons.insert(0, dialogButton('JumpLink', onPressed: jumplink));
   }
+  final closeFailedSession = type == 'error' &&
+      title == 'Connection Error' &&
+      hasOk &&
+      hasCancel == false;
   dialogManager.show(
     (setState, close, context) => CustomAlertDialog(
+      focusOnOpen: closeFailedSession,
       title: ModernDialogHeader(
         title: translate(
           title.isNotEmpty
@@ -2684,12 +2722,16 @@ void msgBox(
               : (type.contains("error") ? 'Error' : 'Notification'),
         ),
         tone: _msgboxTone(type),
-        onClose: hasCancel == true ? cancel : close,
+        onClose: closeFailedSession
+            ? submit
+            : (hasCancel == true ? cancel : close),
       ),
       content: SelectionArea(child: msgboxContent(type, '', text)),
       actions: buttons,
       onSubmit: hasOk ? submit : null,
-      onCancel: hasCancel == true
+      onCancel: closeFailedSession
+          ? submit
+          : hasCancel == true
           ? cancel
           : (type.contains("error") ? cancel : null),
     ),
@@ -4237,7 +4279,7 @@ List<String>? urlLinkToCmdArgs(Uri uri) {
       final config = uri.path.substring("/".length);
       // add a timer to make showToast work
       Timer(Duration(seconds: 1), () {
-        importConfig(null, null, config);
+        importConfig(config);
       });
     }
     return null;
@@ -4382,16 +4424,19 @@ connectMainDesktop(
       password: password,
       isSharedPassword: isSharedPassword,
       forceRelay: forceRelay,
+      connToken: connToken,
     );
   }
 }
+
+bool _openingSessionRoute = false;
 
 /// Connect to a peer with [id].
 /// If [isFileTransfer], starts a session only for file transfer.
 /// If [isViewCamera], starts a session only for view camera.
 /// If [isTcpTunneling], starts a session only for tcp tunneling.
 /// If [isRDP], starts a session only for rdp.
-connect(
+Future<void> connect(
   BuildContext context,
   String id, {
   bool isFileTransfer = false,
@@ -4405,23 +4450,35 @@ connect(
   bool? isSharedPassword,
   bool isTerminalRunAsAdmin = false,
 }) async {
-  if (id == '') return;
+  id = trimID(id.trim());
+  if (id.isEmpty || !context.mounted) return;
+  // A second tap must not race the first through ID normalization before the
+  // single foreground session route is pushed on mobile or in the browser.
+  if (!isDesktop) {
+    if (_openingSessionRoute || !stateGlobal.isInMainPage) return;
+    _openingSessionRoute = true;
+  }
+  final oldId = id;
+  try {
+    id = await bind.mainHandleRelayId(id: id);
+  } finally {
+    if (!isDesktop) _openingSessionRoute = false;
+  }
+  if (id.isEmpty || !context.mounted) return;
+  forceRelay = id != oldId || forceRelay;
   if (!isDesktop || desktopType == DesktopType.main) {
     try {
       if (Get.isRegistered<IDTextEditingController>()) {
         final idController = Get.find<IDTextEditingController>();
-        idController.text = formatID(id);
+        idController.id = oldId;
       }
       if (Get.isRegistered<TextEditingController>()) {
         final fieldTextEditingController = Get.find<TextEditingController>();
-        fieldTextEditingController.text = formatID(id);
+        fieldTextEditingController.text = formatID(oldId);
       }
     } catch (_) {}
   }
-  id = id.replaceAll(' ', '');
-  final oldId = id;
-  id = await bind.mainHandleRelayId(id: id);
-  forceRelay = id != oldId || forceRelay;
+  FocusScope.of(context).unfocus();
   assert(
     !(isFileTransfer && isTcpTunneling && isRDP),
     "more than one connect type",
@@ -4463,6 +4520,19 @@ connect(
       rethrow;
     }
   } else {
+    final fullscreen =
+        isWeb &&
+            !isTerminal &&
+            !isFileTransfer &&
+            bind.getLocalFlutterOption(k: kWebPrefFullscreenOnConnect) == 'Y'
+        ? enterBrowserSessionFullscreen()
+        : Future.value(false);
+    Future<void> restoreBrowserWindow() async {
+      if (await fullscreen && stateGlobal.isInMainPage) {
+        await exitBrowserSessionFullscreen();
+      }
+    }
+
     try {
       Future<dynamic>? pushFuture;
       if (isFileTransfer) {
@@ -4538,20 +4608,22 @@ connect(
         );
       }
       stateGlobal.isInMainPage = false;
-      pushFuture.then((_) {
+      void onSessionDismissed() {
         stateGlobal.isInMainPage = true;
-      }).catchError((_) {
-        stateGlobal.isInMainPage = true;
-      });
+        unawaited(restoreBrowserWindow());
+      }
+
+      unawaited(
+        pushFuture.then<void>(
+          (_) => onSessionDismissed(),
+          onError: (Object _, StackTrace _) => onSessionDismissed(),
+        ),
+      );
     } catch (e) {
       stateGlobal.isInMainPage = true;
+      unawaited(restoreBrowserWindow());
       rethrow;
     }
-  }
-
-  FocusScopeNode currentFocus = FocusScope.of(context);
-  if (!currentFocus.hasPrimaryFocus) {
-    currentFocus.unfocus();
   }
 }
 
@@ -5500,23 +5572,23 @@ class _CountDownButtonState extends State<_CountDownButton> {
   }
 }
 
-Future<void> importConfig(
-  List<TextEditingController>? controllers,
-  List<RxString>? errMsgs,
-  String? text,
-) async {
+Future<void> importConfig(String? text) async {
   text = text?.trim();
   if (text != null && text.isNotEmpty) {
     try {
       final sc = ServerConfig.decode(text);
-      if (isWeb || isIOS) {
+      if (isIOS) {
         sc.relayServer = '';
       }
       if (sc.idServer.isNotEmpty) {
-        final success = await setServerConfig(controllers, errMsgs, sc);
-        showToast(translate(success
-            ? 'Import server configuration successfully'
-            : 'Invalid server configuration'));
+        final success = await setServerConfig(null, null, sc);
+        showToast(
+          translate(
+            success
+                ? 'Import server configuration successfully'
+                : 'Invalid server configuration',
+          ),
+        );
       } else {
         showToast(translate('Invalid server configuration'));
       }
@@ -5531,8 +5603,10 @@ Future<void> importConfig(
 Future<bool> setServerConfig(
   List<TextEditingController>? controllers,
   List<RxString>? errMsgs,
-  ServerConfig config,
-) async {
+  ServerConfig config, {
+  bool Function()? isCancelled,
+  VoidCallback? onApplying,
+}) async {
   String? validateApiServer(String input) {
     final uri = Uri.tryParse(input);
     if (uri == null ||
@@ -5579,6 +5653,7 @@ Future<bool> setServerConfig(
         testWithProxy: true,
       ),
     );
+    if (isCancelled?.call() == true) return false;
     if (errMsgs != null) {
       errMsgs[0].value = idError;
     }
@@ -5594,6 +5669,7 @@ Future<bool> setServerConfig(
         testWithProxy: true,
       ),
     );
+    if (isCancelled?.call() == true) return false;
     if (errMsgs != null) {
       errMsgs[1].value = relayError;
     }
@@ -5612,6 +5688,8 @@ Future<bool> setServerConfig(
     }
   }
   final oldApiServer = await bind.mainGetApiServer();
+  if (isCancelled?.call() == true) return false;
+  onApplying?.call();
 
   // should set one by one
   try {
@@ -6142,8 +6220,8 @@ String get appName {
 }
 
 String getConnectionText(bool secure, bool direct, String streamType) {
-  if (streamType == 'LAN video plaintext') {
-    return translate('LAN video plaintext');
+  if (streamType == kLanVideoPlaintextStream) {
+    return '${translate('LAN video plaintext')} · ${translate('Encrypted login and control')}';
   }
   String connectionText;
   if (secure && direct) {

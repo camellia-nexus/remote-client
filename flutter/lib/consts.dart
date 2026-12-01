@@ -98,6 +98,8 @@ const String kOptionWhitelist = "whitelist";
 const String kOptionEnableRecordSession = "enable-record-session";
 const String kOptionEnableDirectServer = "enable-direct-server";
 const String kOptionAllowLanVideoPlaintext = 'allow-lan-video-plaintext';
+const String kLanVideoPlaintextStream = 'LAN video plaintext';
+const String kWebPrefFullscreenOnConnect = 'web_fullscreen_on_connect';
 const String kOptionDirectAccessPort = "direct-access-port";
 const String kOptionAllowAutoDisconnect = "allow-auto-disconnect";
 const String kOptionAutoDisconnectTimeout = "auto-disconnect-timeout";
@@ -352,8 +354,6 @@ const kFrameClipRRectBorderRadius = 12.0;
 const kFrameBoxShadowBlurRadius = 32.0;
 const kFrameBoxShadowOffsetFocused = 4.0;
 const kFrameBoxShadowOffsetUnfocused = 2.0;
-
-const kInvalidValueStr = 'InvalidValueStr';
 
 // Config key shared by flutter and other ui.
 const kCommConfKeyTheme = 'theme';

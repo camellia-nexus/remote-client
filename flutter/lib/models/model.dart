@@ -170,8 +170,9 @@ class FfiModel with ChangeNotifier {
 
   var _inputBlocked = false;
   final _permissions = <String, bool>{};
-  bool? _secure;
-  bool? _direct;
+  final transport = Rxn<SessionTransport>();
+  final sessionAuthorized = false.obs;
+  final hasSessionImage = false.obs;
   bool _touchMode = false;
   late VirtualMouseMode virtualMouseMode;
   Timer? _restartReconnectDelayTimer;
@@ -203,9 +204,19 @@ class FfiModel with ChangeNotifier {
     _permissions.addAll(permissions);
   }
 
-  bool? get secure => _secure;
+  bool? get secure => transport.value?.secure;
 
-  bool? get direct => _direct;
+  bool? get direct => transport.value?.direct;
+
+  String get sessionStatusLabel => translate(
+    transport.value == null
+        ? 'Connecting'
+        : !sessionAuthorized.value
+        ? 'Authentication Required'
+        : !hasSessionImage.value
+        ? 'Connected, waiting for image...'
+        : 'Connected',
+  );
 
   PeerInfo get pi => _pi;
 
@@ -322,8 +333,9 @@ class FfiModel with ChangeNotifier {
     _pi = PeerInfo();
     lastUserDisplay = null;
     _cancelPendingMonitorRestore();
-    _secure = null;
-    _direct = null;
+    transport.value = null;
+    sessionAuthorized.value = false;
+    hasSessionImage.value = false;
     _inputBlocked = false;
     resetReconnectRetry();
     resetRestartReconnectState();
@@ -332,7 +344,7 @@ class FfiModel with ChangeNotifier {
     timerScreenshot?.cancel();
   }
 
-  setConnectionType(
+  void setConnectionType(
     String peerId,
     bool secure,
     bool direct,
@@ -341,46 +353,61 @@ class FfiModel with ChangeNotifier {
     cachedPeerData.secure = secure;
     cachedPeerData.direct = direct;
     cachedPeerData.streamType = streamType;
-    _secure = secure;
-    _direct = direct;
-    try {
-      var connectionType = ConnectionTypeState.find(peerId);
-      connectionType.setSecure(secure);
-      connectionType.setDirect(direct);
-      connectionType.setStreamType(streamType);
-    } catch (e) {
-      //
+    final connection = (secure: secure, direct: direct, streamType: streamType);
+    transport.value = connection;
+    if (Get.isRegistered<ConnectionType>(
+      tag: ConnectionTypeState.tag(peerId),
+    )) {
+      ConnectionTypeState.find(peerId).value = connection;
     }
   }
 
-  Widget? getConnectionImageText() {
-    if (secure == null || direct == null) {
-      return null;
-    } else {
-      final iconWidget = CamelliaIcons.securityBadge(
-        secure: secure!,
-        direct: direct!,
-        size: 42,
-      );
-      String connectionText = getConnectionText(
-        secure!,
-        direct!,
-        cachedPeerData.streamType,
-      );
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          iconWidget,
+  void resetSessionStatus(String peerId) {
+    transport.value = null;
+    sessionAuthorized.value = false;
+    hasSessionImage.value = false;
+    if (Get.isRegistered<ConnectionType>(
+      tag: ConnectionTypeState.tag(peerId),
+    )) {
+      ConnectionTypeState.find(peerId).value = null;
+    }
+    parent.target?.qualityMonitorModel.reset();
+  }
+
+  Widget mobileConnectionSummary() => Obx(() {
+    final connection = transport.value;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (connection != null) ...[
+          if (connection.streamType == kLanVideoPlaintextStream)
+            const Icon(Icons.gpp_maybe_outlined, size: 24)
+          else
+            CamelliaIcons.securityBadge(
+              secure: connection.secure,
+              direct: connection.direct,
+              size: 24,
+            ),
           const SizedBox(height: 6),
           Text(
-            connectionText,
+            getConnectionText(
+              connection.secure,
+              connection.direct,
+              connection.streamType,
+            ),
             style: const TextStyle(fontSize: 12),
             textAlign: TextAlign.center,
           ),
+          const SizedBox(height: 6),
         ],
-      );
-    }
-  }
+        Text(
+          sessionStatusLabel,
+          style: const TextStyle(fontSize: 12),
+          textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  });
 
   clearPermissions() {
     _inputBlocked = false;
@@ -401,6 +428,7 @@ class FfiModel with ChangeNotifier {
     updatePrivacyMode(data.updatePrivacyMode, sessionId, peerId);
     setConnectionType(peerId, data.secure, data.direct, data.streamType);
     await handlePeerInfo(data.peerInfo, peerId, true);
+    sessionAuthorized.value = true;
     for (final element in data.cursorDataList) {
       updateLastCursorId(element);
       await handleCursorData(element);
@@ -423,6 +451,7 @@ class FfiModel with ChangeNotifier {
         handleMultipleWindowsSession(evt, sessionId, peerId);
       } else if (name == 'peer_info') {
         await handlePeerInfo(evt, peerId, false);
+        sessionAuthorized.value = true;
         if (_retryKind == 'transport-lost') resetReconnectRetry();
       } else if (name == 'sync_peer_info') {
         await handleSyncPeerInfo(evt, sessionId, peerId);
@@ -515,7 +544,9 @@ class FfiModel with ChangeNotifier {
       } else if (name == 'on_client_remove') {
         parent.target?.serverModel.onClientRemove(evt);
       } else if (name == 'update_quality_status') {
-        parent.target?.qualityMonitorModel.updateQualityStatus(evt);
+        if (transport.value != null) {
+          parent.target?.qualityMonitorModel.updateQualityStatus(evt);
+        }
       } else if (name == 'update_block_input_state') {
         updateBlockInputState(evt, peerId);
       } else if (name == 'update_privacy_mode') {
@@ -1171,6 +1202,7 @@ class FfiModel with ChangeNotifier {
       if (_restartReconnectDelayTimer == null) {
         parent.target?.inputModel.setRelativeMouseMode(false);
         _cancelPendingMonitorRestore();
+        resetSessionStatus(peerId);
         bind.sessionReconnect(sessionId: sessionId, forceRelay: false);
         clearPermissions();
         showToast(
@@ -1303,6 +1335,9 @@ class FfiModel with ChangeNotifier {
       return;
     }
     final transportLost = type == 'transport-lost';
+    if (transportLost) {
+      resetSessionStatus(parent.target!.id);
+    }
     final kind = transportLost ? type : '$type\u0000$title\u0000$text';
     final dialogType = transportLost ? 'error' : type;
     if (_retryKind != kind) {
@@ -1433,6 +1468,7 @@ class FfiModel with ChangeNotifier {
     // Disable relative mouse mode before reconnecting to ensure cursor is released.
     parent.target?.inputModel.setRelativeMouseMode(false);
     _cancelPendingMonitorRestore();
+    resetSessionStatus(parent.target?.id ?? '');
     bind.sessionReconnect(sessionId: sessionId, forceRelay: forceRelay);
     clearPermissions();
     dialogManager.dismissAll();
@@ -1538,17 +1574,20 @@ class FfiModel with ChangeNotifier {
     String text,
   ) {
     onClose() {
-      closeConnection();
+      if (sessionId == this.sessionId) {
+        closeConnection(id: parent.target?.id);
+      }
     }
 
     if (waitForFirstImage.isFalse) return;
     dialogManager.dismissAll();
     dialogManager.showLoading(
-      'Negotiating video stream...',
+      translate('Connected, waiting for image...'),
       onCancel: onClose,
       tag: '$sessionId-waiting-for-image',
     );
     waitForImageDialogShow.value = true;
+    waitForImageTimer?.cancel();
     waitForImageTimer = Timer(Duration(milliseconds: 1500), () {
       if (waitForFirstImage.isTrue && !isRefreshing) {
         bind.sessionInputOsPassword(sessionId: sessionId, value: '');
@@ -4237,6 +4276,9 @@ class QualityMonitorData {
   String? targetBitrate;
   String? codecFormat;
   String? chroma;
+
+  (String?, String?, String?, String?, String?, String?) get values =>
+      (speed, fps, delay, targetBitrate, codecFormat, chroma);
 }
 
 class QualityMonitorModel with ChangeNotifier {
@@ -4244,10 +4286,17 @@ class QualityMonitorModel with ChangeNotifier {
 
   QualityMonitorModel(this.parent);
   var _show = false;
-  final _data = QualityMonitorData();
+  var _data = QualityMonitorData();
 
   bool get show => _show;
   QualityMonitorData get data => _data;
+
+  void reset() {
+    final empty = QualityMonitorData();
+    if (_data.values == empty.values) return;
+    _data = empty;
+    notifyListeners();
+  }
 
   checkShowQualityMonitor(SessionID sessionId) async {
     final show =
@@ -4263,6 +4312,7 @@ class QualityMonitorModel with ChangeNotifier {
   }
 
   updateQualityStatus(Map<String, dynamic> evt) {
+    final previous = _data.values;
     try {
       if (evt.containsKey('speed') && (evt['speed'] as String).isNotEmpty) {
         _data.speed = evt['speed'];
@@ -4270,21 +4320,17 @@ class QualityMonitorModel with ChangeNotifier {
       if (evt.containsKey('fps') && (evt['fps'] as String).isNotEmpty) {
         final fps = jsonDecode(evt['fps']) as Map<String, dynamic>;
         final pi = parent.target?.ffiModel.pi;
-        if (pi != null) {
+        if (pi != null && fps.isNotEmpty) {
           final currentDisplay = pi.currentDisplay;
           if (currentDisplay != kAllDisplayValue) {
-            final fps2 = fps[currentDisplay.toString()];
-            if (fps2 != null) {
-              _data.fps = fps2.toString();
-            }
-          } else if (fps.isNotEmpty) {
-            final fpsList = [];
-            for (var i = 0; i < pi.displays.length; i++) {
-              fpsList.add((fps[i.toString()] ?? 0).toString());
-            }
-            _data.fps = fpsList.join(' ');
+            _data.fps = fps[currentDisplay.toString()]?.toString();
+          } else {
+            _data.fps = List.generate(
+              pi.displays.length,
+              (i) => fps[i.toString()]?.toString() ?? '—',
+            ).join(' ');
           }
-        } else {
+        } else if (pi == null) {
           _data.fps = null;
         }
       }
@@ -4301,12 +4347,12 @@ class QualityMonitorModel with ChangeNotifier {
         _data.codecFormat = evt['codec_format'];
       }
       if (evt.containsKey('chroma') && (evt['chroma'] as String).isNotEmpty) {
-        _data.chroma = evt['chroma'];
+        _data.chroma = evt['chroma'] == '-' ? null : evt['chroma'];
       }
-      notifyListeners();
     } catch (e) {
       //
     }
+    if (_data.values != previous) notifyListeners();
   }
 }
 
@@ -4465,6 +4511,7 @@ class FFI {
     ffiModel.sessionId = sessionId;
     ffiModel.resetReconnectRetry();
     ffiModel.resetRestartReconnectState();
+    ffiModel.resetSessionStatus(id);
     ffiModel.waitForFirstImage.value = true;
     ffiModel.isRefreshing = false;
     ffiModel.waitForImageDialogShow.value = true;
@@ -4524,6 +4571,30 @@ class FFI {
       cursorModel.peerId = id;
     }
 
+    String failStartup(String message) {
+      closed = true;
+      if (!isTerminal) {
+        final failedSession = sessionId;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!closed ||
+              sessionId != failedSession ||
+              !dialogManager.hasOverlay) {
+            return;
+          }
+          msgBox(
+            failedSession,
+            'error',
+            'Connection Error',
+            message,
+            '',
+            dialogManager,
+            onSubmit: () => closeConnection(id: id),
+          );
+        });
+      }
+      return message;
+    }
+
     final isNewPeer = tabWindowId == null;
     // If tabWindowId != null, this session is a "tab -> window" one.
     // Else this session is a new one.
@@ -4545,26 +4616,14 @@ class FFI {
       );
       if (addRes.isNotEmpty) {
         debugPrint('Failed to add session $id: $addRes');
-        closed = true;
-        ffiModel.handleMsgBox(
-          {
-            'type': 'error',
-            'title': 'Connection Error',
-            'text': addRes,
-            'link': '',
-          },
-          sessionId,
-          id,
-        );
-        return addRes;
+        return failStartup(addRes);
       }
     } else if (display != null) {
       if (displays == null) {
         debugPrint(
           'Unreachable, failed to add existed session to $id, the displays is null while display is $display',
         );
-        closed = true;
-        return 'The displays is null';
+        return failStartup('The displays is null');
       }
       final addRes = bind.sessionAddExistedSync(
         id: id,
@@ -4576,18 +4635,7 @@ class FFI {
         debugPrint(
           'Unreachable, failed to add existed session to $id, $addRes',
         );
-        closed = true;
-        ffiModel.handleMsgBox(
-          {
-            'type': 'error',
-            'title': 'Connection Error',
-            'text': addRes,
-            'link': '',
-          },
-          sessionId,
-          id,
-        );
-        return addRes;
+        return failStartup(addRes);
       }
       ffiModel.pi.currentDisplay = display;
     }
@@ -4622,18 +4670,7 @@ class FFI {
       }
     } catch (e) {
       debugPrint('Failed to start session stream: $e');
-      closed = true;
-      ffiModel.handleMsgBox(
-        {
-          'type': 'error',
-          'title': 'Connection Error',
-          'text': 'Failed to start session stream: $e',
-          'link': '',
-        },
-        sessionId,
-        id,
-      );
-      return 'Failed to start session stream: $e';
+      return failStartup('Failed to start session stream: $e');
     }
 
     if (isWeb) {
@@ -4798,6 +4835,9 @@ class FFI {
   }
 
   void onEvent2UIRgba() async {
+    if (ffiModel.transport.value != null) {
+      ffiModel.hasSessionImage.value = true;
+    }
     if (ffiModel.waitForImageDialogShow.isTrue) {
       ffiModel.waitForImageDialogShow.value = false;
       ffiModel.waitForImageTimer?.cancel();

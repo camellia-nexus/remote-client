@@ -97,12 +97,14 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
             switchUuid: params['switch_uuid'],
             forceRelay: params['forceRelay'],
             isSharedPassword: params['isSharedPassword'],
+            connToken: params['connToken'],
           ),
         ),
       );
       _update_remote_count();
       // CRED-006: Redact transient credentials immediately after consumption
       params['password'] = null;
+      params['connToken'] = null;
     }
     tabController.onRemoved = (_, id) => onRemoveId(id);
     tabController.onTeardownTabs = _teardownTabs;
@@ -160,22 +162,20 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
         pageViewBuilder: (pageView) => pageView,
         labelGetter: DesktopTab.tablabelGetter,
         tabBuilder: (key, icon, label, themeConf) => Obx(() {
-          final connectionType = ConnectionTypeState.find(key);
-          if (!connectionType.isValid()) {
+          final connection = ConnectionTypeState.find(key).value;
+          if (connection == null) {
             return Row(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [icon, label],
             );
           } else {
-            final secure =
-                connectionType.secure.value == ConnectionType.strSecure;
-            final direct =
-                connectionType.direct.value == ConnectionType.strDirect;
+            final secure = connection.secure;
+            final direct = connection.direct;
             final msgConn = getConnectionText(
               secure,
               direct,
-              connectionType.stream_type.value,
+              connection.streamType,
             );
             var msgFingerprint = '${translate('Fingerprint')}:\n';
             var fingerprint = FingerprintState.find(key).value;
@@ -515,10 +515,12 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
             switchUuid: switchUuid,
             forceRelay: args['forceRelay'],
             isSharedPassword: args['isSharedPassword'],
+            connToken: args['connToken'],
           ),
         ),
       );
       args['password'] = null;
+      args['connToken'] = null;
     } else if (call.method == kWindowDisableGrabKeyboard) {
       // no-op
     } else if (call.method == "onDestroy") {

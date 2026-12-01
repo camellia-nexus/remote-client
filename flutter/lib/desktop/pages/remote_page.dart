@@ -50,8 +50,9 @@ class RemotePage extends StatefulWidget {
     this.switchUuid,
     this.forceRelay,
     this.isSharedPassword,
-  })  : generation = initSharedStates(id),
-        super(key: key);
+    this.connToken,
+  }) : generation = initSharedStates(id),
+       super(key: key);
 
   final String id;
   final SessionID? sessionId;
@@ -63,6 +64,7 @@ class RemotePage extends StatefulWidget {
   final String? switchUuid;
   final bool? forceRelay;
   final bool? isSharedPassword;
+  final String? connToken;
   final int generation;
   final SimpleWrapper<State<RemotePage>?> _lastState = SimpleWrapper(null);
   final DesktopTabController? tabController;
@@ -195,6 +197,7 @@ class _RemotePageState extends State<RemotePage>
       widget.id,
       password: widget.password,
       isSharedPassword: widget.isSharedPassword,
+      connToken: widget.connToken,
       switchUuid: widget.switchUuid,
       forceRelay: widget.forceRelay,
       tabWindowId: widget.tabWindowId,
@@ -202,7 +205,11 @@ class _RemotePageState extends State<RemotePage>
       displays: widget.displays,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted ||
+          _ffi.closed ||
+          _ffi.dialogManager.activeDialogCount != 0) {
+        return;
+      }
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: []);
       if (_ffi.ffiModel.pi.isSet.isFalse ||
           _ffi.ffiModel.waitForFirstImage.isTrue) {

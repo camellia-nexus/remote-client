@@ -15,3 +15,7 @@ String get screenInfo_ => '';
 final isWebOnWindows_ = false;
 final isWebOnLinux_ = false;
 final isWebOnMacOS_ = false;
+
+Future<bool> enterBrowserSessionFullscreen() async => false;
+
+Future<void> exitBrowserSessionFullscreen() async {}

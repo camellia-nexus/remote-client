@@ -12,6 +12,7 @@ import 'e2e/harness/test_app_harness.dart';
 class _FailingPermissionBridge extends FakeRemoteBridge {
   final pending = Completer<void>();
   int permissionWrites = 0;
+  String? configuredPeerId;
 
   @override
   Future<void> mainSetPeerOption({
@@ -21,6 +22,7 @@ class _FailingPermissionBridge extends FakeRemoteBridge {
   }) async {
     if (key == kOptionViewOnly) {
       permissionWrites++;
+      configuredPeerId = id;
       await pending.future;
       throw StateError('permission configuration unavailable');
     }
@@ -40,7 +42,7 @@ void main() {
       tester,
       child: const ConnectionPage(showDevices: false),
     );
-    await tester.enterText(find.byType(TextField), '123456789');
+    await tester.enterText(find.byType(TextField), '123456789/r');
     // Invoke the same public field callback used by keyboard submission, including
     // a queued second Enter before the disabled state has reached the platform.
     await tester.tap(find.byIcon(Icons.visibility_outlined));
@@ -48,10 +50,11 @@ void main() {
     final submit = tester
         .widget<TextField>(find.byType(TextField))
         .onSubmitted!;
-    submit('123456789');
-    submit('123456789');
+    submit('123456789/r');
+    submit('123456789/r');
     await tester.pump();
     expect(bridge.permissionWrites, 1);
+    expect(bridge.configuredPeerId, '123456789');
 
     bridge.pending.complete();
     await tester.pump();

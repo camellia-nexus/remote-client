@@ -4751,8 +4751,11 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
           ? err.message
           : 'Connection failed';
       this.events.emit({
-        name: 'toast',
-        text: reason
+        name: 'msgbox',
+        type: 'error',
+        title: 'Connection Error',
+        text: reason,
+        link: ''
       });
     }
   }
@@ -5006,8 +5009,11 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
             ? err.message
             : 'Reconnection failed';
         this.events.emit({
-          name: 'toast',
-          text: reason
+          name: 'msgbox',
+          type: 'error',
+          title: 'Connection Error',
+          text: reason,
+          link: ''
         });
       }
     })();

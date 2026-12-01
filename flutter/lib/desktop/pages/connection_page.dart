@@ -280,7 +280,6 @@ class _ConnectionPageState extends State<ConnectionPage>
   final TextEditingController _idEditingController = TextEditingController();
   final GlassShakeController _shakeController = GlassShakeController();
   Timer? _errorResetTimer;
-  Timer? _connectingResetTimer;
 
   _ConnectionMode _connectionMode = _ConnectionMode.desktop;
   bool isWindowMinimized = false;
@@ -298,7 +297,7 @@ class _ConnectionPageState extends State<ConnectionPage>
     if (_idController.text.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final lastRemoteId = await bind.mainGetLastRemoteId();
-        if (mounted && lastRemoteId != _idController.id) {
+        if (mounted && _idController.text.isEmpty && lastRemoteId.isNotEmpty) {
           setState(() {
             _idController.id = lastRemoteId;
           });
@@ -325,7 +324,6 @@ class _ConnectionPageState extends State<ConnectionPage>
   @override
   void dispose() {
     _errorResetTimer?.cancel();
-    _connectingResetTimer?.cancel();
     _idController.removeListener(_onIdChanged);
     _idEditingController.removeListener(_onIdChanged);
     _idController.dispose();
@@ -423,24 +421,32 @@ class _ConnectionPageState extends State<ConnectionPage>
     bool isTcpTunneling = false,
     bool isViewOnly = false,
   }) async {
-    final id = _idController.id;
-    final cleanId = id.replaceAll(' ', '');
-    if (cleanId.isEmpty) return;
+    final id = _idController.id.trim();
+    if (id.isEmpty) return;
 
     if (!isFileTransfer && !isViewCamera && !isTerminal && !isTcpTunneling) {
+      // The native session stores options under the ID without routing suffixes
+      // or the other server's public key query.
+      final peerConfigId = id
+          .replaceFirst(RegExp(r'[/\\]r(?=@|$)'), '')
+          .split('?')
+          .first;
+      if (peerConfigId.isEmpty) {
+        throw const FormatException('Missing remote ID');
+      }
       if (isViewOnly) {
         await bind.mainSetPeerOption(
-          id: cleanId,
+          id: peerConfigId,
           key: kOptionViewOnly,
           value: 'Y',
         );
       } else if (bind.mainGetPeerOptionSync(
-            id: cleanId,
+            id: peerConfigId,
             key: kOptionViewOnly,
           ) ==
           'Y') {
         await bind.mainSetPeerOption(
-          id: cleanId,
+          id: peerConfigId,
           key: kOptionViewOnly,
           value: 'N',
         );
@@ -483,11 +489,7 @@ class _ConnectionPageState extends State<ConnectionPage>
       debugPrint('Connection attempt failed: $e');
       if (mounted) _connectionError.value = translate('Connection Error');
     } finally {
-      if (mounted) {
-        _connectingResetTimer?.cancel();
-        _connectingResetTimer = null;
-        _isConnecting.value = false;
-      }
+      if (mounted) _isConnecting.value = false;
     }
   }
 

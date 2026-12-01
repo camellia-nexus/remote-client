@@ -652,11 +652,6 @@ class QualityMonitor extends StatelessWidget {
       builder: (context, quality, child) {
         final delay = quality.data.delay == null
             ? '—'
-            : (quality.data.fps ?? '')
-                  .replaceAll(' ', '')
-                  .replaceAll('0', '')
-                  .isEmpty
-            ? '0 ms'
             : '${quality.data.delay} ms';
         final bitrate = quality.data.targetBitrate == null
             ? '—'

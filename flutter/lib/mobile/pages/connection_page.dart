@@ -52,6 +52,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
   final RxBool _idEmpty = true.obs;
   final RxBool _idFocused = false.obs;
   _MobileConnectMode _connectMode = _MobileConnectMode.desktop;
+  bool _openingSession = false;
 
   final FocusNode _idFocusNode = FocusNode();
   final TextEditingController _idEditingController = TextEditingController();
@@ -79,7 +80,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
     if (_idController.text.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final lastRemoteId = await bind.mainGetLastRemoteId();
-        if (mounted && lastRemoteId != _idController.id) {
+        if (mounted && _idController.text.isEmpty && lastRemoteId.isNotEmpty) {
           setState(() {
             _idController.id = lastRemoteId;
           });
@@ -142,16 +143,29 @@ class _ConnectionPageState extends State<ConnectionPage> {
   }
 
   /// Connects to the selected peer using the active session mode.
-  void onConnect() {
+  Future<void> onConnect() async {
+    if (_openingSession) return;
     final id = _idController.id.trim();
+    if (id.isEmpty) {
+      _idFocusNode.requestFocus();
+      showToast(translate('Please enter a Remote ID'));
+      return;
+    }
+    setState(() => _openingSession = true);
     HapticFeedback.mediumImpact();
-    connect(
-      context,
-      id,
-      isFileTransfer: _connectMode == _MobileConnectMode.files,
-      isViewCamera: _connectMode == _MobileConnectMode.camera,
-      isTerminal: _connectMode == _MobileConnectMode.terminal,
-    );
+    try {
+      await connect(
+        context,
+        id,
+        isFileTransfer: _connectMode == _MobileConnectMode.files,
+        isViewCamera: _connectMode == _MobileConnectMode.camera,
+        isTerminal: _connectMode == _MobileConnectMode.terminal,
+      );
+    } catch (error) {
+      if (mounted) showToast(formatUserFriendlyError(error.toString()));
+    } finally {
+      if (mounted) setState(() => _openingSession = false);
+    }
   }
 
   String _extractRemoteIdFromClipboard(String raw) {
@@ -432,7 +446,8 @@ class _ConnectionPageState extends State<ConnectionPage> {
                 expand: true,
                 minHeight: 44,
                 icon: Icon(_modeIcon(_connectMode), size: 18),
-                onPressed: onConnect,
+                loading: _openingSession,
+                onPressed: _openingSession ? null : onConnect,
                 child: Text(
                   '${translate('Connect')} · ${_modeLabel(_connectMode)}',
                 ),
