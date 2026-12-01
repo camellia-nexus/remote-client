@@ -3511,7 +3511,8 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
       lower === 'rendezvous_servers' ||
       lower === 'api_server' ||
       lower === 'relay_server' ||
-      lower === 'default_id_port'
+      lower === 'default_id_port' ||
+      lower === 'camellia_remote_default_id_port'
     ) {
       this.refreshDefaultOptions();
       this.startConnectStatusProbe();
@@ -5272,7 +5273,7 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
   }
 
   private getDefaultIdPort(): number {
-    const raw = this.getEnv('DEFAULT_ID_PORT', 'default_id_port');
+    const raw = this.getEnv('CAMELLIA_REMOTE_DEFAULT_ID_PORT', 'DEFAULT_ID_PORT');
     const parsed = Number.parseInt(raw, 10);
     if (Number.isInteger(parsed) && parsed > 0 && parsed <= 65535) {
       return parsed;

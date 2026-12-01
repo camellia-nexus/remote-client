@@ -287,6 +287,11 @@ test('COMPAT-008: normalizeRelayServer preserves custom path and query; defaults
   assert.strictEqual(norm5, 'relay.example.com:21117');
 });
 
+test('uses the default Identity port supplied by Management', () => {
+  const runtime = createTestRuntime({ CAMELLIA_REMOTE_DEFAULT_ID_PORT: '32116' });
+  assert.equal(runtime.normalizeRendezvousServer('id.example.com'), 'id.example.com:32116');
+});
+
 test('COMPAT-008: deriveRelayServer maps WSS to /ws/relay sharing TLS port and query routing', () => {
   const runtime = createTestRuntime();
 

@@ -59,7 +59,7 @@ use camellia_remote_protocol::{
 };
 use camellia_remote_protocol::{
     sha2::{Digest, Sha256},
-    socket_client::{connect_tcp, connect_tcp_local, ipv4_to_ipv6},
+    socket_client::{connect_relay, connect_tcp, connect_tcp_local, ipv4_to_ipv6},
     tcp::CipherRole,
     timeout,
     tokio::{
@@ -999,7 +999,7 @@ impl Client {
         conn_type: ConnType,
         ipv4: bool,
     ) -> ResultType<Stream> {
-        let mut conn = connect_tcp(
+        let mut conn = connect_relay(
             ipv4_to_ipv6(check_port(relay_server, RELAY_PORT), ipv4),
             CONNECT_TIMEOUT,
         )
