@@ -886,7 +886,9 @@ class RemoteBridge {
   }) {
     // CRED-003: Windows Logon elevation is not supported in web browser runtime.
     // Reject without retaining or serializing the administrator password.
-    throw UnsupportedError("Windows Logon elevation is not supported in Web Client");
+    throw UnsupportedError(
+      "Windows Logon elevation is not supported in Web Client",
+    );
   }
 
   Future<void> sessionSwitchSides({
@@ -1072,31 +1074,14 @@ class RemoteBridge {
     return Future(() => js.context.callMethod('getByName', ['load_lan_peers']));
   }
 
-  int _webStatusToStatusNum(String rawStatus) {
-    switch (rawStatus) {
-      case 'connected':
-      case 'ready':
-      case 'open':
-        return 1;
-      case 'connecting':
-      case 'starting':
-      case 'checking':
-        return 0;
-      default:
-        return -1;
-    }
+  Future<String> mainGetConnectStatus({dynamic hint}) {
+    return Future(
+      () => js.context.callMethod('getByName', ["get_conn_status"]).toString(),
+    );
   }
 
-  Future<String> mainGetConnectStatus({dynamic hint}) {
-    return Future(() {
-      final rawStatus = js.context.callMethod('getByName', [
-        "get_conn_status",
-      ]).toString();
-      return jsonEncode({
-        'status_num': _webStatusToStatusNum(rawStatus),
-        'raw_status': rawStatus,
-      });
-    });
+  Future<void> mainRetryNetwork({dynamic hint}) async {
+    js.context.callMethod('setByName', ["check_connect_status"]);
   }
 
   Future<void> mainCheckConnectStatus({dynamic hint}) {

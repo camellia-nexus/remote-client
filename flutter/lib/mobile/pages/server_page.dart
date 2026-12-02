@@ -1,3 +1,4 @@
+import '../../common/widgets/server_settings_dialog.dart';
 import '../../common/widgets/local_identity.dart';
 import 'dart:async';
 
@@ -165,7 +166,7 @@ class ServerAccessMenuButton extends StatelessWidget {
                   label: "Change ID",
                   value: "changeID",
                   icon: Icons.badge_outlined,
-                  enabled: gFFI.serverModel.connectStatus > 0,
+                  enabled: gFFI.serverModel.networkStatus.isReady,
                 ),
                 const Divider(height: 12),
               ],
@@ -451,28 +452,20 @@ class _ServerInfoState extends State<ServerInfo> {
           compact: true,
         );
       }
-      if (serverModel.connectStatus == -1) {
-        return TelemetryPill(
-          label: translate('not_ready_status'),
-          statusColor: glass.statusAlert,
-          icon: Icons.error_outline_rounded,
-          compact: true,
-        );
-      } else if (serverModel.connectStatus == 0) {
-        return TelemetryPill(
-          label: translate('connecting_status'),
-          statusColor: glass.statusConnecting,
-          icon: Icons.sync_rounded,
-          compact: true,
-        );
-      } else {
-        return TelemetryPill(
-          label: translate('Ready'),
-          statusColor: glass.statusOnline,
-          icon: Icons.verified_user_rounded,
-          compact: true,
-        );
-      }
+      final status = serverModel.networkStatus;
+      return Tooltip(
+        message: status.description,
+        child: InkWell(
+          onTap: () => showNetworkStatusDetails(context),
+          child: GlassBadge(
+            label: status.label,
+            tooltip: status.description,
+            tone: status.tone,
+            showDot: true,
+            compact: true,
+          ),
+        ),
+      );
     }
 
     return GlassCard(

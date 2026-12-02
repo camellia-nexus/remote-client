@@ -21,6 +21,40 @@ Future<void> showClientAbout(BuildContext context) => showDialog<void>(
       ClientAboutDialog(onClose: () => Navigator.of(context).pop()),
 );
 
+Future<void> showFullValueDialog(
+  BuildContext context,
+  String title,
+  String value,
+) => showDialog<void>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: Text(title),
+    scrollable: true,
+    content: SelectableText(value),
+    actions: [
+      TextButton.icon(
+        icon: const Icon(Icons.copy_rounded, size: 18),
+        label: Text(translate('Copy')),
+        onPressed: () async {
+          try {
+            await Clipboard.setData(ClipboardData(text: value));
+            showToast(translate('Copied'), tone: AppTone.success);
+          } catch (error) {
+            showToast(
+              formatUserFriendlyError(error.toString()),
+              tone: AppTone.danger,
+            );
+          }
+        },
+      ),
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: Text(translate('Close')),
+      ),
+    ],
+  ),
+);
+
 class ClientAboutDialog extends StatelessWidget {
   const ClientAboutDialog({super.key, required this.onClose});
   final VoidCallback onClose;
@@ -320,11 +354,20 @@ class _AboutFact extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 3),
-        Text(
-          value.isEmpty ? '—' : value,
-          maxLines: maxLines,
-          overflow: maxLines == null ? null : TextOverflow.ellipsis,
-          style: CamelliaTypography.tabular(theme.textTheme.bodyMedium),
+        Tooltip(
+          message: value,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: value.isEmpty || maxLines == null
+                ? null
+                : () => showFullValueDialog(context, label, value),
+            child: Text(
+              value.isEmpty ? '—' : value,
+              maxLines: maxLines,
+              overflow: maxLines == null ? null : TextOverflow.ellipsis,
+              style: CamelliaTypography.tabular(theme.textTheme.bodyMedium),
+            ),
+          ),
         ),
       ],
     );

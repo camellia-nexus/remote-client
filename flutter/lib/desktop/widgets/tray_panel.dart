@@ -55,25 +55,14 @@ class CamelliaTrayPanel extends StatelessWidget {
       listenable: gFFI.serverModel,
       builder: (context, _) {
         return Obx(() {
-          final status = stateGlobal.svcStatus.value;
+          final status = stateGlobal.networkStatus.value;
           final svcStopped = Get.isRegistered<RxBool>(tag: 'stop-service')
               ? Get.find<RxBool>(tag: 'stop-service').value
               : false;
-          final statusTone = svcStopped
-              ? GlassBadgeTone.warning
-              : switch (status) {
-                  SvcStatus.ready => GlassBadgeTone.online,
-                  SvcStatus.connecting => GlassBadgeTone.connecting,
-                  SvcStatus.notReady => GlassBadgeTone.danger,
-                };
-
+          final statusTone = svcStopped ? GlassBadgeTone.warning : status.tone;
           final statusLabel = svcStopped
               ? translate('Service is not running')
-              : switch (status) {
-                  SvcStatus.ready => translate('Ready'),
-                  SvcStatus.connecting => translate('connecting_status'),
-                  SvcStatus.notReady => translate('not_ready_status'),
-                };
+              : status.label;
 
           final myId = gFFI.serverModel.serverId.text.trim();
           final activeConnections = gFFI.serverModel.clients.length;

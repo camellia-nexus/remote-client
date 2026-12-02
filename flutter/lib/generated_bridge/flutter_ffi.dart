@@ -888,6 +888,9 @@ Future<String> mainGetConnectStatus() =>
 Future<void> mainCheckConnectStatus() =>
     RustLib.instance.api.crateFlutterFfiMainCheckConnectStatus();
 
+Future<void> mainRetryNetwork() =>
+    RustLib.instance.api.crateFlutterFfiMainRetryNetwork();
+
 Future<bool> mainIsUsingPublicServer() =>
     RustLib.instance.api.crateFlutterFfiMainIsUsingPublicServer();
 
@@ -1887,9 +1890,6 @@ Future<String?> sessionGetCommon({
   key: key,
   param: param,
 );
-
-// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ResultType < () >>>
-abstract class ResultType implements RustOpaqueInterface {}
 
 @freezed
 sealed class EventToUI with _$EventToUI {

@@ -103,6 +103,7 @@ APP_NAME_VALUE="${APP_NAME:-}"
 if [[ -z "$APP_VERSION_VALUE" && -f "$PUBSPEC_FILE" ]]; then
   APP_VERSION_VALUE="$(grep -E '^version:' "$PUBSPEC_FILE" | head -n 1 | sed -E 's/^version:[[:space:]]*//')"
 fi
+APP_VERSION_VALUE="${APP_VERSION_VALUE%%+*}"
 
 required_web_assets=(
   "index.html"
@@ -218,6 +219,9 @@ if [[ -n "$APP_NAME_VALUE" ]]; then
 fi
 if [[ -n "$APP_VERSION_VALUE" ]]; then
   FLUTTER_BUILD_ARGS+=("--dart-define=APP_VERSION=${APP_VERSION_VALUE}")
+  if [[ "$RUN" == "false" ]]; then
+    FLUTTER_BUILD_ARGS+=("--build-name=${APP_VERSION_VALUE}")
+  fi
 fi
 FLUTTER_BUILD_ARGS+=("--dart-define=BUILD_DATE=${BUILD_DATE_VALUE}")
 

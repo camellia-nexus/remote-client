@@ -35,7 +35,8 @@ pub type Children = Arc<Mutex<(bool, HashMap<(String, String), Child>)>>;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct UiStatus {
-    pub status_num: i32,
+    #[serde(flatten)]
+    pub network: crate::network_status::Status,
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub mouse_time: i64,
     #[cfg(feature = "flutter")]
@@ -51,7 +52,7 @@ pub struct LoginDeviceInfo {
 
 lazy_static::lazy_static! {
     static ref UI_STATUS : Arc<Mutex<UiStatus>> = Arc::new(Mutex::new(UiStatus{
-        status_num: 0,
+        network: crate::network_status::Status::default(),
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         mouse_time: 0,
         #[cfg(feature = "flutter")]
@@ -94,16 +95,32 @@ pub fn goto_install() {
 }
 
 #[inline]
-pub fn install_me(_options: String, _path: String, _silent: bool, _debug: bool) {
+pub fn install_me(
+    _options: String,
+    _path: String,
+    _silent: bool,
+    _debug: bool,
+) -> camellia_remote_protocol::ResultType<()> {
     #[cfg(windows)]
-    if let Err(error) = crate::threading::spawn_named("installer", move || {
-        allow_err!(crate::platform::windows::install_me(
-            &_options, _path, _silent, _debug
-        ));
-        std::process::exit(0);
-    }) {
-        log::error!("event=thread_spawn_failed name=installer error={error}");
+    {
+        // FRB executes this blocking call on its worker, keeping the window
+        // alive until the result has been delivered to Flutter.
+        return crate::platform::windows::install_me(&_options, _path, _silent, _debug).map_err(
+            |error| {
+                if error
+                    .downcast_ref::<std::io::Error>()
+                    .is_some_and(|error| error.raw_os_error() == Some(1223))
+                {
+                    camellia_remote_protocol::anyhow::anyhow!("install_cancelled")
+                } else {
+                    log::error!("event=installation_failed error={error}");
+                    error
+                }
+            },
+        );
     }
+    #[cfg(not(windows))]
+    camellia_remote_protocol::bail!("Installation is not supported on this platform")
 }
 
 #[inline]
@@ -700,6 +717,12 @@ pub fn check_mouse_time() {
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn get_connect_status() -> UiStatus {
     UI_STATUS.lock().unwrap().clone()
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn send_retry_network() -> camellia_remote_protocol::ResultType<()> {
+    SENDER.lock().unwrap().send(ipc::Data::RetryNetwork)?;
+    Ok(())
 }
 
 #[inline]
@@ -1475,12 +1498,9 @@ async fn check_connect_status_(reconnect: bool, rx: mpsc::UnboundedReceiver<ipc:
                             Ok(Some(ipc::Data::VideoConnCount(Some(n)))) => {
                                 video_conn_count = n;
                             }
-                            Ok(Some(ipc::Data::OnlineStatus(Some((mut x, _c))))) => {
-                                if x > 0 {
-                                    x = 1
-                                }
+                            Ok(Some(ipc::Data::OnlineStatus(Some(network)))) => {
                                 *UI_STATUS.lock().unwrap() = UiStatus {
-                                    status_num: x as _,
+                                    network,
                                     #[cfg(not(any(target_os = "android", target_os = "ios")))]
                                     mouse_time,
                                     #[cfg(feature = "flutter")]
@@ -1528,7 +1548,11 @@ async fn check_connect_status_(reconnect: bool, rx: mpsc::UnboundedReceiver<ipc:
             break;
         }
         *UI_STATUS.lock().unwrap() = UiStatus {
-            status_num: -1,
+            network: crate::network_status::Status {
+                state: crate::network_status::State::Unavailable,
+                reason: crate::network_status::Reason::IpcUnavailable,
+                retry_after_seconds: 1,
+            },
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             mouse_time,
             #[cfg(feature = "flutter")]

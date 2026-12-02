@@ -21,11 +21,13 @@ pub enum BundleItemType {
     MainExecutable,
     /// Core Flutter engine library (`flutter_windows.dll`).
     FlutterLibrary,
+    /// Rust application and Dart FFI libraries shipped with the Flutter runner.
+    RuntimeLibrary(String),
     /// Flutter bundle assets directory (`data/`).
     DataDirectory,
     /// Plugin dynamic library (e.g., `screen_retriever_windows_plugin.dll`).
     PluginLibrary(String),
-    /// Injected broker/helper executable (`win_topmost_window_broker.exe`).
+    /// Privacy-mode helper shipped under its actual runtime name.
     BrokerExecutable,
 }
 
@@ -54,9 +56,9 @@ impl BundleManifest {
     /// Never copies the entire parent directory. Only recognizes:
     /// - The primary executable (`src_exe`)
     /// - `data/` directory
-    /// - `flutter_windows.dll`
+    /// - Flutter, Rust and Dart FFI runtime libraries
     /// - `*_plugin.dll` files
-    /// - Broker executable (e.g., `win_topmost_window.exe`)
+    /// - The privacy-mode broker (`RuntimeBroker_camellia_remote.exe`)
     pub fn scan(src_exe: &Path, install_dir: &Path, app_name: &str) -> ResultType<Self> {
         if !src_exe.exists() {
             bail!("Source executable does not exist: {}", src_exe.display());
@@ -133,6 +135,16 @@ impl BundleManifest {
                                 item_type: BundleItemType::FlutterLibrary,
                                 is_directory: false,
                             });
+                        } else if matches!(
+                            lower_name.as_str(),
+                            "camellia_remote.dll" | "dartjni.dll"
+                        ) {
+                            entries.push(BundleFileEntry {
+                                src_path: path.clone(),
+                                dst_path: install_dir.join(file_name),
+                                item_type: BundleItemType::RuntimeLibrary(file_name.to_string()),
+                                is_directory: false,
+                            });
                         } else if lower_name.ends_with("_plugin.dll") {
                             entries.push(BundleFileEntry {
                                 src_path: path.clone(),
@@ -140,12 +152,10 @@ impl BundleManifest {
                                 item_type: BundleItemType::PluginLibrary(file_name.to_string()),
                                 is_directory: false,
                             });
-                        } else if lower_name == "win_topmost_window.exe"
-                            || lower_name == "win_topmost_window_broker.exe"
-                        {
+                        } else if lower_name == "runtimebroker_camellia_remote.exe" {
                             entries.push(BundleFileEntry {
                                 src_path: path.clone(),
-                                dst_path: install_dir.join("win_topmost_window_broker.exe"),
+                                dst_path: install_dir.join(file_name),
                                 item_type: BundleItemType::BrokerExecutable,
                                 is_directory: false,
                             });
@@ -165,6 +175,25 @@ impl BundleManifest {
         })
     }
 
+    pub fn validate_runtime(&self) -> ResultType<()> {
+        for required in [
+            "flutter_windows.dll",
+            "camellia_remote.dll",
+            "dartjni.dll",
+            "data",
+        ] {
+            if !self.entries.iter().any(|entry| {
+                entry
+                    .src_path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(required))
+            }) {
+                bail!("Installation package is incomplete: missing {required}");
+            }
+        }
+        Ok(())
+    }
+
     /// Generates strict Win32 copy commands without error-ignoring flags (`/C`).
     ///
     /// Every copy command is safe and can be individually verified for zero exit status.
@@ -175,20 +204,55 @@ impl BundleManifest {
                 // XCOPY for directory: without /C, with /Y (overwrite), /E (all subdirs), /I (assume destination dir)
                 cmds.push(format!(
                     "xcopy \"{}\" \"{}\" /Y /E /I",
-                    entry.src_path.display(),
-                    entry.dst_path.display()
+                    batch_literal(&entry.src_path.to_string_lossy()),
+                    batch_literal(&entry.dst_path.to_string_lossy())
                 ));
             } else {
                 // Ensure parent destination directory exists before copy
                 cmds.push(format!(
                     "copy /Y /B \"{}\" \"{}\"",
-                    entry.src_path.display(),
-                    entry.dst_path.display()
+                    batch_literal(&entry.src_path.to_string_lossy()),
+                    batch_literal(&entry.dst_path.to_string_lossy())
                 ));
             }
         }
         cmds
     }
+}
+
+/// Literal values embedded in batch files must not expand environment variables.
+pub fn batch_literal(value: &str) -> String {
+    value.replace('%', "%%")
+}
+
+/// Escape filesystem values while leaving the script's own environment
+/// references intact. Already escaped copy commands can pass through unchanged.
+pub fn escape_batch_paths(script: &str, paths: &[&str]) -> String {
+    let mut paths = paths
+        .iter()
+        .filter(|path| path.contains('%'))
+        .map(|path| (*path, batch_literal(path)))
+        .collect::<Vec<_>>();
+    paths.sort_by_key(|(path, _)| std::cmp::Reverse(path.len()));
+    let mut result = String::with_capacity(script.len());
+    let mut remaining = script;
+    while !remaining.is_empty() {
+        if let Some((raw, escaped)) = paths.iter().find(|(raw, escaped)| {
+            remaining.starts_with(escaped.as_str()) || remaining.starts_with(*raw)
+        }) {
+            let consumed = if remaining.starts_with(escaped.as_str()) {
+                escaped.len()
+            } else {
+                raw.len()
+            };
+            result.push_str(escaped);
+            remaining = &remaining[consumed..];
+        } else if let Some(character) = remaining.chars().next() {
+            result.push(character);
+            remaining = &remaining[character.len_utf8()..];
+        }
+    }
+    result
 }
 
 /// Assembled elevated batch script with integrity binding and completion verification.
@@ -221,7 +285,9 @@ impl ElevatedBatchAssembler {
 
         let mut script = String::new();
         script.push_str("@echo off\r\n");
-        script.push_str("setlocal enableextensions enabledelayedexpansion\r\n\r\n");
+        script.push_str(
+            "setlocal enableextensions disabledelayedexpansion\r\nchcp 65001 >nul\r\n\r\n",
+        );
 
         for cmd in commands {
             let trimmed = cmd.trim();
@@ -239,8 +305,24 @@ impl ElevatedBatchAssembler {
             script.push_str(trimmed);
             script.push_str("\r\n");
             if !trimmed.contains("errorlevel") && !trimmed.contains("goto ") {
-                script.push_str("if errorlevel 1 goto :camellia_script_error\r\n");
+                let lower = trimmed.to_ascii_lowercase();
+                let allowed: &[u32] = if lower.starts_with("sc stop ") {
+                    &[1060, 1062]
+                } else if lower.starts_with("sc delete ") {
+                    &[1060]
+                } else if lower.starts_with("taskkill ") {
+                    &[128]
+                } else {
+                    &[]
+                };
+                script.push_str("if errorlevel 1 ");
+                for code in allowed {
+                    script.push_str(&format!("if not \"%errorlevel%\"==\"{code}\" "));
+                }
+                script.push_str("goto :camellia_script_error\r\n");
             }
+            // A skipped `if exist` does not reset a previous exit code.
+            script.push_str("ver >nul\r\n");
             script.push_str("\r\n");
         }
 
@@ -287,7 +369,7 @@ impl ElevatedBatchAssembler {
             )
         })?;
 
-        if !content.trim().contains(expected_token) {
+        if content.trim() != expected_token {
             bail!(
                 "Elevation success sentinel token mismatch at '{}'",
                 sentinel_path.display()

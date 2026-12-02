@@ -102,7 +102,7 @@ export class RendezvousClient {
       options.defaultIdPort
     );
     if (!endpoint) {
-      throw new Error('Rendezvous server not configured');
+      throw new Error('identity_server_not_configured_tip');
     }
     this.logger.info(`Requesting relay via ${endpoint}`);
     const transport = new WebSocketTransport('rendezvous');
@@ -524,8 +524,7 @@ export function checkWsEndpoint(
         const query = url.search ?? '';
         return `ws://${host}:${port}${path}${query}`;
       }
-      const defaultWssPort = routeKind === 'relay' ? defaultWsRelayPort : defaultWsIdPort;
-      const port = explicitPort ?? defaultWssPort;
+      const port = explicitPort ?? 443;
       const path = hasExplicitPath ? url.pathname : (routeKind === 'relay' ? '/ws/relay' : '/ws/id');
       const query = url.search ?? '';
       return `wss://${host}:${port}${path}${query}`;

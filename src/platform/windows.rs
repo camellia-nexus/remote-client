@@ -528,8 +528,7 @@ fn service_main(arguments: Vec<OsString>) {
 }
 
 pub fn start_os_service() {
-    if let Err(e) =
-        windows_service::service_dispatcher::start(crate::get_app_name(), ffi_service_main)
+    if let Err(e) = windows_service::service_dispatcher::start("camellia-remote", ffi_service_main)
     {
         log::error!("start_service failed: {}", e);
     }
@@ -659,7 +658,7 @@ async fn run_service(_arguments: Vec<OsString>) -> ResultType<()> {
     };
 
     // Register system service event handler
-    let status_handle = service_control_handler::register(crate::get_app_name(), event_handler)?;
+    let status_handle = service_control_handler::register("camellia-remote", event_handler)?;
 
     let next_status = ServiceStatus {
         // Should match the one from system service registry
@@ -678,7 +677,21 @@ async fn run_service(_arguments: Vec<OsString>) -> ResultType<()> {
     };
 
     // Tell the system that the service is running now
-    status_handle.set_service_status(next_status)?;
+    status_handle.set_service_status(next_status.clone())?;
+
+    if let Some(source) = std::env::args()
+        .skip_while(|argument| argument != "--import-config")
+        .nth(1)
+    {
+        let result = crate::core_main::import_config(&source);
+        status_handle.set_service_status(ServiceStatus {
+            current_state: ServiceState::Stopped,
+            controls_accepted: ServiceControlAccept::empty(),
+            exit_code: ServiceExitCode::Win32(if result.is_ok() { 0 } else { 1 }),
+            ..next_status
+        })?;
+        return result.map_err(|error| anyhow!("Could not import service configuration: {error}"));
+    }
 
     let mut session_id = unsafe { get_current_session(share_rdp()) };
     log::info!("session id {}", session_id);
@@ -1273,52 +1286,24 @@ pub fn lock_screen() {
     }
 }
 
-const IS1: &str = "{54E86BC2-6C85-41F3-A9EB-1A94AC9B1F93}_is1";
-
-fn get_subkey(name: &str, wow: bool) -> String {
-    let tmp = format!(
-        "HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{}",
-        name
-    );
-    if wow {
-        tmp.replace("Microsoft", "Wow6432Node\\Microsoft")
-    } else {
-        tmp
-    }
-}
-
-fn get_valid_subkey() -> String {
-    let subkey = get_subkey(IS1, false);
-    if !get_reg_of(&subkey, "InstallLocation").is_empty() {
-        return subkey;
-    }
-    let subkey = get_subkey(IS1, true);
-    if !get_reg_of(&subkey, "InstallLocation").is_empty() {
-        return subkey;
-    }
-    let app_name = crate::get_app_name();
-    let subkey = get_subkey(&app_name, true);
-    if !get_reg_of(&subkey, "InstallLocation").is_empty() {
-        return subkey;
-    }
-    return get_subkey(&app_name, false);
+fn get_subkey(name: &str) -> String {
+    format!("HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{name}")
 }
 
 // Return install options other than InstallLocation.
 pub fn get_install_options() -> String {
-    let app_name = crate::get_app_name();
-    let subkey = format!(".{}", app_name.to_lowercase());
+    let subkey = ".camellia-remote";
     let mut opts = HashMap::new();
 
-    let desktop_shortcuts = get_reg_of_hkcr(&subkey, REG_NAME_INSTALL_DESKTOPSHORTCUTS);
+    let desktop_shortcuts = get_reg_of_hkcr(subkey, REG_NAME_INSTALL_DESKTOPSHORTCUTS);
     if let Some(desktop_shortcuts) = desktop_shortcuts {
         opts.insert(REG_NAME_INSTALL_DESKTOPSHORTCUTS, desktop_shortcuts);
     }
-    let start_menu_shortcuts = get_reg_of_hkcr(&subkey, REG_NAME_INSTALL_STARTMENUSHORTCUTS);
+    let start_menu_shortcuts = get_reg_of_hkcr(subkey, REG_NAME_INSTALL_STARTMENUSHORTCUTS);
     if let Some(start_menu_shortcuts) = start_menu_shortcuts {
         opts.insert(REG_NAME_INSTALL_STARTMENUSHORTCUTS, start_menu_shortcuts);
     }
-    let printer = get_reg_of_hkcr(&subkey, REG_NAME_INSTALL_PRINTER);
+    let printer = get_reg_of_hkcr(subkey, REG_NAME_INSTALL_PRINTER);
     if let Some(printer) = printer {
         opts.insert(REG_NAME_INSTALL_PRINTER, printer);
     }
@@ -1330,7 +1315,7 @@ pub fn get_silent_install_options(printer_override: Option<bool>) -> &'static st
         Some(override_value) => override_value,
         None => {
             let app_name = crate::get_app_name();
-            let subkey = format!(".{}", app_name.to_lowercase());
+            let subkey = ".camellia-remote";
             let printer = get_reg_of_hkcr(&subkey, REG_NAME_INSTALL_PRINTER);
             printer.as_deref() == Some("1")
         }
@@ -1352,11 +1337,7 @@ fn get_reg_of_hkcr(subkey: &str, name: &str) -> Option<String> {
 }
 
 pub fn get_install_info() -> (String, String, String, String) {
-    get_install_info_with_subkey(get_valid_subkey())
-}
-
-fn get_default_install_info() -> (String, String, String, String) {
-    get_install_info_with_subkey(get_subkey(&crate::get_app_name(), false))
+    get_install_info_with_subkey(get_subkey(&crate::get_app_name()))
 }
 
 fn get_default_install_path() -> String {
@@ -1441,31 +1422,13 @@ pub fn copy_exe_cmd(src_exe: &str, _exe: &str, path: &str) -> ResultType<String>
         Path::new(path),
         &crate::get_app_name(),
     )?;
+    manifest.validate_runtime()?;
     let copy_cmds = manifest.generate_copy_commands();
     Ok(copy_cmds.join("\r\n"))
 }
 
 pub fn copy_raw_cmd(src_raw: &str, raw: &str, path: &str) -> ResultType<String> {
     copy_exe_cmd(src_raw, raw, path)
-}
-
-#[inline]
-pub fn rename_exe_cmd(src_exe: &str, path: &str) -> ResultType<String> {
-    let src_exe_filename = PathBuf::from(src_exe)
-        .file_name()
-        .ok_or(anyhow!("Can't get file name of {src_exe}"))?
-        .to_string_lossy()
-        .to_string();
-    let app_name = crate::get_app_name().to_lowercase();
-    if src_exe_filename.to_lowercase() == format!("{app_name}.exe") {
-        Ok("".to_owned())
-    } else {
-        Ok(format!(
-            "
-        move /Y \"{path}\\{src_exe_filename}\" \"{path}\\{app_name}.exe\"
-        ",
-        ))
-    }
 }
 
 #[inline]
@@ -1488,7 +1451,7 @@ fn get_after_install(
     reg_value_printer: Option<String>,
 ) -> String {
     let app_name = crate::get_app_name();
-    let ext = app_name.to_lowercase();
+    let ext = "camellia-remote";
 
     // reg delete HKEY_CURRENT_USER\Software\Classes for
     // https://github.com/rustdesk/rustdesk/commit/f4bdfb6936ae4804fc8ab1cf560db192622ad01a
@@ -1543,9 +1506,14 @@ fn get_after_install(
 }
 
 pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> ResultType<()> {
-    let uninstall_str = get_uninstall(false, false);
+    let was_installed = is_installed();
+    let uninstall_str = if was_installed {
+        get_uninstall(false, false)
+    } else {
+        String::new()
+    };
     let mut path = path.trim_end_matches('\\').to_owned();
-    let (subkey, _path, start_menu, exe) = get_default_install_info();
+    let (subkey, _path, start_menu, exe) = get_install_info();
     let mut exe = exe;
     if path.is_empty() {
         path = _path;
@@ -1568,6 +1536,7 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
     let app_name = crate::get_app_name();
 
     let current_exe = std::env::current_exe()?;
+    let copy_exe = copy_exe_cmd(&current_exe.to_string_lossy(), &exe, &path)?;
 
     let tmp_path = std::env::temp_dir().to_string_lossy().to_string();
     let cur_exe = current_exe.to_str().unwrap_or("").to_owned();
@@ -1625,7 +1594,7 @@ oLink.Save
     if options.contains("startmenu") {
         shortcuts = format!(
             "{shortcuts}
-md \"{start_menu}\"
+if not exist \"{start_menu}\" md \"{start_menu}\"
 copy /Y \"{tmp_path}\\{app_name}.lnk\" \"{start_menu}\\\"
 copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{start_menu}\\\"
      "
@@ -1633,6 +1602,9 @@ copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{start_menu}\\\"
         reg_value_start_menu_shortcuts = "1".to_owned();
     }
     let install_printer = options.contains("printer") && is_win_10_or_greater();
+    if install_printer && !crate::server::printer_service::is_available() {
+        bail!("Remote printing is unavailable in this build");
+    }
     if install_printer {
         reg_value_printer = "1".to_owned();
     }
@@ -1693,22 +1665,22 @@ copy /Y \"{tmp_path}\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\
         "
 {uninstall_str}
 chcp 65001
-md \"{path}\"
+if not exist \"{path}\" md \"{path}\"
 {copy_exe}
-reg add {subkey} /f
-reg add {subkey} /f /v DisplayIcon /t REG_SZ /d \"{display_icon}\"
-reg add {subkey} /f /v DisplayName /t REG_SZ /d \"{app_name}\"
-reg add {subkey} /f /v DisplayVersion /t REG_SZ /d \"{version}\"
-reg add {subkey} /f /v Version /t REG_SZ /d \"{version}\"
-reg add {subkey} /f /v BuildDate /t REG_SZ /d \"{build_date}\"
-reg add {subkey} /f /v InstallLocation /t REG_SZ /d \"{path}\"
-reg add {subkey} /f /v Publisher /t REG_SZ /d \"{app_name}\"
-reg add {subkey} /f /v VersionMajor /t REG_DWORD /d {version_major}
-reg add {subkey} /f /v VersionMinor /t REG_DWORD /d {version_minor}
-reg add {subkey} /f /v VersionBuild /t REG_DWORD /d {version_build}
-reg add {subkey} /f /v UninstallString /t REG_SZ /d \"\\\"{exe}\\\" --uninstall\"
-reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
-reg add {subkey} /f /v WindowsInstaller /t REG_DWORD /d 0
+reg add \"{subkey}\" /f
+reg add \"{subkey}\" /f /v DisplayIcon /t REG_SZ /d \"{display_icon}\"
+reg add \"{subkey}\" /f /v DisplayName /t REG_SZ /d \"{app_name}\"
+reg add \"{subkey}\" /f /v DisplayVersion /t REG_SZ /d \"{version}\"
+reg add \"{subkey}\" /f /v Version /t REG_SZ /d \"{version}\"
+reg add \"{subkey}\" /f /v BuildDate /t REG_SZ /d \"{build_date}\"
+reg add \"{subkey}\" /f /v InstallLocation /t REG_SZ /d \"{path}\"
+reg add \"{subkey}\" /f /v Publisher /t REG_SZ /d \"{app_name}\"
+reg add \"{subkey}\" /f /v VersionMajor /t REG_DWORD /d {version_major}
+reg add \"{subkey}\" /f /v VersionMinor /t REG_DWORD /d {version_minor}
+reg add \"{subkey}\" /f /v VersionBuild /t REG_DWORD /d {version_build}
+reg add \"{subkey}\" /f /v UninstallString /t REG_SZ /d \"\\\"{exe}\\\" --uninstall\"
+reg add \"{subkey}\" /f /v EstimatedSize /t REG_DWORD /d {size}
+reg add \"{subkey}\" /f /v WindowsInstaller /t REG_DWORD /d 0
 cscript \"{mk_shortcut}\"
 cscript \"{uninstall_shortcut}\"
 {tray_shortcuts}
@@ -1731,11 +1703,16 @@ copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{path}\\\"
         ),
         sleep = if debug { "timeout 300" } else { "" },
         dels = if debug { "" } else { &dels },
-        copy_exe = copy_exe_cmd(&src_exe, &exe, &path)?,
-        import_config = get_import_config(&exe),
+        import_config = if was_installed {
+            String::new()
+        } else {
+            get_import_config(&exe)
+        },
     );
+    let cmds =
+        crate::platform::install_safety::escape_batch_paths(&cmds, &[&path, &src_exe, &tmp_path]);
     run_cmds(cmds, debug, "install")?;
-    run_after_run_cmds(silent);
+    run_after_run_cmds(silent)?;
     Ok(())
 }
 
@@ -1752,6 +1729,16 @@ pub fn run_before_uninstall() -> ResultType<()> {
     run_cmds(get_before_uninstall(true), true, "before_install")
 }
 
+fn optional_registry_delete(root: winreg::HKEY, key: &str, full_key: &str) -> String {
+    match RegKey::predef(root).open_subkey(key) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+        _ => format!(
+            "reg delete \"{}\" /f",
+            crate::platform::install_safety::batch_literal(full_key)
+        ),
+    }
+}
+
 fn get_before_uninstall(kill_self: bool) -> String {
     let app_name = crate::get_app_name();
     const SERVICE_NAME: &str = "camellia-remote";
@@ -1765,16 +1752,19 @@ fn get_before_uninstall(kill_self: bool) -> String {
         "
     chcp 65001
     sc stop \"{SERVICE_NAME}\"
+    \"{wait_exe}\" --wait-service stopped
     sc delete \"{SERVICE_NAME}\"
     taskkill /F /IM \"{broker_exe}\"
     taskkill /F /IM \"{app_name}.exe\"{filter}
     taskkill /F /IM \"camellia-remote.exe\"{filter}
-    reg delete \"HKEY_CLASSES_ROOT\\.{ext}\" /f
-    reg delete \"HKEY_CLASSES_ROOT\\{ext}\" /f
-    netsh advfirewall firewall delete rule name=\"{SERVICE_NAME} Service\"
-    netsh advfirewall firewall delete rule name=\"Camellia Remote Service\"
+    {delete_extension}
+    {delete_protocol}
+    powershell.exe -NoProfile -NonInteractive -Command \"$ErrorActionPreference='Stop'; Get-NetFirewallRule | Where-Object {{ $_.DisplayName -eq 'Camellia Remote Service' }} | Remove-NetFirewallRule\"
     ",
         broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
+        wait_exe = std::env::current_exe().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default(),
+        delete_extension = optional_registry_delete(HKEY_CLASSES_ROOT, &format!(".{ext}"), &format!("HKEY_CLASSES_ROOT\\.{ext}")),
+        delete_protocol = optional_registry_delete(HKEY_CLASSES_ROOT, ext, &format!("HKEY_CLASSES_ROOT\\{ext}")),
     )
 }
 
@@ -1812,7 +1802,7 @@ fn get_uninstall(kill_self: bool, uninstall_printer: bool) -> String {
     {before_uninstall}
     {uninstall_printer_cmd}
     {uninstall_cert_cmd}
-    reg delete \"{subkey}\" /f
+    {delete_registry}
     {uninstall_amyuni_idd}
     if exist \"{path}\" rd /s /q \"{path}\"
     if exist \"{start_menu}\" rd /s /q \"{start_menu}\"
@@ -1822,6 +1812,7 @@ fn get_uninstall(kill_self: bool, uninstall_printer: bool) -> String {
     if exist \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\Camellia Remote Tray.lnk\" del /f /q \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\Camellia Remote Tray.lnk\"
     ",
         before_uninstall=get_before_uninstall(kill_self),
+        delete_registry=optional_registry_delete(HKEY_LOCAL_MACHINE, subkey.trim_start_matches("HKEY_LOCAL_MACHINE\\"), &subkey),
         uninstall_amyuni_idd=get_uninstall_amyuni_idd(),
         app_name = crate::get_app_name(),
     )
@@ -1893,7 +1884,77 @@ fn get_undone_file(tmp: &Path) -> ResultType<PathBuf> {
     )))
 }
 
+fn run_elevated_cmd(parameters: &str, show: bool) -> io::Result<u32> {
+    use winapi::um::{
+        combaseapi::{CoInitializeEx, CoUninitialize},
+        objbase::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE},
+        shellapi::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW},
+        synchapi::WaitForSingleObject,
+        sysinfoapi::GetSystemDirectoryW,
+    };
+    let mut system = [0u16; 260];
+    let length = unsafe { GetSystemDirectoryW(system.as_mut_ptr(), system.len() as u32) } as usize;
+    if length == 0 || length >= system.len() {
+        return Err(io::Error::last_os_error());
+    }
+    let executable = wide_string(&format!(
+        "{}\\cmd.exe",
+        String::from_utf16_lossy(&system[..length])
+    ));
+    let parameters = wide_string(parameters);
+    let verb = wide_string("runas");
+    unsafe {
+        let apartment = CoInitializeEx(
+            null_mut(),
+            COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE,
+        );
+        let result = (|| {
+            let mut execute: SHELLEXECUTEINFOW = mem::zeroed();
+            execute.cbSize = mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+            execute.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+            execute.lpVerb = verb.as_ptr();
+            execute.lpFile = executable.as_ptr();
+            execute.lpParameters = parameters.as_ptr();
+            execute.nShow = if show { SW_NORMAL } else { SW_HIDE };
+            if ShellExecuteExW(&mut execute) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            if execute.hProcess.is_null() {
+                return Err(io::Error::other("Elevated process handle was not returned"));
+            }
+            let mut code = 0;
+            let waited = WaitForSingleObject(execute.hProcess, INFINITE);
+            let result = if waited == WAIT_OBJECT_0
+                && GetExitCodeProcess(execute.hProcess, &mut code) != 0
+            {
+                Ok(code)
+            } else {
+                Err(io::Error::last_os_error())
+            };
+            CloseHandle(execute.hProcess);
+            result
+        })();
+        if apartment >= 0 {
+            CoUninitialize();
+        }
+        result
+    }
+}
+
 fn run_cmds(cmds: String, show: bool, tip: &str) -> ResultType<()> {
+    let current_exe = std::env::current_exe()?;
+    let config_path = Config::file();
+    let temporary = std::env::temp_dir();
+    let (_, install_path, _, _) = get_install_info();
+    let cmds = crate::platform::install_safety::escape_batch_paths(
+        &cmds,
+        &[
+            &current_exe.to_string_lossy(),
+            &config_path.to_string_lossy(),
+            &temporary.to_string_lossy(),
+            &install_path,
+        ],
+    );
     let lines: Vec<String> = cmds
         .lines()
         .map(|l| l.trim().to_string())
@@ -1949,24 +2010,31 @@ fn run_cmds(cmds: String, show: bool, tip: &str) -> ResultType<()> {
         bail!("Elevation script digest mismatch: integrity check failed before execution");
     }
 
-    let bat_fn = bat_path.to_str().unwrap_or("");
-    let res = runas::Command::new("cmd.exe")
-        .args(&["/C", &bat_fn])
-        .show(show)
-        .force_prompt(true)
-        .status();
+    let execution_log = workspace_dir.join("execution.log");
+    let command = format!(
+        "\"{}\" > \"{}\" 2>&1",
+        bat_path.display(),
+        execution_log.display()
+    );
+    let res = run_elevated_cmd(&format!("/D /S /C \"{command}\""), show);
 
     if show {
         workspace_guard.keep();
     }
 
     let status = res?;
-    if !status.success() {
-        bail!(
-            "Elevation process for {} exited with error status: {:?}",
-            tip,
-            status.code()
-        );
+    if status != 0 {
+        let output = fs::read_to_string(&execution_log).unwrap_or_default();
+        let tail = output
+            .lines()
+            .rev()
+            .take(8)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<Vec<_>>()
+            .join("\n");
+        bail!("{tip} failed (exit {status}): {tail}");
     }
 
     // Verify success sentinel
@@ -2071,8 +2139,7 @@ pub fn update_install_option(k: &str, v: &str) -> ResultType<()> {
     if ![REG_NAME_INSTALL_PRINTER].contains(&k) || !["0", "1"].contains(&v) {
         return Ok(());
     }
-    let app_name = crate::get_app_name();
-    let ext = app_name.to_lowercase();
+    let ext = "camellia-remote";
     let cmds =
         format!("chcp 65001 && reg add HKEY_CLASSES_ROOT\\.{ext} /f /v {k} /t REG_SZ /d \"{v}\"");
     run_cmds(cmds, false, "update_install_option")?;
@@ -3107,7 +3174,7 @@ pub fn uninstall_service(show_new_window: bool, _: bool) -> bool {
         log::debug!("{err}");
         return true;
     }
-    run_after_run_cmds(!show_new_window);
+    allow_err!(run_after_run_cmds(!show_new_window));
     std::process::exit(0);
 }
 
@@ -3141,7 +3208,7 @@ if exist \"{tray_shortcut}\" del /f /q \"{tray_shortcut}\"
         log::debug!("{err}");
         return true;
     }
-    run_after_run_cmds(false);
+    allow_err!(run_after_run_cmds(false));
     std::process::exit(0);
 }
 
@@ -3253,13 +3320,13 @@ pub fn update_me(debug: bool) -> ResultType<()> {
         format!(
             "
 {reg_display_icon}
-reg add {subkey} /f /v DisplayVersion /t REG_SZ /d \"{version}\"
-reg add {subkey} /f /v Version /t REG_SZ /d \"{version}\"
-reg add {subkey} /f /v BuildDate /t REG_SZ /d \"{build_date}\"
-reg add {subkey} /f /v VersionMajor /t REG_DWORD /d {version_major}
-reg add {subkey} /f /v VersionMinor /t REG_DWORD /d {version_minor}
-reg add {subkey} /f /v VersionBuild /t REG_DWORD /d {version_build}
-reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
+reg add \"{subkey}\" /f /v DisplayVersion /t REG_SZ /d \"{version}\"
+reg add \"{subkey}\" /f /v Version /t REG_SZ /d \"{version}\"
+reg add \"{subkey}\" /f /v BuildDate /t REG_SZ /d \"{build_date}\"
+reg add \"{subkey}\" /f /v VersionMajor /t REG_DWORD /d {version_major}
+reg add \"{subkey}\" /f /v VersionMinor /t REG_DWORD /d {version_minor}
+reg add \"{subkey}\" /f /v VersionBuild /t REG_DWORD /d {version_build}
+reg add \"{subkey}\" /f /v EstimatedSize /t REG_DWORD /d {size}
         "
         )
     }
@@ -3296,7 +3363,7 @@ reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
 
     let filter = format!(" /FI \"PID ne {}\"", get_current_pid());
     let restore_service_cmd = if is_service_running {
-        format!("sc start {}", &app_name)
+        "sc start camellia-remote".to_owned()
     } else {
         "".to_owned()
     };
@@ -3317,7 +3384,7 @@ reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
     // Because I don't know whether additional files will be installed here after installation, such as drivers.
     // Just copy files to the installation directory works fine.
     //if exist \"{path}\" rd /s /q \"{path}\"
-    // md \"{path}\"
+    // if not exist \"{path}\" md \"{path}\"
     //
     // We need `taskkill` because:
     // 1. There may be some other processes like `rustdesk --connect` are running.
@@ -3329,11 +3396,11 @@ reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
         "
 chcp 65001
 sc stop \"camellia-remote\"
+\"{src_exe}\" --wait-service stopped
 taskkill /F /IM \"{app_name}.exe\"{filter}
 taskkill /F /IM \"camellia-remote.exe\"{filter}
 {reg_cmd}
 {copy_exe}
-{rename_exe}
 {remove_meta_toml}
 {restore_service_cmd}
 {uninstall_printer_cmd}
@@ -3342,7 +3409,6 @@ taskkill /F /IM \"camellia-remote.exe\"{filter}
     ",
         app_name = app_name,
         copy_exe = copy_exe_cmd(&src_exe, &exe, &path)?,
-        rename_exe = rename_exe_cmd(&src_exe, &path)?,
         remove_meta_toml = remove_meta_toml_cmd(is_msi.unwrap_or(true), &path),
         sleep = if debug { "timeout 300" } else { "" },
     );
@@ -3492,17 +3558,52 @@ oLink.Save
     .to_owned())
 }
 
+pub fn wait_service_stopped(require_success: bool) -> ResultType<()> {
+    use windows_service::{
+        service::ServiceAccess,
+        service_manager::{ServiceManager, ServiceManagerAccess},
+    };
+    let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
+    let service = match manager.open_service("camellia-remote", ServiceAccess::QUERY_STATUS) {
+        Ok(service) => service,
+        Err(windows_service::Error::Winapi(error))
+            if error.raw_os_error() == Some(1060) && !require_success =>
+        {
+            return Ok(())
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let status = service.query_status()?;
+        if status.current_state == ServiceState::Stopped {
+            if require_success && status.exit_code != ServiceExitCode::Win32(0) {
+                bail!(
+                    "Service configuration import failed: {:?}",
+                    status.exit_code
+                );
+            }
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            bail!("Timed out waiting for the Camellia Remote service to stop");
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 fn get_import_config(exe: &str) -> String {
-    if config::is_outgoing_only() {
+    if config::is_outgoing_only() || !Config::file().is_file() {
         return "".to_string();
     }
     const SERVICE_NAME: &str = "camellia-remote";
     format!("
 sc stop {SERVICE_NAME}
+\"{exe}\" --wait-service stopped
 sc delete {SERVICE_NAME}
-sc create {SERVICE_NAME} binpath= \"\\\"{exe}\\\" --import-config \\\"{config_path}\\\"\" start= auto DisplayName= \"Camellia Remote Service\"
+sc create {SERVICE_NAME} binpath= \"\\\"{exe}\\\" --service --import-config \\\"{config_path}\\\"\" start= auto DisplayName= \"Camellia Remote Service\"
 sc start {SERVICE_NAME}
-sc stop {SERVICE_NAME}
+\"{exe}\" --wait-service completed
 sc delete {SERVICE_NAME}
 ",
     config_path=Config::file().to_str().unwrap_or(""),
@@ -3527,19 +3628,25 @@ sc start {SERVICE_NAME}
     }
 }
 
-fn run_after_run_cmds(silent: bool) {
+fn run_after_run_cmds(silent: bool) -> ResultType<()> {
     let (_, _, _, exe) = get_install_info();
-    if !silent {
-        log::debug!("Spawn new window");
-        allow_err!(std::process::Command::new("cmd")
-            .args(&["/c", "timeout", "/t", "2", "&", &format!("{exe}")])
-            .creation_flags(winapi::um::winbase::CREATE_NO_WINDOW)
-            .spawn());
+    if !Path::new(&exe).is_file() {
+        bail!("Installed executable is missing: {exe}");
     }
     if Config::get_option("stop-service") != "Y" {
-        allow_err!(std::process::Command::new(&exe).arg("--tray").spawn());
+        std::process::Command::new(&exe)
+            .arg("--tray")
+            .spawn()
+            .map_err(|error| {
+                anyhow!("Application was installed, but its tray could not start: {error}")
+            })?;
     }
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    if !silent {
+        std::process::Command::new(&exe)
+            .spawn()
+            .map_err(|error| anyhow!("Application was installed, but could not start: {error}"))?;
+    }
+    Ok(())
 }
 
 #[inline]
@@ -3732,7 +3839,7 @@ fn get_uninstall_amyuni_idd() -> String {
 
 #[inline]
 pub fn is_self_service_running() -> bool {
-    is_service_running(&crate::get_app_name())
+    is_service_running("camellia-remote")
 }
 
 pub fn is_service_running(service_name: &str) -> bool {

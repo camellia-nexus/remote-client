@@ -656,7 +656,7 @@ pub fn test_nat_type() {
             match test_nat_type_() {
                 Ok(true) => break,
                 Err(err) => {
-                    log::error!("test nat attempt {} failed: {}", attempt + 1, err);
+                    log::debug!("NAT probe attempt {} failed: {}", attempt + 1, err);
                 }
                 _ => {}
             }
@@ -1602,6 +1602,9 @@ async fn post_request_via_tcp_proxy(
         }
         bail!("TCP proxy error: {}", proxy_error.display_key);
     }
+    if resp.status >= 500 {
+        bail!("api_server_unavailable: HTTP {}", resp.status);
+    }
     Ok(String::from_utf8_lossy(&resp.body).to_string())
 }
 
@@ -1715,7 +1718,12 @@ where
         }
     }
 
-    http_result.map(|(_status, text)| text)
+    http_result.and_then(|(status, text)| {
+        if status >= 500 {
+            bail!("api_server_unavailable: HTTP {status}");
+        }
+        Ok(text)
+    })
 }
 
 /// POST request with raw TCP proxy support.
@@ -1723,7 +1731,8 @@ where
 /// - Otherwise tries HTTP first; on connection failure or 5xx status,
 ///   falls back to TCP proxy if WS is off.
 /// - 4xx responses are returned as-is (server is reachable, business logic error).
-/// - If fallback also fails, returns the original HTTP result (text or error).
+/// - If fallback also fails, 5xx remains a transport/service error; 4xx bodies
+///   remain authoritative application responses.
 pub async fn post_request(url: String, body: String, header: &str) -> ResultType<String> {
     let operation = HttpOperation::new();
     post_request_with_operation(url, body, header, &operation).await
@@ -2046,7 +2055,7 @@ pub fn check_process(arg: &str, mut same_uid: bool) -> bool {
 async fn secure_tcp_impl(conn: &mut Stream, key: &str, log_on_success: bool) -> ResultType<()> {
     let rs_pk = get_rs_pk(key);
     let Some(rs_pk) = rs_pk else {
-        bail!("Handshake failed: invalid public key from rendezvous server");
+        return Err(crate::network_status::ControlError::InvalidKey.into());
     };
     let bytes = timeout(READ_TIMEOUT, conn.next())
         .await?
@@ -2060,7 +2069,7 @@ async fn secure_tcp_impl(conn: &mut Stream, key: &str, log_on_success: bool) -> 
         bail!("Handshake failed: invalid key exchange message");
     }
     let their_pk_b = sign::verify(&ex.keys[0], &rs_pk)
-        .map_err(|_| anyhow!("Signature mismatch in key exchange"))?;
+        .map_err(|_| crate::network_status::ControlError::KeyMismatch)?;
     let (asymmetric_value, symmetric_value, key) = create_symmetric_key_msg(
         get_pk(&their_pk_b).context("Wrong their public length in key exchange")?,
     )?;
@@ -2587,7 +2596,7 @@ pub async fn test_ipv6() -> Option<tokio::task::JoinHandle<()>> {
                 );
             }
             Err(e) => {
-                log::error!("Failed to get public IPv6 address: {}", e);
+                log::debug!("Public IPv6 path is unavailable: {}", e);
             }
         };
     }))
@@ -3033,11 +3042,7 @@ mod tests {
                 )
                 .await;
                 assert!(!raw_started.load(std::sync::atomic::Ordering::Acquire));
-                if status.is_none() {
-                    assert!(result.is_err());
-                } else {
-                    assert_eq!(result.unwrap(), "upstream rejected");
-                }
+                assert!(result.is_err());
             }
         }
     }

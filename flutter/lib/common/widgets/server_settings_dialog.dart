@@ -20,28 +20,66 @@ class ServerConnectionStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    String label(SvcStatus status) => translate(switch (status) {
-      SvcStatus.ready => 'Ready',
-      SvcStatus.connecting => 'connecting_status',
-      SvcStatus.notReady => 'not_ready_status',
-    });
-
+    Widget statusText(NetworkStatus status) => Tooltip(
+      message: status.description,
+      child: InkWell(
+        onTap: () => showNetworkStatusDetails(context),
+        child: Text(status.label, softWrap: true),
+      ),
+    );
     if (isMobile && !isWeb) {
-      final model = gFFI.serverModel;
       return ListenableBuilder(
-        listenable: model,
-        builder: (context, _) => Text(
-          label(switch (model.connectStatus) {
-            1 => SvcStatus.ready,
-            0 => SvcStatus.connecting,
-            _ => SvcStatus.notReady,
-          }),
-        ),
+        listenable: gFFI.serverModel,
+        builder: (context, _) => statusText(gFFI.serverModel.networkStatus),
       );
     }
-
-    return Obx(() => Text(label(stateGlobal.svcStatus.value)));
+    return Obx(() => statusText(stateGlobal.networkStatus.value));
   }
+}
+
+Future<void> showNetworkStatusDetails(BuildContext context) async {
+  final status = stateGlobal.networkStatus.value;
+  final host = bind.mainGetOptionSync(key: 'custom-rendezvous-server');
+  await showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(status.label),
+      scrollable: true,
+      content: SelectableText(
+        [status.description, if (host.isNotEmpty) host].join('\n\n'),
+      ),
+      actions: [
+        if (status.reason != 'outbound_only')
+          TextButton.icon(
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: Text(translate('Retry')),
+            onPressed: () async {
+              Navigator.of(context).pop();
+              try {
+                await bind.mainRetryNetwork();
+              } catch (error) {
+                showToast(
+                  formatUserFriendlyError(error.toString()),
+                  tone: AppTone.danger,
+                );
+              }
+            },
+          ),
+        if (!bind.isDisableSettings())
+          TextButton(
+            child: Text(translate('Settings')),
+            onPressed: () {
+              Navigator.of(context).pop();
+              showServerSettings(gFFI.dialogManager, (_) {});
+            },
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(translate('Close')),
+        ),
+      ],
+    ),
+  );
 }
 
 void showServerSettings(

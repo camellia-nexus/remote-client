@@ -44,7 +44,7 @@ fn test_update001_bundle_manifest_only_includes_allowlisted_items() {
     let plugin_dll = src_dir.join("screen_retriever_windows_plugin.dll");
     fs::write(&plugin_dll, b"MZ_FAKE_PLUGIN_DLL").unwrap();
 
-    let broker_exe = src_dir.join("win_topmost_window_broker.exe");
+    let broker_exe = src_dir.join("RuntimeBroker_camellia_remote.exe");
     fs::write(&broker_exe, b"MZ_FAKE_BROKER_EXE").unwrap();
 
     let data_dir = src_dir.join("data");
@@ -101,6 +101,38 @@ fn test_update001_bundle_manifest_only_includes_allowlisted_items() {
 
     let _ = fs::remove_dir_all(&src_dir);
     let _ = fs::remove_dir_all(&install_dir);
+}
+
+#[test]
+fn runtime_dependencies_and_literal_install_paths_are_preserved() {
+    use camellia_remote::platform::install_safety::escape_batch_paths;
+    let source = unique_test_temp_dir("complete_runtime");
+    let executable = source.join("camellia-remote.exe");
+    fs::write(&executable, b"MZ").unwrap();
+    let destination = source.join("installed");
+    assert!(
+        BundleManifest::scan(&executable, &destination, "Camellia Remote")
+            .unwrap()
+            .validate_runtime()
+            .is_err()
+    );
+    for name in ["flutter_windows.dll", "camellia_remote.dll", "dartjni.dll"] {
+        fs::write(source.join(name), b"runtime").unwrap();
+    }
+    fs::create_dir(source.join("data")).unwrap();
+    let manifest = BundleManifest::scan(&executable, &destination, "Camellia Remote").unwrap();
+    manifest.validate_runtime().unwrap();
+    assert!(manifest
+        .entries
+        .iter()
+        .any(|entry| entry.dst_path.ends_with("camellia remote.exe")));
+    let path = r"C:\Users\100%\桌面 & !\Camellia Remote";
+    let script = format!("copy /Y \"{path}\\app.exe\" \"%PUBLIC%\\Desktop\"");
+    let escaped = escape_batch_paths(&script, &[path]);
+    assert!(escaped.contains("100%%"));
+    assert!(escaped.contains("%PUBLIC%"));
+    assert_eq!(escape_batch_paths(&escaped, &[path]), escaped);
+    fs::remove_dir_all(source).unwrap();
 }
 
 #[test]
@@ -175,7 +207,7 @@ fn test_elev001_assembler_generates_fail_fast_guards_and_sentinel() {
     // 1. Must enable command extensions
     assert!(assembled
         .script_content
-        .contains("setlocal enableextensions enabledelayedexpansion"));
+        .contains("setlocal enableextensions disabledelayedexpansion"));
 
     // 2. Each command must be followed by errorlevel check
     for cmd in &raw_commands {

@@ -139,16 +139,12 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
     try {
       final rawStatus = await bind.mainGetConnectStatus();
       final status = jsonDecode(rawStatus) as Map<String, dynamic>;
-      final statusNum = (status['status_num'] as num?)?.toInt() ?? -1;
-      if (statusNum == 1) {
-        stateGlobal.svcStatus.value = SvcStatus.ready;
-      } else if (statusNum == 0) {
-        stateGlobal.svcStatus.value = SvcStatus.connecting;
-      } else {
-        stateGlobal.svcStatus.value = SvcStatus.notReady;
-      }
+      stateGlobal.networkStatus.value = NetworkStatus.fromJson(status);
     } catch (_) {
-      stateGlobal.svcStatus.value = SvcStatus.notReady;
+      stateGlobal.networkStatus.value = const NetworkStatus(
+        state: SvcStatus.unavailable,
+        reason: 'identity_unreachable',
+      );
     }
 
     if (_myId.isEmpty) {
@@ -653,21 +649,11 @@ class _WebClientHomePageState extends State<WebClientHomePage> {
                   if (!isCompact) ...[
                     const SizedBox(width: 10),
                     Obx(() {
-                      final status = stateGlobal.svcStatus.value;
-                      final (label, tone) = switch (status) {
-                        SvcStatus.ready => (
-                          translate('Ready'),
-                          GlassBadgeTone.online,
-                        ),
-                        SvcStatus.connecting => (
-                          translate('Connecting'),
-                          GlassBadgeTone.connecting,
-                        ),
-                        _ => (translate('Not ready'), GlassBadgeTone.offline),
-                      };
+                      final status = stateGlobal.networkStatus.value;
                       return GlassBadge(
-                        label: label,
-                        tone: tone,
+                        label: status.label,
+                        tooltip: status.description,
+                        tone: status.tone,
                         showDot: true,
                         compact: true,
                       );

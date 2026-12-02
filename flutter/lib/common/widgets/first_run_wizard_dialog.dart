@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:convert';
+import '../../models/state_model.dart';
 import 'package:flutter/material.dart';
 import 'package:camellia_remote_app/common.dart';
 import 'package:camellia_remote_app/models/platform_model.dart';
@@ -33,7 +34,7 @@ class FirstRunWizardDialog extends StatefulWidget {
 }
 
 class _FirstRunWizardDialogState extends State<FirstRunWizardDialog> {
-  int _connectionStatus = 0; // 0: connecting, 1: ready, 2: not ready
+  NetworkStatus _connectionStatus = const NetworkStatus();
   bool _isPublicServer = true;
   String _serverHost = '';
   bool _isLoading = true;
@@ -52,11 +53,13 @@ class _FirstRunWizardDialogState extends State<FirstRunWizardDialog> {
         statusMap = jsonDecode(rawStatus) as Map<String, dynamic>;
       } catch (_) {}
       final isPublic = await bind.mainIsUsingPublicServer();
-      final customServer = bind.mainGetOptionSync(key: 'custom-rendezvous-server');
+      final customServer = bind.mainGetOptionSync(
+        key: 'custom-rendezvous-server',
+      );
 
       if (mounted) {
         setState(() {
-          _connectionStatus = (statusMap['status_num'] as num?)?.toInt() ?? 0;
+          _connectionStatus = NetworkStatus.fromJson(statusMap);
           _isPublicServer = isPublic;
           _serverHost = customServer.isNotEmpty ? customServer : 'Official Relay Cluster';
           _isLoading = false;
@@ -65,7 +68,10 @@ class _FirstRunWizardDialogState extends State<FirstRunWizardDialog> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          _connectionStatus = 0;
+          _connectionStatus = const NetworkStatus(
+            state: SvcStatus.unavailable,
+            reason: 'ipc_unavailable',
+          );
           _isLoading = false;
         });
       }
@@ -81,17 +87,8 @@ class _FirstRunWizardDialogState extends State<FirstRunWizardDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    final statusTone = switch (_connectionStatus) {
-      1 => GlassBadgeTone.online,
-      2 => GlassBadgeTone.danger,
-      _ => GlassBadgeTone.connecting,
-    };
-
-    final statusLabel = switch (_connectionStatus) {
-      1 => translate('Ready'),
-      2 => translate('not_ready_status'),
-      _ => translate('connecting_status'),
-    };
+    final statusTone = _connectionStatus.tone;
+    final statusLabel = _connectionStatus.label;
 
     return GlassModalShell(
       maxWidth: 520,
@@ -135,7 +132,9 @@ class _FirstRunWizardDialogState extends State<FirstRunWizardDialog> {
                   ),
                 ),
                 Text(
-                  translate('Liquid Glass Experience & Zero-Trust Architecture'),
+                  translate(
+                    'Liquid Glass Experience & Zero-Trust Architecture',
+                  ),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -176,7 +175,7 @@ class _FirstRunWizardDialogState extends State<FirstRunWizardDialog> {
                       label: statusLabel,
                       tone: statusTone,
                       showDot: true,
-                      pulse: _connectionStatus == 1,
+                      pulse: _connectionStatus.isReady,
                     ),
                   ],
                 ),
@@ -212,7 +211,9 @@ class _FirstRunWizardDialogState extends State<FirstRunWizardDialog> {
             icon: Icons.speed_rounded,
             iconColor: CamelliaColors.azure,
             title: translate('Ultra-Responsive Canvas'),
-            description: translate('60/120 FPS high refresh rate rendering with hardware accelerated decoding.'),
+            description: translate(
+              '60/120 FPS high refresh rate rendering with hardware accelerated decoding.',
+            ),
           ),
           const SizedBox(height: 8),
 
@@ -221,7 +222,9 @@ class _FirstRunWizardDialogState extends State<FirstRunWizardDialog> {
             icon: Icons.shield_rounded,
             iconColor: CamelliaColors.statusOnlineDark,
             title: translate('Zero-Trust Security'),
-            description: translate('End-to-end encrypted direct peer-to-peer transport with cryptographic verification.'),
+            description: translate(
+              'End-to-end encrypted direct peer-to-peer transport with cryptographic verification.',
+            ),
           ),
           const SizedBox(height: 8),
 
@@ -230,7 +233,9 @@ class _FirstRunWizardDialogState extends State<FirstRunWizardDialog> {
             icon: Icons.devices_rounded,
             iconColor: CamelliaColors.orchid,
             title: translate('Unified Cross-Platform'),
-            description: translate('Shared clipboard, multi-tab windowing, instant file transfer and remote audio.'),
+            description: translate(
+              'Shared clipboard, multi-tab windowing, instant file transfer and remote audio.',
+            ),
           ),
         ],
       ),

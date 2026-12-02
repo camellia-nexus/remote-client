@@ -1747,25 +1747,31 @@ class _ModernToastManager {
   }) {
     dismissCurrent();
 
+    final toastKey = UniqueKey();
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (context) {
-        return Align(
-          alignment: alignment,
-          child: _ModernToastPill(
-            key: UniqueKey(),
-            text: text,
-            tone: tone,
-            icon: icon,
-            timeout: timeout,
-            onDismiss: () {
-              if (_currentEntry == entry) {
-                _currentEntry = null;
-              }
-              try {
-                entry.remove();
-              } catch (_) {}
-            },
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: SafeArea(
+            child: Align(
+              alignment: alignment,
+              child: _ModernToastPill(
+                key: toastKey,
+                text: text,
+                tone: tone,
+                icon: icon,
+                timeout: timeout,
+                onDismiss: () {
+                  if (_currentEntry != entry) return;
+                  _currentEntry = null;
+                  entry.remove();
+                  entry.dispose();
+                },
+              ),
+            ),
           ),
         );
       },
@@ -1777,9 +1783,8 @@ class _ModernToastManager {
 
   void dismissCurrent() {
     if (_currentEntry != null) {
-      try {
-        _currentEntry!.remove();
-      } catch (_) {}
+      _currentEntry!.remove();
+      _currentEntry!.dispose();
       _currentEntry = null;
     }
   }
@@ -1922,17 +1927,14 @@ class ModernToastPill extends StatelessWidget {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(22),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            child: RepaintBoundary(
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: isDark
-                      ? tokens.surfaceElevated.withValues(alpha: 0.85)
-                      : tokens.surfaceElevated.withValues(alpha: 0.92),
+                  color: tokens.surfaceElevated,
                   borderRadius: BorderRadius.circular(22),
                   border: Border.all(
                     color: tokens.border.withValues(alpha: isDark ? 0.5 : 0.7),
@@ -1960,16 +1962,20 @@ class ModernToastPill extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                     Flexible(
-                      child: Text(
-                        text,
-                        key: const Key('modern_toast_text'),
-                        textAlign: TextAlign.start,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w400,
-                          color: Theme.of(context).colorScheme.onSurface,
-                          decoration: TextDecoration.none,
+                      child: Tooltip(
+                        message: text,
+                        child: Text(
+                          text,
+                          key: const Key('modern_toast_text'),
+                          textAlign: TextAlign.start,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                fontWeight: FontWeight.w400,
+                                color: Theme.of(context).colorScheme.onSurface,
+                                decoration: TextDecoration.none,
+                              ),
                         ),
                       ),
                     ),
@@ -2811,6 +2817,24 @@ Widget msgboxIcon(String type) {
 
 String formatUserFriendlyError(String text) {
   if (text.isEmpty) return text;
+
+  if (text.contains('API server not configured') ||
+      text.contains('API server is empty') ||
+      text.contains('No host specified')) {
+    return translate('api_server_not_configured_tip');
+  }
+  if (text.contains('Rendezvous server not configured')) {
+    return translate('identity_server_not_configured_tip');
+  }
+  if (text.contains('Management response') ||
+      text.contains('Invalid JSON response') ||
+      text.contains('Invalid auth response')) {
+    return translate('management_response_invalid_tip');
+  }
+  if (text.contains('Invalid device proof challenge') ||
+      text.contains('Device proof failed')) {
+    return translate('device_verification_failed_tip');
+  }
 
   // Direct connection failure mappings & protocol display keys
   if (text == 'Connection_error' ||

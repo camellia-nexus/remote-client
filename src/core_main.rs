@@ -302,9 +302,19 @@ pub fn core_main() -> Option<Vec<String>> {
         #[cfg(windows)]
         {
             use crate::platform;
-            if args[0] == "--uninstall" {
+            if args[0] == "--wait-service" {
+                if args.len() != 2 || !matches!(args[1].as_str(), "stopped" | "completed") {
+                    std::process::exit(1);
+                }
+                if let Err(error) = platform::wait_service_stopped(args[1] == "completed") {
+                    log::error!("Service operation failed: {error}");
+                    std::process::exit(1);
+                }
+                return None;
+            } else if args[0] == "--uninstall" {
                 if let Err(err) = platform::uninstall_me(true) {
                     log::error!("Failed to uninstall: {}", err);
+                    std::process::exit(1);
                 }
                 return None;
             } else if args[0] == "--update" {
@@ -330,11 +340,13 @@ pub fn core_main() -> Option<Vec<String>> {
             } else if args[0] == "--after-install" {
                 if let Err(err) = platform::run_after_install() {
                     log::error!("Failed to after-install: {}", err);
+                    std::process::exit(1);
                 }
                 return None;
             } else if args[0] == "--before-uninstall" {
                 if let Err(err) = platform::run_before_uninstall() {
                     log::error!("Failed to before-uninstall: {}", err);
+                    std::process::exit(1);
                 }
                 return None;
             } else if args[0] == "--silent-install" {
@@ -344,6 +356,7 @@ pub fn core_main() -> Option<Vec<String>> {
                 let (printer_override, debug) = parse_silent_install_args(&args);
                 let options = platform::get_silent_install_options(printer_override);
                 let res = platform::install_me(options, "".to_owned(), true, debug);
+                let failed = res.is_err();
                 let text = match res {
                     Ok(_) => translate("Installation Successful!".to_string()),
                     Err(err) => {
@@ -358,6 +371,9 @@ pub fn core_main() -> Option<Vec<String>> {
                     .duration(Duration::Short)
                     .show()
                     .ok();
+                if failed {
+                    std::process::exit(1);
+                }
                 return None;
             } else if args[0] == "--uninstall-cert" {
                 #[cfg(windows)]
@@ -905,7 +921,7 @@ pub fn core_main() -> Option<Vec<String>> {
 }
 
 pub fn import_config(path: &str) -> Result<(), String> {
-    use camellia_remote_protocol::{config::*, get_exe_time, get_modified_time};
+    use camellia_remote_protocol::config::*;
     let path2_str = path.replace(".toml", "2.toml");
     let path2 = std::path::Path::new(&path2_str);
     let path_ref = std::path::Path::new(path);
@@ -915,8 +931,6 @@ pub fn import_config(path: &str) -> Result<(), String> {
         log::info!("Empty source config, skipped");
         return Err("Empty source config, skipped".to_string());
     }
-    if get_modified_time(&path_ref) > get_modified_time(&Config::file())
-        && (cfg!(test) || get_modified_time(&path_ref) < get_exe_time())
     {
         match store_path(Config::file(), config) {
             Ok(()) => log::info!("config written"),
@@ -926,7 +940,7 @@ pub fn import_config(path: &str) -> Result<(), String> {
             }
         }
     }
-    if path2.exists() && get_modified_time(&path2) > get_modified_time(&Config2::file()) {
+    if path2.exists() {
         let config2: Config2 = load_path(path2.into());
         match store_path(Config2::file(), config2) {
             Ok(()) => log::info!("config2 written"),

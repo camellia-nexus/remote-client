@@ -2,7 +2,6 @@ import '../../common/widgets/connection_page_title.dart';
 // main window quick-connect hero & relay status pill
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -54,64 +53,37 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
   late final RxBool _svcStopped = Get.isRegistered<RxBool>(tag: 'stop-service')
       ? Get.find<RxBool>(tag: 'stop-service')
       : false.obs;
-  Timer? _updateTimer;
+  Worker? _statusWorker;
 
   @override
   void initState() {
     super.initState();
-    _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
-      await updateStatus();
-    });
+    _statusWorker = ever<NetworkStatus>(
+      stateGlobal.networkStatus,
+      (_) => widget.onSvcStatusChanged?.call(),
+    );
   }
 
   @override
   void dispose() {
-    _updateTimer?.cancel();
+    _statusWorker?.dispose();
     super.dispose();
   }
 
   GlassBadgeTone _badgeTone() {
     if (_svcStopped.value) return GlassBadgeTone.warning;
-    return switch (stateGlobal.svcStatus.value) {
-      SvcStatus.ready => GlassBadgeTone.online,
-      SvcStatus.connecting => GlassBadgeTone.connecting,
-      SvcStatus.notReady => GlassBadgeTone.danger,
-    };
+    return stateGlobal.networkStatus.value.tone;
   }
 
-  String _connStatusText() {
-    if (_svcStopped.value) {
-      return translate('Service is not running');
-    }
-    return switch (stateGlobal.svcStatus.value) {
-      SvcStatus.connecting => translate('connecting_status'),
-      SvcStatus.notReady => translate('not_ready_status'),
-      SvcStatus.ready => translate('Ready'),
-    };
-  }
+  String _connStatusText() => _svcStopped.value
+      ? translate('Service is not running')
+      : stateGlobal.networkStatus.value.label;
 
   Future<void> updateStatus() async {
-    try {
-      final raw = await bind.mainGetConnectStatus();
-      if (raw.isEmpty) return;
-      final status = jsonDecode(raw) as Map<String, dynamic>;
-      final statusNum = status['status_num'] as int;
-      final prevStatus = stateGlobal.svcStatus.value;
-      if (statusNum == 0) {
-        stateGlobal.svcStatus.value = SvcStatus.connecting;
-      } else if (statusNum == 1) {
-        stateGlobal.svcStatus.value = SvcStatus.ready;
-      } else {
-        stateGlobal.svcStatus.value = SvcStatus.notReady;
-      }
-      if (prevStatus != stateGlobal.svcStatus.value) {
-        widget.onSvcStatusChanged?.call();
-      }
-      final videoCount = status['video_conn_count'];
-      if (videoCount is int) {
-        stateGlobal.videoConnCount.value = videoCount;
-      }
-    } catch (_) {}
+    final before = stateGlobal.networkStatus.value;
+    stateGlobal.networkStatus.value = gFFI.serverModel.networkStatus;
+    if (before != stateGlobal.networkStatus.value)
+      widget.onSvcStatusChanged?.call();
   }
 
   @override
@@ -126,6 +98,7 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
 
       final badge = GlassBadge(
         label: _connStatusText(),
+        tooltip: stateGlobal.networkStatus.value.description,
         tone: _badgeTone(),
         showDot: true,
         pulse: false,
@@ -159,11 +132,17 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
                 showServerSettings(gFFI.dialogManager, (fn) {
                   if (mounted) setState(fn);
                 });
+              case 'details':
+                showNetworkStatusDetails(context);
               case 'refresh':
-                await updateStatus();
+                await bind.mainRetryNetwork();
             }
           },
           itemBuilder: (context) => [
+            PopupMenuItem<String>(
+              value: 'details',
+              child: Text(translate('Connection details')),
+            ),
             if (stopped)
               PopupMenuItem<String>(
                 value: 'start',

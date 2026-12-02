@@ -1,3 +1,4 @@
+import '../../common/widgets/server_settings_dialog.dart';
 import 'package:camellia_remote_app/common/widgets/adaptive_layout.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -328,7 +329,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           _SystemChecklistItem(
             title: translate('Install'),
             description: bind.isOutgoingOnly() ? '' : translate('install_tip'),
-            badgeLabel: translate('Required'),
+            badgeLabel: translate('Optional'),
             tone: GlassBadgeTone.brand,
             actionLabel: translate('Install'),
             onAction: () async {
@@ -998,7 +999,7 @@ class _ChecklistRow extends StatelessWidget {
   }
 }
 
-/// Passive reactive sidebar status pill reading [stateGlobal.svcStatus] and
+/// Passive reactive sidebar status pill reading [stateGlobal.networkStatus] and
 /// [svcStopped] without spawning an extra FFI polling timer.
 class _PassiveRelayStatusPill extends StatelessWidget {
   const _PassiveRelayStatusPill({required this.svcStopped});
@@ -1009,27 +1010,21 @@ class _PassiveRelayStatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Obx(() {
       final stopped = svcStopped.value;
-      final status = stateGlobal.svcStatus.value;
-      final tone = stopped
-          ? GlassBadgeTone.warning
-          : switch (status) {
-              SvcStatus.ready => GlassBadgeTone.online,
-              SvcStatus.connecting => GlassBadgeTone.connecting,
-              SvcStatus.notReady => GlassBadgeTone.danger,
-            };
-      final label = stopped
-          ? translate('Service is not running')
-          : switch (status) {
-              SvcStatus.ready => translate('Ready'),
-              SvcStatus.connecting => translate('connecting_status'),
-              SvcStatus.notReady => translate('not_ready_status'),
-            };
-      return GlassBadge(
-        label: label,
-        tone: tone,
-        showDot: true,
-        pulse: false,
-        compact: true,
+      final status = stateGlobal.networkStatus.value;
+      return Tooltip(
+        message: status.description,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => showNetworkStatusDetails(context),
+          child: GlassBadge(
+            label: stopped ? translate('Service is not running') : status.label,
+            tooltip: status.description,
+            tone: stopped ? GlassBadgeTone.warning : status.tone,
+            showDot: true,
+            pulse: false,
+            compact: true,
+          ),
+        ),
       );
     });
   }

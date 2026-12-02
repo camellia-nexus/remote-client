@@ -420,7 +420,12 @@ fn create_broadcast_sockets() -> Vec<UdpSocket> {
             ipv4s.push(ipv4.addr.clone());
         }
     }
-    ipv4s.push(Ipv4Addr::UNSPECIFIED); // for robustness
+    ipv4s.retain(|address| {
+        !address.is_loopback() && !address.is_unspecified() && !address.is_multicast()
+    });
+    ipv4s.sort_unstable();
+    ipv4s.dedup();
+    ipv4s.push(Ipv4Addr::UNSPECIFIED);
     let mut sockets = Vec::new();
     for v4_addr in ipv4s {
         // removing v4_addr.is_private() check, https://github.com/rustdesk/rustdesk/issues/4663
@@ -433,9 +438,10 @@ fn create_broadcast_sockets() -> Vec<UdpSocket> {
                     log::warn!("Failed to set_broadcast on {}: {}", v4_addr, e);
                 }
             },
-            Err(e) => {
-                log::warn!("Failed to bind broadcast UDP socket on {}: {}", v4_addr, e);
+            Err(error) if error.kind() == std::io::ErrorKind::AddrNotAvailable => {
+                log::debug!("LAN interface changed before binding {v4_addr}: {error}");
             }
+            Err(error) => log::warn!("Failed to bind LAN discovery socket on {v4_addr}: {error}"),
         }
     }
     sockets

@@ -8,6 +8,7 @@ import 'package:get/get.dart';
 import '../../common.dart' hide Dialog;
 import '../../common/formatter/id_formatter.dart';
 import '../../common/widgets/brand_shell.dart';
+import '../../common/widgets/server_settings_dialog.dart';
 import '../../models/peer_model.dart';
 import '../../models/state_model.dart';
 import '../../ui/camellia_design.dart';
@@ -1087,7 +1088,7 @@ class _CollapsedStatusIndicator extends StatelessWidget {
       final stopped = Get.isRegistered<RxBool>(tag: 'stop-service')
           ? Get.find<RxBool>(tag: 'stop-service').value
           : false;
-      final status = stateGlobal.svcStatus.value;
+      final status = stateGlobal.networkStatus.value;
       final statusColor = _resolveStatusDotColor(
         glass,
         status: status,
@@ -1097,21 +1098,24 @@ class _CollapsedStatusIndicator extends StatelessWidget {
 
       return Tooltip(
         key: const ValueKey('status-pill-rail'),
-        message: statusLabel,
-        child: Center(
-          child: Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(
-              color: statusColor,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: statusColor.withValues(alpha: 0.45),
-                  blurRadius: 6,
-                  spreadRadius: 1,
-                ),
-              ],
+        message: "$statusLabel\n${status.description}",
+        child: InkWell(
+          onTap: () => showNetworkStatusDetails(context),
+          child: Center(
+            child: Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: statusColor,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: statusColor.withValues(alpha: 0.45),
+                    blurRadius: 6,
+                    spreadRadius: 1,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1121,93 +1125,51 @@ class _CollapsedStatusIndicator extends StatelessWidget {
 
   Color _resolveStatusDotColor(
     CamelliaGlassTokens glass, {
-    required SvcStatus status,
+    required NetworkStatus status,
     required bool stopped,
   }) {
     if (stopped) {
       return glass.statusHighLatency;
     }
-    return switch (status) {
+    return switch (status.state) {
       SvcStatus.ready => glass.statusOnline,
       SvcStatus.connecting => glass.statusConnecting,
-      SvcStatus.notReady => glass.statusAlert,
+      SvcStatus.retrying ||
+      SvcStatus.stopped ||
+      SvcStatus.actionRequired => glass.statusHighLatency,
+      SvcStatus.unavailable => glass.statusAlert,
     };
   }
 
   String _resolveStatusLabel({
-    required SvcStatus status,
+    required NetworkStatus status,
     required bool stopped,
   }) {
     if (stopped) {
       return translate('Service is not running');
     }
-    return switch (status) {
-      SvcStatus.ready => translate('Ready'),
-      SvcStatus.connecting => translate('connecting_status'),
-      SvcStatus.notReady => translate('not_ready_status'),
-    };
+    return status.label;
   }
 }
 
+
 class _DefaultStatusPill extends StatelessWidget {
   const _DefaultStatusPill();
-
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final glass = CamelliaGlassTokens.of(context);
-    final radius = BorderRadius.circular(CamelliaRadius.status);
-
-    return DecoratedBox(
-      key: const ValueKey('status-pill-bar'),
-      decoration: BoxDecoration(
-        color: glass.floatingTint.withValues(alpha: 0.78),
-        borderRadius: radius,
-      ),
-      child: CustomPaint(
-        foregroundPainter: SpecularEdgePainter(
-          borderRadius: radius,
-          topColor: glass.specularTop,
-          bottomColor: glass.specularBottom,
-          strokeWidth: 0.8,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          child: Row(
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: glass.statusOnline,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: glass.statusOnline.withValues(alpha: 0.42),
-                      blurRadius: 6,
-                      spreadRadius: 1,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  translate('Ready'),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w400,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) => Obx(() {
+    final status = stateGlobal.networkStatus.value;
+    return Tooltip(
+      message: status.description,
+      child: GlassBadge(
+        label: status.label,
+        tooltip: status.description,
+        tone: status.tone,
+        showDot: true,
+        compact: true,
+        onTap: () => showNetworkStatusDetails(context),
       ),
     );
-  }
+  });
 }
 
 class _CommandEntry {

@@ -12,7 +12,6 @@ use crate::{
     input::*,
     ui_interface::{self, *},
 };
-pub use camellia_remote_protocol::ResultType;
 use camellia_remote_protocol::{
     config::{self, LocalConfig, PeerConfig, PeerInfoSerde},
     fs, lazy_static, log,
@@ -91,8 +90,8 @@ fn initialize(app_dir: &str, custom_client_config: &str) {
 }
 
 #[inline]
-pub fn start_global_event_stream(s: StreamSink<String>, app_type: String) -> ResultType<()> {
-    super::flutter::start_global_event_stream(s, app_type)
+pub fn start_global_event_stream(s: StreamSink<String>, app_type: String) -> Result<(), String> {
+    super::flutter::start_global_event_stream(s, app_type).map_err(|error| error.to_string())
 }
 
 #[inline]
@@ -186,8 +185,8 @@ pub fn session_start(
     events2ui: StreamSink<EventToUI>,
     session_id: SessionID,
     id: String,
-) -> ResultType<()> {
-    session_start_(&session_id, &id, events2ui)
+) -> Result<(), String> {
+    session_start_(&session_id, &id, events2ui).map_err(|error| error.to_string())
 }
 
 pub fn session_start_with_displays(
@@ -195,8 +194,8 @@ pub fn session_start_with_displays(
     session_id: SessionID,
     id: String,
     displays: Vec<i32>,
-) -> ResultType<()> {
-    session_start_(&session_id, &id, events2ui)?;
+) -> Result<(), String> {
+    session_start_(&session_id, &id, events2ui).map_err(|error| error.to_string())?;
 
     if let Some(session) = sessions::get_session_by_session_id(&session_id) {
         session.capture_displays(displays.clone(), vec![], vec![]);
@@ -1171,17 +1170,24 @@ pub fn main_get_connect_status() -> String {
     }
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
-        let mut state = camellia_remote_protocol::config::get_online_state();
-        if state > 0 {
-            state = 1;
-        }
-        serde_json::json!({ "status_num": state }).to_string()
+        serde_json::to_string(&crate::network_status::snapshot()).unwrap_or_default()
     }
 }
 
 pub fn main_check_connect_status() {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     start_option_status_sync(); // avoid multi calls
+}
+
+pub fn main_retry_network() -> Result<(), String> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    crate::ui_interface::send_retry_network().map_err(|error| error.to_string())?;
+    #[cfg(target_os = "android")]
+    {
+        crate::rendezvous_mediator::RendezvousMediator::restart();
+        crate::hbbs_http::sync::request_refresh();
+    }
+    Ok(())
 }
 
 pub fn main_is_using_public_server() -> bool {
@@ -2552,8 +2558,8 @@ pub fn install_run_without_install() {
     run_without_install();
 }
 
-pub fn install_install_me(options: String, path: String) {
-    install_me(options, path, false, false);
+pub fn install_install_me(options: String, path: String) -> Result<(), String> {
+    install_me(options, path, false, false).map_err(|error| error.to_string())
 }
 
 #[frb(sync)]
@@ -2934,7 +2940,9 @@ pub fn main_get_common(key: String) -> String {
         return false.to_string();
     } else if key == "is-support-printer-driver" {
         #[cfg(target_os = "windows")]
-        return crate::platform::is_win_10_or_greater().to_string();
+        return (crate::platform::is_win_10_or_greater()
+            && crate::server::printer_service::is_available())
+        .to_string();
         #[cfg(not(target_os = "windows"))]
         return false.to_string();
     } else if key == "transfer-job-id" {

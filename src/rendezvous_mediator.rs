@@ -18,6 +18,7 @@ use camellia_remote_protocol::{
     futures::future::join_all,
     log,
     protobuf::Message as _,
+    rand,
     rendezvous_proto::*,
     sleep,
     socket_client::{self, connect_tcp, is_ipv4, new_direct_udp_for},
@@ -88,6 +89,7 @@ pub struct RendezvousMediator {
     host: String,
     host_prefix: String,
     keep_alive: i32,
+    generation: u64,
 }
 
 impl RendezvousMediator {
@@ -99,6 +101,7 @@ impl RendezvousMediator {
     }
 
     pub fn restart() {
+        crate::network_status::begin(&Config::get_rendezvous_servers());
         SHOULD_EXIT.store(true, Ordering::SeqCst);
         MANUAL_RESTARTED.store(true, Ordering::SeqCst);
         log::info!("server restart");
@@ -153,34 +156,65 @@ impl RendezvousMediator {
                 && managed_incoming_allowed
             {
                 let mut futs = Vec::new();
-                let servers = Config::get_rendezvous_servers();
+                let servers = Config::get_rendezvous_servers()
+                    .into_iter()
+                    .map(|host| check_port(&host, RENDEZVOUS_PORT))
+                    .collect::<Vec<_>>();
                 SHOULD_EXIT.store(false, Ordering::SeqCst);
                 MANUAL_RESTARTED.store(false, Ordering::SeqCst);
-                for host in servers.clone() {
+                let generation = crate::network_status::begin(&servers);
+                for host in servers {
                     let server = server.clone();
-                    let timeout = timeout.clone();
                     futs.push(tokio::spawn(async move {
-                        if let Err(err) = Self::start(server, host).await {
-                            let fast_failure = err
-                                .downcast_ref::<std::io::Error>()
-                                .map(|io| {
-                                    matches!(
-                                        io.kind(),
-                                        std::io::ErrorKind::ConnectionReset
-                                            | std::io::ErrorKind::ConnectionAborted
-                                            | std::io::ErrorKind::NotFound
-                                            | std::io::ErrorKind::AddrNotAvailable
-                                    )
-                                })
-                                .unwrap_or(false);
-                            // A typed transport failure avoids parsing OS-localized text.
-                            if fast_failure {
-                                *timeout.write().unwrap() = 3000;
+                        let mut backoff = Duration::from_secs(3);
+                        loop {
+                            if SHOULD_EXIT.load(Ordering::SeqCst) {
+                                break;
                             }
-                            log::error!("rendezvous mediator failed: {:?}", err);
+                            let attempt = Self::start(server.clone(), host.clone());
+                            let interrupted = async {
+                                while !SHOULD_EXIT.load(Ordering::SeqCst) {
+                                    sleep(0.1).await;
+                                }
+                            };
+                            let result = tokio::select! {
+                                result = attempt => result,
+                                _ = interrupted => break,
+                            };
+                            if SHOULD_EXIT.load(Ordering::SeqCst) {
+                                break;
+                            }
+                            let reason = match &result {
+                                Err(error) => crate::network_status::connection_error(error),
+                                Ok(()) => crate::network_status::Reason::IdentityUnreachable,
+                            };
+                            let state = if matches!(
+                                reason,
+                                crate::network_status::Reason::InvalidKey
+                                    | crate::network_status::Reason::KeyMismatch
+                                    | crate::network_status::Reason::ConfigurationError
+                            ) {
+                                crate::network_status::State::ActionRequired
+                            } else {
+                                crate::network_status::State::Retrying
+                            };
+                            if crate::network_status::endpoint_is_ready(generation, &host) {
+                                backoff = Duration::from_secs(3);
+                            }
+                            let retry =
+                                backoff + Duration::from_millis(rand::random::<u64>() % 750);
+                            crate::network_status::update(generation, &host, state, reason, retry);
+                            Config::update_latency(&check_port(&host, RENDEZVOUS_PORT), 0);
+                            Config::set_key_confirmed(crate::network_status::has_ready_endpoint());
+                            if let Err(error) = result {
+                                log::debug!("Rendezvous retry: {error:?}");
+                            }
+                            let resume = Instant::now() + retry;
+                            while Instant::now() < resume && !SHOULD_EXIT.load(Ordering::SeqCst) {
+                                sleep(0.1).await;
+                            }
+                            backoff = (backoff * 2).min(Duration::from_secs(30));
                         }
-                        // SHOULD_EXIT here is to ensure once one exits, the others also exit.
-                        SHOULD_EXIT.store(true, Ordering::SeqCst);
                     }));
                 }
                 join_all(futs).await;
@@ -216,19 +250,9 @@ impl RendezvousMediator {
     }
 
     fn get_host_prefix(host: &str) -> String {
-        host.split(".")
-            .next()
-            .map(|x| {
-                if x.parse::<i32>().is_ok() {
-                    host.to_owned()
-                } else {
-                    x.to_owned()
-                }
-            })
-            .unwrap_or(host.to_owned())
+        host.to_owned()
     }
 
-    #[inline]
     async fn handle_resp(
         &mut self,
         msg: Option<rendezvous_message::Union>,
@@ -248,6 +272,13 @@ impl RendezvousMediator {
                 update_latency();
                 match rpr.result.enum_value() {
                     Ok(register_pk_response::Result::OK) => {
+                        crate::network_status::update(
+                            self.generation,
+                            &self.host,
+                            crate::network_status::State::Ready,
+                            crate::network_status::Reason::None,
+                            Duration::ZERO,
+                        );
                         Config::set_key_confirmed(true);
                         Config::set_host_key_confirmed(&self.host_prefix, true);
                         *SOLVING_PK_MISMATCH.lock().await = "".to_owned();
@@ -259,17 +290,26 @@ impl RendezvousMediator {
                         self.handle_uuid_mismatch(sink).await?;
                     }
                     Ok(register_pk_response::Result::NOT_DEPLOYED) => {
-                        if !NEEDS_DEPLOY.load(Ordering::SeqCst) {
-                            log::warn!("Server requires deployment. Run `camellia-remote --deploy` (secure prompt) or `echo <token> | camellia-remote --deploy --token-stdin` on this device.");
-                        }
-                        NEEDS_DEPLOY.store(true, Ordering::SeqCst);
+                        crate::network_status::update(
+                            self.generation,
+                            &self.host,
+                            crate::network_status::State::ActionRequired,
+                            crate::network_status::Reason::NeedsDeployment,
+                            Duration::ZERO,
+                        );
+                        NEEDS_DEPLOY.store(
+                            !crate::network_status::has_ready_endpoint(),
+                            Ordering::SeqCst,
+                        );
                         // Clear key_confirmed so the UI reflects the truth: this device is
                         // not currently registered. Covers the case where an online device
                         // was deleted by an admin while running.
-                        Config::set_key_confirmed(false);
+                        Config::set_key_confirmed(crate::network_status::has_ready_endpoint());
                         Config::set_host_key_confirmed(&self.host_prefix, false);
                         #[cfg(target_os = "android")]
-                        notify_android_needs_deploy();
+                        if !crate::network_status::has_ready_endpoint() {
+                            notify_android_needs_deploy();
+                        }
                     }
                     _ => {
                         log::error!("unknown RegisterPkResponse");
@@ -354,6 +394,7 @@ impl RendezvousMediator {
             host: host.clone(),
             host_prefix: Self::get_host_prefix(&host),
             keep_alive: crate::DEFAULT_KEEP_ALIVE,
+            generation: crate::network_status::generation(),
         };
         let mut timer = crate::ThrottledInterval::new(interval(crate::TIMER_OUT));
         let mut last_register_sent: Option<Instant> = None;

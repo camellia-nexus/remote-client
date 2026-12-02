@@ -70,6 +70,33 @@ function createTestRuntime(envOverrides: Record<string, string> = {}): WebRuntim
   return runtime;
 }
 
+test('service checks preserve ready feedback while probing and recover from failure', async () => {
+  const runtime = createTestRuntime() as any;
+  runtime.resolveRendezvousServer = () => 'wss://remote.example.com/ws/id';
+  runtime.resolveRelayServer = () => 'wss://remote.example.com/ws/relay';
+  runtime.setServiceStatus('connected');
+  let finishProbe: (reachable: boolean) => void = () => {};
+  runtime.probeWsEndpoint = () => new Promise<boolean>((resolve) => { finishProbe = resolve; });
+  const check = runtime.refreshConnectStatus();
+  assert.equal(JSON.parse(runtime.getByName('get_conn_status')).state, 'ready');
+  finishProbe(false);
+  await check;
+  assert.deepEqual(JSON.parse(runtime.getByName('get_conn_status')), {
+    state: 'unavailable', reason: 'identity_unreachable', retry_after_seconds: 15
+  });
+  runtime.probeWsEndpoint = async () => true;
+  await runtime.refreshConnectStatus();
+  assert.equal(JSON.parse(runtime.getByName('get_conn_status')).state, 'ready');
+  runtime.probeWsEndpoint = () => new Promise<boolean>((resolve) => { finishProbe = resolve; });
+  const overlappingCheck = runtime.refreshConnectStatus();
+  runtime.currentSession = { getState: () => 'connecting' };
+  finishProbe(false);
+  await overlappingCheck;
+  assert.equal(JSON.parse(runtime.getByName('get_conn_status')).state, 'connecting');
+  runtime.resolveRendezvousServer = () => '';
+  assert.equal(JSON.parse(runtime.getByName('get_conn_status')).reason, 'configuration_error');
+});
+
 // -----------------------------------------------------------------------------
 // COMPAT-008: parseServerInput & parseServerEndpoint Invariants
 // -----------------------------------------------------------------------------
@@ -274,13 +301,13 @@ test('COMPAT-008: normalizeRelayServer preserves custom path and query; defaults
   );
   assert.strictEqual(norm3, 'wss://relay.example.com:9443/ws/relay?tenant=one');
 
-  // Fallback to rendezvous port when relay has no explicit port and fallback is WSS
+  // A separate WSS origin without a port uses the standard TLS port.
   const norm4 = runtime.normalizeRelayServer(
     'wss://relay.example.com',
     '',
     'wss://remote.example.com:8443/custom-id?tenant=one'
   );
-  assert.strictEqual(norm4, 'wss://relay.example.com:8443/ws/relay');
+  assert.strictEqual(norm4, 'wss://relay.example.com:443/ws/relay');
 
   // Native relay uses default service relay port (21117)
   const norm5 = runtime.normalizeRelayServer('relay.example.com', '', 'id.example.com:21116');
@@ -290,6 +317,13 @@ test('COMPAT-008: normalizeRelayServer preserves custom path and query; defaults
 test('uses the default Identity port supplied by Management', () => {
   const runtime = createTestRuntime({ CAMELLIA_REMOTE_DEFAULT_ID_PORT: '32116' });
   assert.equal(runtime.normalizeRendezvousServer('id.example.com'), 'id.example.com:32116');
+  assert.equal(runtime.normalizeRendezvousServer('wss://id.example.com'), 'wss://id.example.com:443/ws/id');
+  for (const route of ['rendezvous', 'relay'] as const) {
+    assert.equal(
+      checkWsEndpoint('wss://remote.example.com', '', '', route, '', 32116),
+      `wss://remote.example.com:443/ws/${route === 'relay' ? 'relay' : 'id'}`
+    );
+  }
 });
 
 test('COMPAT-008: deriveRelayServer maps WSS to /ws/relay sharing TLS port and query routing', () => {

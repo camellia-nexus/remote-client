@@ -1954,6 +1954,7 @@ class GlassBadge extends StatelessWidget {
   const GlassBadge({
     super.key,
     required this.label,
+    this.tooltip,
     this.tone = GlassBadgeTone.neutral,
     this.icon,
     this.showDot = false,
@@ -1965,6 +1966,7 @@ class GlassBadge extends StatelessWidget {
   });
 
   final String label;
+  final String? tooltip;
   final GlassBadgeTone tone;
   final IconData? icon;
   final bool showDot;
@@ -2057,7 +2059,7 @@ class GlassBadge extends StatelessWidget {
       ),
     );
 
-    if (onTap == null) return badge;
+    if (onTap == null) return Tooltip(message: tooltip ?? label, child: badge);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -2065,7 +2067,7 @@ class GlassBadge extends StatelessWidget {
           HapticFeedback.selectionClick();
           onTap?.call();
         },
-        child: badge,
+        child: Tooltip(message: tooltip ?? label, child: badge),
       ),
     );
   }

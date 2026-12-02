@@ -344,7 +344,8 @@ pub enum Data {
     #[cfg(windows)]
     SAS,
     UserSid(Option<u32>),
-    OnlineStatus(Option<(i64, bool)>),
+    OnlineStatus(Option<crate::network_status::Status>),
+    RetryNetwork,
     Config((String, Option<String>)),
     Options(Option<HashMap<String, String>>),
     NatType(Option<i32>),
@@ -912,9 +913,15 @@ async fn handle(data: Data, stream: &mut Connection) {
             }
         }
         Data::OnlineStatus(_) => {
-            let x = config::get_online_state();
-            let confirmed = Config::get_key_confirmed();
-            allow_err!(stream.send(&Data::OnlineStatus(Some((x, confirmed)))).await);
+            allow_err!(
+                stream
+                    .send(&Data::OnlineStatus(Some(crate::network_status::snapshot())))
+                    .await
+            );
+        }
+        Data::RetryNetwork => {
+            crate::rendezvous_mediator::RendezvousMediator::restart();
+            crate::hbbs_http::sync::request_refresh();
         }
         Data::ConfirmedKey(None) => {
             let out = if Config::get_key_confirmed() {

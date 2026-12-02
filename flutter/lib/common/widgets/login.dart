@@ -636,10 +636,11 @@ String friendlyAuthErrorMessage(dynamic err) {
     if (str.contains('401') || str.contains('invalid_credentials')) {
       return translate('Invalid account or password');
     }
-    if (str.contains('API server is empty') || str.contains('No host specified')) {
-      return translate(
-        'API server is not configured. Please configure ID/Relay Server in Network settings.',
-      );
+    if (str.contains('API server is empty') ||
+        str.contains('API server not configured') ||
+        str.contains('api_server_not_configured_tip') ||
+        str.contains('No host specified')) {
+      return translate('api_server_not_configured_tip');
     }
     return translate(
       'Login failed. Please check credentials and server status.',

@@ -154,7 +154,7 @@ pub fn new() -> ServerPtr {
         }
     }
     #[cfg(all(target_os = "windows", feature = "flutter"))]
-    {
+    if printer_service::is_available() {
         match printer_service::init(&crate::get_app_name()) {
             Ok(()) => {
                 log::info!("printer service initialized");

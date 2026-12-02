@@ -348,6 +348,10 @@ jobs:
           (cd flutter && flutter build windows --release)
           python .github/scripts/verify_windows_crt.py image --path flutter/build/windows/x64/runner/Release/camellia_remote.dll
 
+      - name: Verify Windows installation, replacement and uninstall
+        shell: pwsh
+        run: ./.github/scripts/test-windows-install.ps1
+
       - name: Test Windows native bootstrap boundaries
         shell: bash
         run: cargo test --locked -p camellia-windows-bootstrap -- --nocapture

@@ -10,7 +10,10 @@ import 'package:camellia_remote_app/ui/glass_components.dart'
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Widget wrapWithTheme(Widget child, {Brightness brightness = Brightness.light}) {
+  Widget wrapWithTheme(
+    Widget child, {
+    Brightness brightness = Brightness.light,
+  }) {
     return MaterialApp(
       navigatorKey: globalKey,
       theme: ThemeData(
@@ -20,14 +23,14 @@ void main() {
           brightness: brightness,
         ),
       ),
-      home: Scaffold(
-        body: Center(child: child),
-      ),
+      home: Scaffold(body: Center(child: child)),
     );
   }
 
   group('ModernDialogHeader Tests', () {
-    testWidgets('renders title, subtitle, badge container, and close button', (tester) async {
+    testWidgets('renders title, subtitle, badge container, and close button', (
+      tester,
+    ) async {
       bool closed = false;
       await tester.pumpWidget(
         wrapWithTheme(
@@ -50,65 +53,80 @@ void main() {
       expect(closed, isTrue);
     });
 
-    testWidgets('ModernDialogHeader.confirm constructor initializes with success tone and checkmark', (tester) async {
-      await tester.pumpWidget(
-        wrapWithTheme(
-          const ModernDialogHeader.confirm(
-            title: 'Operation Confirmed',
-            subtitle: 'Changes saved successfully',
+    testWidgets(
+      'ModernDialogHeader.confirm constructor initializes with success tone and checkmark',
+      (tester) async {
+        await tester.pumpWidget(
+          wrapWithTheme(
+            const ModernDialogHeader.confirm(
+              title: 'Operation Confirmed',
+              subtitle: 'Changes saved successfully',
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Operation Confirmed'), findsOneWidget);
-      expect(find.text('Changes saved successfully'), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle_outline_rounded), findsOneWidget);
-    });
+        expect(find.text('Operation Confirmed'), findsOneWidget);
+        expect(find.text('Changes saved successfully'), findsOneWidget);
+        expect(find.byIcon(Icons.check_circle_outline_rounded), findsOneWidget);
+      },
+    );
 
-    testWidgets('ModernDialogHeader.warning constructor initializes with warning tone and icon', (tester) async {
-      await tester.pumpWidget(
-        wrapWithTheme(
-          const ModernDialogHeader.warning(
-            title: 'Caution Required',
-            subtitle: 'This action cannot be undone',
+    testWidgets(
+      'ModernDialogHeader.warning constructor initializes with warning tone and icon',
+      (tester) async {
+        await tester.pumpWidget(
+          wrapWithTheme(
+            const ModernDialogHeader.warning(
+              title: 'Caution Required',
+              subtitle: 'This action cannot be undone',
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Caution Required'), findsOneWidget);
-      expect(find.text('This action cannot be undone'), findsOneWidget);
-      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
-    });
+        expect(find.text('Caution Required'), findsOneWidget);
+        expect(find.text('This action cannot be undone'), findsOneWidget);
+        expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+      },
+    );
 
-    testWidgets('ModernDialogHeader.error constructor initializes with danger tone and icon', (tester) async {
-      await tester.pumpWidget(
-        wrapWithTheme(
-          const ModernDialogHeader.error(
-            title: 'Connection Error',
-            subtitle: 'Target peer rejected authentication',
+    testWidgets(
+      'ModernDialogHeader.error constructor initializes with danger tone and icon',
+      (tester) async {
+        await tester.pumpWidget(
+          wrapWithTheme(
+            const ModernDialogHeader.error(
+              title: 'Connection Error',
+              subtitle: 'Target peer rejected authentication',
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Connection Error'), findsOneWidget);
-      expect(find.text('Target peer rejected authentication'), findsOneWidget);
-      expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
-    });
+        expect(find.text('Connection Error'), findsOneWidget);
+        expect(
+          find.text('Target peer rejected authentication'),
+          findsOneWidget,
+        );
+        expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+      },
+    );
 
-    testWidgets('ModernDialogHeader.info constructor initializes with info tone and icon', (tester) async {
-      await tester.pumpWidget(
-        wrapWithTheme(
-          const ModernDialogHeader.info(
-            title: 'Information Notice',
-            subtitle: 'Session protocol negotiated',
+    testWidgets(
+      'ModernDialogHeader.info constructor initializes with info tone and icon',
+      (tester) async {
+        await tester.pumpWidget(
+          wrapWithTheme(
+            const ModernDialogHeader.info(
+              title: 'Information Notice',
+              subtitle: 'Session protocol negotiated',
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Information Notice'), findsOneWidget);
-      expect(find.text('Session protocol negotiated'), findsOneWidget);
-      expect(find.byIcon(Icons.info_outline_rounded), findsOneWidget);
-    });
+        expect(find.text('Information Notice'), findsOneWidget);
+        expect(find.text('Session protocol negotiated'), findsOneWidget);
+        expect(find.byIcon(Icons.info_outline_rounded), findsOneWidget);
+      },
+    );
 
     testWidgets('adapts smoothly across Dark and Light themes', (tester) async {
       // Light mode
@@ -155,7 +173,9 @@ void main() {
       },
     );
 
-    testWidgets('renders pill with frosted BackdropFilter, elevation, icon, and text', (tester) async {
+    testWidgets('renders a readable notification with an icon and text', (
+      tester,
+    ) async {
       bool tapped = false;
       await tester.pumpWidget(
         wrapWithTheme(
@@ -172,9 +192,6 @@ void main() {
       expect(find.byKey(const Key('modern_toast_text')), findsOneWidget);
       expect(find.text('Connection established'), findsOneWidget);
       expect(find.byKey(const Key('modern_toast_icon')), findsOneWidget);
-
-      final backdropFilter = tester.widget<BackdropFilter>(find.byType(BackdropFilter));
-      expect(backdropFilter.filter, isNotNull);
 
       await tester.tap(find.byKey(const Key('modern_toast_pill')));
       expect(tapped, isTrue);
@@ -195,41 +212,71 @@ void main() {
       expect(find.byKey(const Key('modern_toast_pill')), findsOneWidget);
     });
 
-    testWidgets('showToast rapidly called replaces previous toast without orphaning or duplicate entries', (tester) async {
-      await tester.pumpWidget(
-        wrapWithTheme(
-          Builder(
-            builder: (context) {
-              return ElevatedButton(
-                onPressed: () {
-                  showToast('First Toast');
-                  showToast('Second Toast');
-                },
-                child: const Text('Fire Toasts'),
-              );
-            },
+    testWidgets(
+      'overlay interaction and keyboard changes preserve the toast lifetime',
+      (tester) async {
+        await tester.pumpWidget(wrapWithTheme(const Text('Page content')));
+        showToast('Stable notification', timeout: const Duration(seconds: 3));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        tester.view.viewInsets = const FakeViewPadding(bottom: 160);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.tap(find.text('Page content'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        tester.view.resetViewInsets();
+        await tester.pump();
+        expect(find.text('Stable notification'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 1100));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Stable notification'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'showToast rapidly called replaces previous toast without orphaning or duplicate entries',
+      (tester) async {
+        await tester.pumpWidget(
+          wrapWithTheme(
+            Builder(
+              builder: (context) {
+                return ElevatedButton(
+                  onPressed: () {
+                    showToast('First Toast');
+                    showToast('Second Toast');
+                  },
+                  child: const Text('Fire Toasts'),
+                );
+              },
+            ),
           ),
-        ),
-      );
+        );
 
       await tester.tap(find.text('Fire Toasts'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.text('Second Toast'), findsOneWidget);
-      expect(find.text('First Toast'), findsNothing);
-      expect(find.byKey(const Key('modern_toast_pill')), findsOneWidget);
-    });
+        expect(find.text('Second Toast'), findsOneWidget);
+        expect(find.text('First Toast'), findsNothing);
+        expect(find.byKey(const Key('modern_toast_pill')), findsOneWidget);
+      },
+    );
   });
 
   group('msgboxIcon & msgboxContent Modernization Tests', () {
-    testWidgets('renders modern icon badge for error and success types', (tester) async {
+    testWidgets('renders modern icon badge for error and success types', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         wrapWithTheme(
           Column(
             children: [
               msgboxContent('error', 'Error Title', 'Something went wrong'),
-              msgboxContent('success', 'Success Title', 'Action completed successfully'),
+              msgboxContent(
+                'success',
+                'Success Title',
+                'Action completed successfully',
+              ),
             ],
           ),
         ),
@@ -249,20 +296,26 @@ void main() {
       bool cancelled = false;
       bool submitted = false;
 
-      await tester.pumpWidget(
-        wrapWithTheme(
-          CustomAlertDialog(
-            title: const ModernDialogHeader.info(title: 'Dialog Modal Test'),
-            content: const Text('Modal Body Content'),
-            actions: [
-              TextButton(onPressed: () => cancelled = true, child: const Text('Cancel')),
-              ElevatedButton(onPressed: () => submitted = true, child: const Text('Confirm')),
-            ],
-            onCancel: () => cancelled = true,
-            onSubmit: () => submitted = true,
+        await tester.pumpWidget(
+          wrapWithTheme(
+            CustomAlertDialog(
+              title: const ModernDialogHeader.info(title: 'Dialog Modal Test'),
+              content: const Text('Modal Body Content'),
+              actions: [
+                TextButton(
+                  onPressed: () => cancelled = true,
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () => submitted = true,
+                  child: const Text('Confirm'),
+                ),
+              ],
+              onCancel: () => cancelled = true,
+              onSubmit: () => submitted = true,
+            ),
           ),
-        ),
-      );
+        );
 
       expect(find.text('Dialog Modal Test'), findsOneWidget);
       expect(find.text('Modal Body Content'), findsOneWidget);
@@ -273,9 +326,10 @@ void main() {
       await tester.pump();
       expect(cancelled, isTrue);
 
-      await tester.tap(find.text('Confirm'));
-      await tester.pump();
-      expect(submitted, isTrue);
-    });
+        await tester.tap(find.text('Confirm'));
+        await tester.pump();
+        expect(submitted, isTrue);
+      },
+    );
   });
 }

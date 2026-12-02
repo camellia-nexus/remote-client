@@ -37,6 +37,13 @@ const MANAGED_INCOMING_REVOKED: u8 = 2;
 static MANAGED_INCOMING_STATE: AtomicU8 = AtomicU8::new(MANAGED_INCOMING_PENDING);
 #[cfg(not(any(target_os = "ios")))]
 static MANAGED_SYNC_STARTED: AtomicBool = AtomicBool::new(false);
+#[cfg(not(target_os = "ios"))]
+static REFRESH_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(not(target_os = "ios"))]
+pub fn request_refresh() {
+    REFRESH_REQUESTED.store(true, Ordering::SeqCst);
+}
 
 #[derive(Debug, Deserialize)]
 struct SysinfoVersionResponse {
@@ -218,7 +225,7 @@ impl ManagedLeaseTracker {
             self.candidate_from_response(response, expected_id, expected_uuid, now)
         else {
             self.clear_deadline();
-            log::warn!("Managed heartbeat response is invalid; incoming sessions fail closed");
+            log::debug!("Managed heartbeat response is invalid; incoming sessions fail closed");
             return false;
         };
         match candidate {
@@ -351,6 +358,7 @@ async fn managed_lease_watchdog(mut receiver: watch::Receiver<Option<Instant>>) 
                     .as_ref()
                     .is_some_and(|current| *current == deadline);
                 if still_current {
+                    crate::network_status::management(crate::network_status::Reason::ApiUnavailable);
                     publish_managed_incoming_state(false);
                 }
                 if receiver.changed().await.is_err() {
@@ -427,7 +435,16 @@ async fn start_hbbs_sync_async() {
                     }
                     set_managed_lease_deadline(&lease_deadline_tx, None);
                     publish_managed_incoming_state(unmanaged);
+                    crate::network_status::management(if unmanaged { crate::network_status::Reason::None }
+                        else { crate::network_status::Reason::ConfigurationError });
                     continue;
+                }
+                if device_lease.id.as_deref().is_some_and(|current| current != id)
+                    || device_lease.uuid.as_deref().is_some_and(|current| current != device_uuid)
+                    || (!info_uploaded.url.is_empty() && info_uploaded.url != url)
+                {
+                    device_lease.clear_deadline();
+                    set_managed_lease_deadline(&lease_deadline_tx, None);
                 }
                 publish_managed_incoming_state(device_lease.is_active(Instant::now()));
                 if config::option2bool("stop-service", &Config::get_option("stop-service")) {
@@ -435,6 +452,11 @@ async fn start_hbbs_sync_async() {
                 }
                 let Some(auth_header) = crate::get_api_auth_header() else {
                     *PRO.lock().unwrap() = false;
+                    device_lease.clear_deadline();
+                    set_managed_lease_deadline(&lease_deadline_tx, None);
+                    publish_managed_incoming_state(false);
+                    crate::network_status::management(if Config::no_register_device() { crate::network_status::Reason::None }
+                        else { crate::network_status::Reason::NeedsDeployment });
                     continue;
                 };
                 let conns = Connection::alive_conns();
@@ -569,7 +591,8 @@ async fn start_hbbs_sync_async() {
                         }
                     }
                 }
-                if conns.is_empty() && last_sent.map(|x| x.elapsed() < TIME_HEARTBEAT).unwrap_or(false) {
+                if !REFRESH_REQUESTED.swap(false, Ordering::SeqCst)
+                    && conns.is_empty() && last_sent.map(|x| x.elapsed() < TIME_HEARTBEAT).unwrap_or(false) {
                     continue;
                 }
                 last_sent = Some(Instant::now());
@@ -597,6 +620,11 @@ async fn start_hbbs_sync_async() {
                         allowed = false;
                     }
                     publish_managed_incoming_state(allowed);
+                    let revoked = serde_json::from_str::<Value>(&s).ok().and_then(|value|
+                        value.get("device_lease").and_then(|lease| lease.get("state")).and_then(Value::as_str).map(|state| state == "revoked")) == Some(true);
+                    crate::network_status::management(if allowed || Config::no_register_device() { crate::network_status::Reason::None }
+                        else if revoked { crate::network_status::Reason::AuthorizationRevoked }
+                        else { crate::network_status::Reason::InvalidAuthorization });
                     if let Ok(mut rsp) = serde_json::from_str::<HashMap::<&str, Value>>(&s) {
                         rsp.remove("device_lease");
                         rsp.remove("managed_policy");
@@ -611,6 +639,11 @@ async fn start_hbbs_sync_async() {
                                 }
                         }
                     }
+                } else {
+                    // A failed request cannot extend or revoke an existing lease.
+                    // The independent watchdog still closes admission at its deadline.
+                    crate::network_status::management(if Config::no_register_device() { crate::network_status::Reason::None }
+                        else { crate::network_status::Reason::ApiUnavailable });
                 }
             }
         }

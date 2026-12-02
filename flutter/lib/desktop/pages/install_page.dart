@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -46,9 +47,7 @@ class _InstallPageState extends State<InstallPage> {
                   close: translate('Close'),
                 ),
               ),
-              const Expanded(
-                child: _InstallPageBody(key: ValueKey('install')),
-              ),
+              const Expanded(child: _InstallPageBody(key: ValueKey('install'))),
             ],
           ),
         ),
@@ -72,6 +71,7 @@ class _InstallPageBodyState extends State<_InstallPageBody>
   final RxBool printer = false.obs;
   final RxBool showProgress = false.obs;
   final RxBool btnEnabled = true.obs;
+  bool _choosingPath = false;
 
   _InstallPageBodyState() {
     controller = TextEditingController(text: bind.installInstallPath());
@@ -193,9 +193,9 @@ class _InstallPageBodyState extends State<_InstallPageBody>
     final theme = Theme.of(context);
     final tokens = AppVisual.tokens(context);
     final glass = CamelliaGlassTokens.of(context);
-    final printerLabel = translate('Install {} Printer')
-        .replaceAll('{}', appName)
-        .replaceAll('{\$appName}', appName);
+    final printerLabel = translate(
+      'Install {} Printer',
+    ).replaceAll('{}', appName).replaceAll('{\$appName}', appName);
 
     return Center(
       child: SingleChildScrollView(
@@ -268,7 +268,10 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                       GlassButton(
                         variant: GlassButtonVariant.secondary,
                         minHeight: 42,
-                        icon: const Icon(Icons.drive_file_move_outline, size: 17),
+                        icon: const Icon(
+                          Icons.drive_file_move_outline,
+                          size: 17,
+                        ),
                         onPressed: btnEnabled.value ? selectInstallPath : null,
                         child: Text(translate('Change Path')),
                       ),
@@ -301,12 +304,16 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                         label: translate('Create desktop icon'),
                         showDivider: true,
                       ),
-                      _buildSwitchOptionRow(
-                        context: context,
-                        option: printer,
-                        icon: Icons.print_outlined,
-                        label: printerLabel,
-                      ),
+                      if (bind.mainGetCommonSync(
+                            key: 'is-support-printer-driver',
+                          ) ==
+                          'true')
+                        _buildSwitchOptionRow(
+                          context: context,
+                          option: printer,
+                          icon: Icons.print_outlined,
+                          label: printerLabel,
+                        ),
                     ],
                   ),
                 ),
@@ -345,9 +352,8 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                               MouseRegion(
                                 cursor: SystemMouseCursors.click,
                                 child: GestureDetector(
-                                  onTap: () => launchUrlString(
-                                    _kPrivacyAgreementUrl,
-                                  ),
+                                  onTap: () =>
+                                      launchUrlString(_kPrivacyAgreementUrl),
                                   child: Tooltip(
                                     message: _kPrivacyAgreementUrl,
                                     child: Row(
@@ -452,22 +458,76 @@ class _InstallPageBodyState extends State<_InstallPageBody>
     );
   }
 
-  void install() {
+  Future<void> install() async {
+    if (!btnEnabled.value || _choosingPath) return;
     btnEnabled.value = false;
     showProgress.value = true;
     String args = '';
     if (startmenu.value) args += ' startmenu';
     if (desktopicon.value) args += ' desktopicon';
-    if (printer.value) args += ' printer';
-    bind.installInstallMe(options: args, path: controller.text);
+    if (printer.value &&
+        bind.mainGetCommonSync(key: 'is-support-printer-driver') == 'true')
+      args += ' printer';
+    try {
+      await bind.installInstallMe(options: args, path: controller.text);
+      if (mounted) await windowManager.close();
+    } catch (error) {
+      if (!mounted) return;
+      final cancelled = error.toString().contains('install_cancelled');
+      if (cancelled) {
+        showToast(translate('Installation cancelled'), tone: AppTone.info);
+      } else {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(translate('Installation failed!')),
+            scrollable: true,
+            content: SelectableText(formatUserFriendlyError(error.toString())),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(translate('Close')),
+              ),
+            ],
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        btnEnabled.value = true;
+        showProgress.value = false;
+      }
+    }
   }
 
   Future<void> selectInstallPath() async {
-    final String? installPath = await FilePicker.getDirectoryPath(
-      initialDirectory: controller.text,
-    );
-    if (installPath != null) {
-      controller.text = p.join(installPath, await bind.mainGetAppName());
+    if (_choosingPath || !btnEnabled.value) return;
+    _choosingPath = true;
+    try {
+      var initial = Directory(controller.text);
+      while (!await initial.exists() && initial.path != initial.parent.path) {
+        initial = initial.parent;
+      }
+      final installPath = await FilePicker.getDirectoryPath(
+        initialDirectory: await initial.exists() ? initial.path : null,
+        lockParentWindow: true,
+        dialogTitle: translate('Change installation path'),
+      );
+      if (installPath == null || !mounted) return;
+      final appName = await bind.mainGetAppName();
+      if (!mounted) return;
+      controller.text =
+          p.basename(installPath).toLowerCase() == appName.toLowerCase()
+          ? installPath
+          : p.join(installPath, appName);
+    } catch (error) {
+      if (mounted)
+        showToast(
+          formatUserFriendlyError(error.toString()),
+          tone: AppTone.danger,
+        );
+    } finally {
+      _choosingPath = false;
     }
   }
 }

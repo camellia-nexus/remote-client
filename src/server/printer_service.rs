@@ -112,7 +112,7 @@ impl LibWrapper {
         let lib_name = match get_lib_name() {
             Ok(name) => name,
             Err(e) => {
-                log::warn!("Failed to get printer adapter lib name: {}", e);
+                log::debug!("Optional printer adapter is unavailable: {}", e);
                 return Self {
                     _lib: None,
                     vtable: None,
@@ -219,6 +219,10 @@ fn get_lib_name() -> ResultType<String> {
             exe_file.to_string_lossy().as_ref()
         );
     }
+}
+
+pub fn is_available() -> bool {
+    LIB_WRAPPER.lock().unwrap().vtable.is_some()
 }
 
 pub fn init(app_name: &str) -> ResultType<()> {

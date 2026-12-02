@@ -196,6 +196,7 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
   private onlineQueryEndpoint = '';
   private onlineQueryCloseTimer?: number;
   private connectStatusProbeInFlight = false;
+  private connectStatusGeneration = 0;
   private readonly ephemeralSessionSecrets = new Map<string, string>();
   private sessionGeneration = 0;
   private onlineQueryGeneration = 0;
@@ -213,6 +214,7 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
   constructor() {
     this.config = loadConfig();
     this.store = new StorageStore('camellia.web.');
+    this.store.set('service_status', 'connecting', false);
     this.events = new EventDispatcher();
     this.logger = new Logger('runtime', this.isDebug());
     this.refreshDefaultOptions();
@@ -926,7 +928,19 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
       case 'translate':
         return this.handleTranslate(arg0);
       case 'get_conn_status':
-        return this.store.get('service_status', 'disconnected');
+        if (!this.resolveRendezvousServer()) {
+          return JSON.stringify({ state: 'action_required', reason: 'configuration_error', retry_after_seconds: 0 });
+        }
+        {
+          const status = this.store.get('service_status', 'connecting');
+          const state = status === 'connected' ? 'ready'
+            : status === 'connecting' ? 'connecting' : 'unavailable';
+          return JSON.stringify({
+            state,
+            reason: state === 'unavailable' ? 'identity_unreachable' : 'none',
+            retry_after_seconds: state === 'unavailable' ? 15 : 0
+          });
+        }
       case 'main_display':
         return this.store.get('main_display', '0');
       case 'has_remembered_password':
@@ -1221,7 +1235,7 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
       const publicKey = deviceSigningPublicKey(secretKey);
       const apiServer = this.resolveApiServer();
       if (!apiServer) {
-        throw new Error('API server not configured');
+        throw new Error('api_server_not_configured_tip');
       }
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (token) {
@@ -3043,7 +3057,7 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
     if (!apiServer) {
       this.updateAccountAuthResult({
         state_msg: 'Requesting account auth',
-        failed_msg: 'API server not configured',
+        failed_msg: 'api_server_not_configured_tip',
         url: '',
         url_launched: false
       });
@@ -3627,7 +3641,7 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
       return this.formatWebSocketServer('ws', parsed.host, port, parsed.isIpv6, parsed.path, parsed.query);
     }
     if (parsed.scheme === 'wss') {
-      const port = parsed.port ?? this.offsetPort(defaultIdPort, 2);
+      const port = parsed.port ?? 443;
       const defaultPath = '/ws/id';
       const path = parsed.path && parsed.path !== '/' ? parsed.path : defaultPath;
       return this.formatWebSocketServer('wss', parsed.host, port, parsed.isIpv6, path, parsed.query);
@@ -3653,14 +3667,7 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
       this.normalizeRendezvousServer(rendezvousServer, apiServer)
     );
     if (parsed.scheme === 'wss') {
-      let port: number;
-      if (parsed.port) {
-        port = parsed.port;
-      } else if (fallback && fallback.scheme === 'wss') {
-        port = fallback.port ?? this.offsetPort(defaultIdPort, 2);
-      } else {
-        port = this.offsetPort(defaultIdPort, 3);
-      }
+      const port = parsed.port ?? 443;
       const path = parsed.path && parsed.path !== '/' ? parsed.path : '/ws/relay';
       return this.formatWebSocketServer(
         'wss',
@@ -5008,6 +5015,7 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
   }
 
   private startConnectStatusProbe(): void {
+    this.connectStatusGeneration += 1;
     if (this.connectStatusDebounceTimer !== undefined) {
       window.clearTimeout(this.connectStatusDebounceTimer);
       this.connectStatusDebounceTimer = undefined;
@@ -5031,11 +5039,12 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
     if (this.currentSession) {
       const state = this.currentSession.getState();
       if (state === 'connected' || state === 'connecting') {
-        this.setServiceStatus('connected');
+        this.setServiceStatus(state);
         return;
       }
     }
     this.connectStatusProbeInFlight = true;
+    const generation = this.connectStatusGeneration;
     try {
       const context = this.buildSessionContext();
       const rendezvousServer =
@@ -5056,11 +5065,26 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
         this.setServiceStatus('disconnected');
         return;
       }
-      this.setServiceStatus('connecting');
+      if (this.store.get('service_status', '') === '' ||
+          this.store.get('service_status', '') === 'disconnected') {
+        this.setServiceStatus('connecting');
+      }
       const reachable = await this.probeWsEndpoint(endpoint, 5000);
-      this.setServiceStatus(reachable ? 'connected' : 'error');
+      if (generation === this.connectStatusGeneration) {
+        const sessionState = this.currentSession?.getState();
+        this.setServiceStatus(sessionState === 'connected' || sessionState === 'connecting'
+          ? sessionState : reachable ? 'connected' : 'error');
+      }
+    } catch (error) {
+      if (generation === this.connectStatusGeneration) {
+        this.logger.warn('Connection service check failed', error);
+        this.setServiceStatus('error');
+      }
     } finally {
       this.connectStatusProbeInFlight = false;
+      if (generation !== this.connectStatusGeneration) {
+        void this.refreshConnectStatus();
+      }
     }
   }
 
@@ -5101,7 +5125,7 @@ export class WebRuntime implements SecurityPolicyOptionsReader {
   }
 
   private setServiceStatus(status: string): void {
-    this.store.set('service_status', status);
+    this.store.set('service_status', status, false);
   }
 
   private bindCleanupHandlers(): void {

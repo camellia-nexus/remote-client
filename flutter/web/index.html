@@ -62,6 +62,22 @@
         font-size: 14px;
         font-weight: 400;
         opacity: 0.86;
+        max-width: min(360px, calc(100vw - 48px));
+        text-align: center;
+        line-height: 1.6;
+      }
+      #loading .retry {
+        padding: 10px 20px;
+        border: 1px solid color-mix(in srgb, var(--camellia-primary) 25%, transparent);
+        border-radius: 999px;
+        background: var(--camellia-surface);
+        color: var(--camellia-ink);
+        font: inherit;
+        cursor: pointer;
+      }
+      #loading .retry:focus-visible {
+        outline: 2px solid var(--camellia-primary);
+        outline-offset: 3px;
       }
       #loading .pulse {
         width: 104px;
@@ -163,8 +179,9 @@
           <path d="M504.2 418.6H722.1A116.7 116.7 0 0 1 838.9 535.3V691A116.7 116.7 0 0 1 722.1 807.7H504.2A116.7 116.7 0 0 1 387.5 691V535.3A116.7 116.7 0 0 1 504.2 418.6Z M527.6 488.7A70 70 0 0 0 457.5 558.7V667.7A70 70 0 0 0 527.6 737.7H698.8A70 70 0 0 0 768.8 667.7V558.7A70 70 0 0 0 698.8 488.7H527.6Z" fill="url(#splash-frame-specular)" fill-rule="evenodd"/>
         </svg>
       </div>
-      <div class="label">Preparing Camellia Remote...</div>
+      <div class="label" role="status" aria-live="polite">Preparing Camellia Remote…</div>
       <div class="pulse" aria-hidden="true"></div>
+      <button class="retry" type="button" hidden>Reload</button>
     </div>
     <noscript>Camellia Remote requires JavaScript to run.</noscript>
     <script src="bootstrap.js" defer></script>

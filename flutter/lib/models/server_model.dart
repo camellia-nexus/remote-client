@@ -17,6 +17,7 @@ import '../desktop/pages/server_page.dart' as desktop;
 import '../desktop/widgets/tabbar_widget.dart';
 import '../mobile/pages/server_page.dart';
 import 'model.dart';
+import 'state_model.dart';
 
 const kLoginDialogTag = "LOGIN";
 
@@ -33,7 +34,7 @@ class ServerModel with ChangeNotifier {
   bool _clipboardOk = false;
   bool _showElevation = false;
   bool hideCm = false;
-  int _connectStatus = 0; // Rendezvous Server status
+  NetworkStatus _networkStatus = const NetworkStatus();
   String _verificationMethod = "";
   String _temporaryPasswordLength = "";
   bool _allowNumericOneTimePassword = false;
@@ -76,7 +77,7 @@ class ServerModel with ChangeNotifier {
 
   bool get showElevation => _showElevation;
 
-  int get connectStatus => _connectStatus;
+  NetworkStatus get networkStatus => _networkStatus;
 
   String get verificationMethod {
     final index = [
@@ -177,10 +178,16 @@ class ServerModel with ChangeNotifier {
       _inFlight = true;
       final currentGen = _generation;
       try {
-        if (await bind.optionSynced()) {
-          await _timerCallback(currentGen);
-        }
+        await _timerCallback(currentGen);
       } catch (e) {
+        if (!_disposed && !_isStopped && _generation == currentGen) {
+          _setNetworkStatus(
+            const NetworkStatus(
+              state: SvcStatus.unavailable,
+              reason: 'ipc_unavailable',
+            ),
+          );
+        }
         debugPrint("ServerModel poller error: $e");
       } finally {
         _inFlight = false;
@@ -198,11 +205,11 @@ class ServerModel with ChangeNotifier {
         jsonDecode(await bind.mainGetConnectStatus()) as Map<String, dynamic>;
     if (_disposed || _isStopped || _generation != currentGen) return;
 
-    final statusNum = connectionStatus['status_num'] as int;
-    if (statusNum != _connectStatus) {
-      _connectStatus = statusNum;
-      notifyListeners();
-    }
+    _setNetworkStatus(NetworkStatus.fromJson(connectionStatus));
+    final videoCount = connectionStatus['video_conn_count'];
+    if (videoCount is int) stateGlobal.videoConnCount.value = videoCount;
+    if (!await bind.optionSynced()) return;
+    if (_disposed || _isStopped || _generation != currentGen) return;
 
     if (desktopType == DesktopType.cm) {
       final res = await bind.cmCheckClientsLength(length: _clients.length);
@@ -227,6 +234,13 @@ class ServerModel with ChangeNotifier {
 
     if (_disposed || _isStopped || _generation != currentGen) return;
     updatePasswordModel();
+  }
+
+  void _setNetworkStatus(NetworkStatus status) {
+    if (_networkStatus == status) return;
+    _networkStatus = status;
+    stateGlobal.networkStatus.value = status;
+    notifyListeners();
   }
 
   Future<void> stopPoller() async {
@@ -285,9 +299,7 @@ class ServerModel with ChangeNotifier {
     }
 
     // file (PRIV-010: scoped storage capability decoupled from storage permissions)
-    final fileOption = await bind.mainGetOption(
-      key: kOptionEnableFileTransfer,
-    );
+    final fileOption = await bind.mainGetOption(key: kOptionEnableFileTransfer);
     _fileOk = fileOption != 'N';
 
     // clipboard
@@ -505,7 +517,10 @@ class ServerModel with ChangeNotifier {
         final hasFloat = await checkFloatingWindowPermission();
         if (!hasFloat) {
           // Disable floating window if overlay permission is not granted to prevent crash
-          bind.mainSetLocalOption(key: kOptionDisableFloatingWindow, value: 'Y');
+          bind.mainSetLocalOption(
+            key: kOptionDisableFloatingWindow,
+            value: 'Y',
+          );
         }
       }
       startService();

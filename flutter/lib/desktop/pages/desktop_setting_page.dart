@@ -1524,7 +1524,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
       value: gFFI.serverModel,
       child: Consumer<ServerModel>(
         builder: (context, model, child) {
-          final canChange = !locked && model.connectStatus > 0;
+          final canChange = !locked && model.networkStatus.isReady;
           return SettingsGroup(
             title: translate('ID'),
             subtitle: translate(

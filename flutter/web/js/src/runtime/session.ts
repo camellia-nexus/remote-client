@@ -414,7 +414,7 @@ export class WebSession {
       assertPeerAuthenticatedRoute(this.request.id);
 
       if (!context.rendezvousServer) {
-        throw new Error('Rendezvous server not configured');
+        throw new Error('identity_server_not_configured_tip');
       }
 
       const rendezvous = new RendezvousClient(

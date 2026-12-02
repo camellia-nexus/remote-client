@@ -1,6 +1,6 @@
 [package]
 name = "camellia-remote"
-version = "1.0.1"
+version = "2.0.1"
 authors = ["Camellia Computing", "RustDesk contributors"]
 edition = "2021"
 rust-version = "1.99"
@@ -103,6 +103,9 @@ portable-pty = { git = "https://github.com/rustdesk-org/wezterm", branch = "rust
 
 [target.'cfg(target_os = "windows")'.dependencies]
 winapi = { version = "0.3", features = [
+    "combaseapi",
+    "objbase",
+    "synchapi",
     "winuser",
     "wincrypt",
     "shellscalingapi",

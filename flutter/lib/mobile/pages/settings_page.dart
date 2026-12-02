@@ -1319,7 +1319,11 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
               ),
               if (isAndroid)
                 SettingsTile(
-                  onPressed: (context) => onCopyFingerprint(_fingerprint),
+                  onPressed: (context) => showFullValueDialog(
+                    context,
+                    translate('Fingerprint'),
+                    _fingerprint,
+                  ),
                   title: Text(translate("Fingerprint")),
                   description: Text(
                     _fingerprint,
@@ -1330,7 +1334,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                     ),
                   ),
                   leading: const Icon(Icons.fingerprint_rounded),
-                  trailing: const Icon(CamelliaIcons.copy, size: 16),
+                  trailing: const Icon(Icons.open_in_full_rounded, size: 16),
                 ),
               SettingsTile(
                 title: Text(translate("Privacy Statement")),

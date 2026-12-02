@@ -607,6 +607,7 @@ class RemoteBridge {
   Future<String> mainGetLanPeers() => ffi.mainGetLanPeers();
   Future<String> mainGetConnectStatus() => ffi.mainGetConnectStatus();
   Future<void> mainCheckConnectStatus() => ffi.mainCheckConnectStatus();
+  Future<void> mainRetryNetwork() => ffi.mainRetryNetwork();
   Future<bool> mainIsUsingPublicServer() => ffi.mainIsUsingPublicServer();
   Future<void> mainDiscover() => ffi.mainDiscover();
   Future<String> mainGetApiServer() => ffi.mainGetApiServer();

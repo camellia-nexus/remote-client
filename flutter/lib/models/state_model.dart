@@ -3,9 +3,97 @@ import 'package:camellia_remote_app/common.dart';
 import 'package:get/get.dart';
 
 import '../consts.dart';
+import '../ui/glass_components.dart';
 import './platform_model.dart';
 
-enum SvcStatus { notReady, connecting, ready }
+enum SvcStatus {
+  stopped,
+  connecting,
+  ready,
+  retrying,
+  unavailable,
+  actionRequired,
+}
+
+class NetworkStatus {
+  const NetworkStatus({
+    this.state = SvcStatus.connecting,
+    this.reason = 'none',
+    this.retryAfter = 0,
+  });
+  final SvcStatus state;
+  final String reason;
+  final int retryAfter;
+
+  factory NetworkStatus.fromJson(Map<String, dynamic> value) => NetworkStatus(
+    state: switch (value['state']) {
+      'stopped' => SvcStatus.stopped,
+      'connecting' => SvcStatus.connecting,
+      'ready' => SvcStatus.ready,
+      'retrying' => SvcStatus.retrying,
+      'action_required' => SvcStatus.actionRequired,
+      _ => SvcStatus.unavailable,
+    },
+    reason: value['reason'] as String? ?? 'ipc_unavailable',
+    retryAfter: (value['retry_after_seconds'] as num?)?.toInt() ?? 0,
+  );
+
+  bool get isReady => state == SvcStatus.ready;
+  String get label => translate(
+    reason == 'outbound_only'
+        ? 'network_outbound_only'
+        : switch (state) {
+            SvcStatus.stopped => 'Service is not running',
+            SvcStatus.connecting => 'network_connecting',
+            SvcStatus.ready => 'Ready',
+            SvcStatus.retrying => 'network_retrying',
+            SvcStatus.unavailable => 'network_unavailable',
+            SvcStatus.actionRequired =>
+              reason == 'needs_deployment'
+                  ? 'network_needs_deployment'
+                  : 'network_action_required',
+          },
+  );
+  String get description {
+    final key = switch (reason) {
+      'identity_unreachable' => 'network_identity_unreachable',
+      'timeout' => 'network_timeout',
+      'connection_refused' => 'network_connection_refused',
+      'invalid_key' || 'key_mismatch' => 'network_key_mismatch',
+      'api_unavailable' => 'network_api_unavailable',
+      'needs_deployment' => 'network_deployment_tip',
+      'authorization_revoked' => 'network_authorization_revoked',
+      'invalid_authorization' => 'network_invalid_authorization',
+      'configuration_error' => 'network_configuration_error',
+      'ipc_unavailable' => 'network_ipc_unavailable',
+      _ => '',
+    };
+    final detail = key.isEmpty ? label : translate(key);
+    return retryAfter > 0
+        ? '$detail\n${translate('network_retry_after').replaceAll('{}', '$retryAfter')}'
+        : detail;
+  }
+
+  GlassBadgeTone get tone => switch (state) {
+    SvcStatus.ready =>
+      reason == 'api_unavailable'
+          ? GlassBadgeTone.warning
+          : GlassBadgeTone.online,
+    SvcStatus.connecting => GlassBadgeTone.connecting,
+    SvcStatus.stopped ||
+    SvcStatus.retrying ||
+    SvcStatus.actionRequired => GlassBadgeTone.warning,
+    SvcStatus.unavailable => GlassBadgeTone.danger,
+  };
+  @override
+  bool operator ==(Object other) =>
+      other is NetworkStatus &&
+      state == other.state &&
+      reason == other.reason &&
+      retryAfter == other.retryAfter;
+  @override
+  int get hashCode => Object.hash(state, reason, retryAfter);
+}
 
 class StateGlobal {
   int _windowId = -1;
@@ -16,7 +104,7 @@ class StateGlobal {
   final RxDouble _resizeEdgeSize = RxDouble(windowResizeEdgeSize);
   final RxDouble _windowBorderWidth = RxDouble(kWindowBorderWidth);
   final RxBool showRemoteToolBar = false.obs;
-  final svcStatus = SvcStatus.notReady.obs;
+  final networkStatus = const NetworkStatus().obs;
   final RxInt videoConnCount = 0.obs;
   final RxBool isFocused = false.obs;
   // for mobile and web
@@ -48,7 +136,10 @@ class StateGlobal {
   }
 
   setLastResolutionGroupValue(
-      String peerId, int currentDisplay, String? value) {
+    String peerId,
+    int currentDisplay,
+    String? value,
+  ) {
     if (!_lastResolutionGroupValues.containsKey(peerId)) {
       _lastResolutionGroupValues[peerId] = {};
     }
