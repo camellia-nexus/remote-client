@@ -82,8 +82,9 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
   Future<void> updateStatus() async {
     final before = stateGlobal.networkStatus.value;
     stateGlobal.networkStatus.value = gFFI.serverModel.networkStatus;
-    if (before != stateGlobal.networkStatus.value)
+    if (before != stateGlobal.networkStatus.value) {
       widget.onSvcStatusChanged?.call();
+    }
   }
 
   @override

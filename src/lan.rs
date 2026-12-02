@@ -410,7 +410,7 @@ fn get_ipaddr_by_peer<A: ToSocketAddrs>(peer: A) -> Option<IpAddr> {
 }
 
 fn create_broadcast_sockets() -> Vec<UdpSocket> {
-    let mut ipv4s = Vec::new();
+    let mut ipv4s: Vec<Ipv4Addr> = Vec::new();
     // TODO: maybe we should use a better way to get ipv4 addresses.
     // But currently, it's ok to use `[Ipv4Addr::UNSPECIFIED]` for discovery.
     // `default_net::get_interfaces()` causes undefined symbols error when `flutter build` on iOS simulator x86_64

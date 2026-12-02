@@ -466,8 +466,9 @@ class _InstallPageBodyState extends State<_InstallPageBody>
     if (startmenu.value) args += ' startmenu';
     if (desktopicon.value) args += ' desktopicon';
     if (printer.value &&
-        bind.mainGetCommonSync(key: 'is-support-printer-driver') == 'true')
+        bind.mainGetCommonSync(key: 'is-support-printer-driver') == 'true') {
       args += ' printer';
+    }
     try {
       await bind.installInstallMe(options: args, path: controller.text);
       if (mounted) await windowManager.close();
@@ -521,11 +522,12 @@ class _InstallPageBodyState extends State<_InstallPageBody>
           ? installPath
           : p.join(installPath, appName);
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         showToast(
           formatUserFriendlyError(error.toString()),
           tone: AppTone.danger,
         );
+      }
     } finally {
       _choosingPath = false;
     }
